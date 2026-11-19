@@ -11,6 +11,7 @@ import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { BulkQuestionImport } from '@/features/assessment/components/BulkQuestionImport';
+import { QuizBuilderForm } from '@/features/assessment/components/QuizBuilderForm';
 import { QuestionBankBrowser } from '@/features/assessment/components/QuestionBankBrowser';
 import { Role } from '@/shared/enums/role.enum';
 import apiService from '@/features/auth/services/apiClient';
@@ -184,87 +185,108 @@ export default function InstructorQuizAuthoringPage() {
       </div>
 
       <div className="space-y-6">
-        <BulkQuestionImport onImported={() => setRefreshKey(value => value + 1)} />
-        <section className="space-y-4 rounded-xl border border-border bg-card p-5">
-          <div>
-            <h2 className="text-lg font-semibold">Create or edit a quiz</h2>
-            <p className="text-sm text-muted-foreground">
-              Select reusable questions, save a draft, then publish it for learners. Quizzes with
-              attempts are locked against edits.
-            </p>
+        <QuizBuilderForm onSaved={() => setRefreshKey(value => value + 1)} />
+        <details className="rounded-xl border border-border bg-card p-5">
+          <summary className="cursor-pointer font-semibold">
+            Import a quiz from a JSON file
+            <span className="mt-1 block text-sm font-normal text-muted-foreground">
+              Use this option if you already have quiz content prepared in the supported format.
+            </span>
+          </summary>
+          <div className="mt-4">
+            <BulkQuestionImport onImported={() => setRefreshKey(value => value + 1)} />
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className="space-y-1 text-sm font-medium">
-              Quiz title
-              <input
-                className="w-full rounded-md border border-input bg-background px-3 py-2"
-                value={quizTitle}
-                onChange={event => setQuizTitle(event.target.value)}
-              />
-            </label>
-            <label className="space-y-1 text-sm font-medium">
-              Existing quiz ID (optional)
-              <span className="flex gap-2">
-                <input
-                  className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 font-normal"
-                  value={quizId}
-                  onChange={event => setQuizId(event.target.value)}
+        </details>
+        <details className="rounded-xl border border-border bg-card p-5">
+          <summary className="cursor-pointer font-semibold">
+            Build from reusable questions or edit an existing quiz
+            <span className="mt-1 block text-sm font-normal text-muted-foreground">
+              Select items from the question bank or load a draft using its quiz ID.
+            </span>
+          </summary>
+          <div className="mt-4 space-y-6">
+            <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+              <div>
+                <h2 className="text-lg font-semibold">Create or edit a quiz</h2>
+                <p className="text-sm text-muted-foreground">
+                  Select reusable questions, save a draft, then publish it for learners. Quizzes
+                  with attempts are locked against edits.
+                </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="space-y-1 text-sm font-medium">
+                  Quiz title
+                  <input
+                    className="w-full rounded-md border border-input bg-background px-3 py-2"
+                    value={quizTitle}
+                    onChange={event => setQuizTitle(event.target.value)}
+                  />
+                </label>
+                <label className="space-y-1 text-sm font-medium">
+                  Existing quiz ID (optional)
+                  <span className="flex gap-2">
+                    <input
+                      className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 font-normal"
+                      value={quizId}
+                      onChange={event => setQuizId(event.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isLoadingQuiz}
+                      onClick={() => void loadQuiz()}
+                    >
+                      {isLoadingQuiz ? 'Loading…' : 'Load'}
+                    </Button>
+                  </span>
+                </label>
+              </div>
+              <label className="block space-y-1 text-sm font-medium">
+                Description
+                <textarea
+                  className="w-full rounded-md border border-input bg-background px-3 py-2"
+                  rows={2}
+                  value={quizDescription}
+                  onChange={event => setQuizDescription(event.target.value)}
                 />
+              </label>
+              <p className="text-sm text-muted-foreground">
+                {selectedQuestionIds.length} question{selectedQuestionIds.length === 1 ? '' : 's'}{' '}
+                selected.
+                {editingQuizId && ` Draft ID: ${editingQuizId}.`}
+                {editingQuizId && ` Status: ${quizPublished ? 'published' : 'draft'}.`}
+              </p>
+              {quizError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {quizError}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  disabled={isSavingQuiz || quizPublished}
+                  onClick={() => void saveQuiz()}
+                >
+                  {isSavingQuiz ? 'Saving…' : editingQuizId ? 'Save changes' : 'Create draft'}
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isLoadingQuiz}
-                  onClick={() => void loadQuiz()}
+                  disabled={!editingQuizId || quizPublished || isSavingQuiz}
+                  onClick={() => void publishQuiz()}
                 >
-                  {isLoadingQuiz ? 'Loading…' : 'Load'}
+                  {quizPublished ? 'Published' : 'Publish for learners'}
                 </Button>
-              </span>
-            </label>
-          </div>
-          <label className="block space-y-1 text-sm font-medium">
-            Description
-            <textarea
-              className="w-full rounded-md border border-input bg-background px-3 py-2"
-              rows={2}
-              value={quizDescription}
-              onChange={event => setQuizDescription(event.target.value)}
+              </div>
+            </section>
+            <QuestionBankBrowser
+              refreshKey={refreshKey}
+              selectable
+              selectedQuestionIds={selectedQuestionIds}
+              onSelectionChange={setSelectedQuestionIds}
             />
-          </label>
-          <p className="text-sm text-muted-foreground">
-            {selectedQuestionIds.length} question{selectedQuestionIds.length === 1 ? '' : 's'}{' '}
-            selected.
-            {editingQuizId && ` Draft ID: ${editingQuizId}.`}
-            {editingQuizId && ` Status: ${quizPublished ? 'published' : 'draft'}.`}
-          </p>
-          {quizError && (
-            <p role="alert" className="text-sm text-destructive">
-              {quizError}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={isSavingQuiz || quizPublished}
-              onClick={() => void saveQuiz()}
-            >
-              {isSavingQuiz ? 'Saving…' : editingQuizId ? 'Save changes' : 'Create draft'}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!editingQuizId || quizPublished || isSavingQuiz}
-              onClick={() => void publishQuiz()}
-            >
-              {quizPublished ? 'Published' : 'Publish for learners'}
-            </Button>
           </div>
-        </section>
-        <QuestionBankBrowser
-          refreshKey={refreshKey}
-          selectable
-          selectedQuestionIds={selectedQuestionIds}
-          onSelectionChange={setSelectedQuestionIds}
-        />
+        </details>
       </div>
     </div>
   );

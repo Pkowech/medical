@@ -8,13 +8,24 @@ import { Textarea } from '@/shared/components/ui/textarea';
 import { BookOpen, ChevronRight, Library, Paperclip } from 'lucide-react';
 import FileUpload from '@/shared/components/forms/FileUpload';
 import { BulkQuestionImport } from '@/features/assessment/components/BulkQuestionImport';
+import { QuizBuilderForm } from '@/features/assessment/components/QuizBuilderForm';
 import { MaterialLibraryPicker } from '@/features/materials/components/MaterialLibraryPicker';
 import { materialService } from '@/features/courses/services/materialService';
 import type { Material } from '@/shared/types/materialInterface';
 import { Checkbox } from '@/shared/components/ui/checkbox';
 
 const INITIAL_MATERIAL_EXTENSIONS = new Set([
-  'pdf', 'doc', 'docx', 'ppt', 'pptx', 'mp4', 'mpg', 'mpeg', 'mov', 'avi', 'webm',
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'mp4',
+  'mpg',
+  'mpeg',
+  'mov',
+  'avi',
+  'webm',
 ]);
 
 const topicStatusLabels: Record<NonNullable<Topic['status']>, string> = {
@@ -29,18 +40,13 @@ const getSaveErrorMessage = (cause: unknown): string => {
   if (cause && typeof cause === 'object') {
     const response = 'response' in cause ? cause.response : undefined;
     const responseData =
-      response && typeof response === 'object' && 'data' in response
-        ? response.data
-        : undefined;
+      response && typeof response === 'object' && 'data' in response ? response.data : undefined;
     const apiMessage =
       responseData && typeof responseData === 'object' && 'message' in responseData
         ? responseData.message
         : undefined;
     if (typeof apiMessage === 'string' && apiMessage.trim()) return apiMessage;
-    if (
-      Array.isArray(apiMessage) &&
-      apiMessage.every(message => typeof message === 'string')
-    ) {
+    if (Array.isArray(apiMessage) && apiMessage.every(message => typeof message === 'string')) {
       return apiMessage.join(' ');
     }
   }
@@ -129,9 +135,12 @@ export const TopicForm: React.FC<TopicFormProps> = ({
     const { id, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [id]: id === 'orderIndex' || id === 'quizQuestionCount'
-        ? (value === '' ? undefined : Number(value))
-        : value,
+      [id]:
+        id === 'orderIndex' || id === 'quizQuestionCount'
+          ? value === ''
+            ? undefined
+            : Number(value)
+          : value,
     }));
     setErrorMessage(null);
   };
@@ -153,11 +162,7 @@ export const TopicForm: React.FC<TopicFormProps> = ({
       setErrorMessage('Topic order must be a whole number greater than zero.');
       return;
     }
-    if (
-      !Number.isInteger(questionCount) ||
-      questionCount < 1 ||
-      questionCount > 100
-    ) {
+    if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 100) {
       setErrorMessage('Questions per quiz must be a whole number from 1 to 100.');
       return;
     }
@@ -170,18 +175,22 @@ export const TopicForm: React.FC<TopicFormProps> = ({
         const { title: _title, status: _status, ...topicData } = formData;
         const savedTopic = await onSave(
           { ...topicData, orderIndex: order, quizQuestionCount: questionCount, name },
-          Boolean(initialMaterialFile),
+          Boolean(initialMaterialFile)
         );
         topicSaved = true;
 
         if (initialMaterialFile) {
           const targetTopic = savedTopic || topic;
           if (!targetTopic?.id) {
-            throw new Error('The topic was saved, but its ID was not returned for the material upload.');
+            throw new Error(
+              'The topic was saved, but its ID was not returned for the material upload.'
+            );
           }
           const materialCourseId = courseId || targetTopic.courseId;
           if (!materialCourseId) {
-            throw new Error('The topic was saved, but a course is required to upload its material.');
+            throw new Error(
+              'The topic was saved, but a course is required to upload its material.'
+            );
           }
 
           const materialFormData = new FormData();
@@ -200,9 +209,11 @@ export const TopicForm: React.FC<TopicFormProps> = ({
       } catch (error) {
         console.error('Error saving topic:', error);
         const message = getSaveErrorMessage(error);
-        setErrorMessage(topicSaved
-          ? `Topic saved, but its material could not be uploaded. Save again to retry. ${message}`
-          : `Failed to save topic. ${message}`);
+        setErrorMessage(
+          topicSaved
+            ? `Topic saved, but its material could not be uploaded. Save again to retry. ${message}`
+            : `Failed to save topic. ${message}`
+        );
       } finally {
         setLoading(false);
       }
@@ -238,7 +249,7 @@ export const TopicForm: React.FC<TopicFormProps> = ({
 
   const handleAttachMaterial = async (
     material: Material,
-    context: { topicId?: string; unitId?: string; courseId?: string; title: string },
+    context: { topicId?: string; unitId?: string; courseId?: string; title: string }
   ) => {
     if (!context.topicId || !context.unitId || !context.courseId) {
       throw new Error('Save the topic before attaching materials.');
@@ -255,7 +266,7 @@ export const TopicForm: React.FC<TopicFormProps> = ({
   };
   const topicStatus = topic?.status;
   const topicStatusLabel = topicStatus
-    ? topicStatusLabels[topicStatus] ?? 'Unknown status'
+    ? (topicStatusLabels[topicStatus] ?? 'Unknown status')
     : topic
       ? 'Status unavailable'
       : 'Published on save';
@@ -345,7 +356,9 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                   disabled={loading}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {topic ? 'Leave blank to keep its current position.' : 'Leave blank to add this topic at the end.'}
+                  {topic
+                    ? 'Leave blank to keep its current position.'
+                    : 'Leave blank to add this topic at the end.'}
                 </p>
               </div>
               <div>
@@ -382,7 +395,8 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                 disabled={loading}
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                Each attempt draws up to this many random questions. If fewer eligible questions are linked, learners receive fewer.
+                Each attempt draws up to this many random questions. If fewer eligible questions are
+                linked, learners receive fewer.
               </p>
             </div>
             <div>
@@ -398,7 +412,8 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                 </label>
               </div>
               <p className="ml-6 mt-1 text-xs text-muted-foreground">
-                Shows a mandatory badge to learners and excludes this topic from focus recommendations; it does not block progression.
+                Shows a mandatory badge to learners and excludes this topic from focus
+                recommendations; it does not block progression.
               </p>
             </div>
           </fieldset>
@@ -410,7 +425,8 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                   Initial topic material (optional)
                 </h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Choose a file up to 50MB. It will be saved in the Google Drive account linked to your profile and linked to this topic.
+                  Choose a file up to 50MB. It will be saved in the Google Drive account linked to
+                  your profile and linked to this topic.
                 </p>
                 <a
                   href="/study-planner/materials/upload"
@@ -434,10 +450,14 @@ export const TopicForm: React.FC<TopicFormProps> = ({
               {initialMaterialFile && (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    Selected: {initialMaterialFile.name} ({(initialMaterialFile.size / (1024 * 1024)).toFixed(2)} MB)
+                    Selected: {initialMaterialFile.name} (
+                    {(initialMaterialFile.size / (1024 * 1024)).toFixed(2)} MB)
                   </p>
                   <div>
-                    <label htmlFor="initial-material-title" className="mb-1 block text-sm font-medium">
+                    <label
+                      htmlFor="initial-material-title"
+                      className="mb-1 block text-sm font-medium"
+                    >
                       Material title
                     </label>
                     <Input
@@ -480,14 +500,28 @@ export const TopicForm: React.FC<TopicFormProps> = ({
               </summary>
               <div className="mt-4">
                 <p className="mb-4 text-sm text-muted-foreground">
-                  Keep imported questions as a draft until they are ready for learners.
+                  Create questions here or import them. Quizzes stay as drafts until you publish
+                  them for learners.
                 </p>
-                <BulkQuestionImport
+                <QuizBuilderForm
                   courseId={courseId || topic.courseId}
                   unitId={unitId}
                   topicId={topic.id}
-                  onImported={() => setRefreshKey(current => current + 1)}
+                  onSaved={() => setRefreshKey(current => current + 1)}
                 />
+                <details className="mt-4 rounded-lg border border-border p-4">
+                  <summary className="cursor-pointer font-medium">
+                    Import quiz questions from a JSON file
+                  </summary>
+                  <div className="mt-4">
+                    <BulkQuestionImport
+                      courseId={courseId || topic.courseId}
+                      unitId={unitId}
+                      topicId={topic.id}
+                      onImported={() => setRefreshKey(current => current + 1)}
+                    />
+                  </div>
+                </details>
               </div>
             </details>
           ) : (
@@ -518,20 +552,30 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                     Attach from library
                   </Button>
                 </div>
-                {materialsError && <p role="alert" className="text-sm text-destructive">{materialsError}</p>}
+                {materialsError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {materialsError}
+                  </p>
+                )}
                 {materialsLoading ? (
-                  <p role="status" className="text-sm text-muted-foreground">Loading topic materials…</p>
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Loading topic materials…
+                  </p>
                 ) : materials.length > 0 ? (
                   <ul className="divide-y divide-border rounded-md border border-border">
                     {materials.map(material => (
                       <li key={material.id} className="px-3 py-2">
                         <p className="text-sm font-medium">{material.title}</p>
-                        <p className="text-xs text-muted-foreground">{material.type || material.contentType}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {material.type || material.contentType}
+                        </p>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No materials are linked to this topic yet.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No materials are linked to this topic yet.
+                  </p>
                 )}
                 <div className="flex items-start gap-2">
                   <Checkbox
@@ -554,7 +598,19 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                     shareWithCourse={shareWithCourse}
                     onUploadComplete={() => setRefreshKey(current => current + 1)}
                     maxFileSizeMB={50}
-                    allowedFileTypes={['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.mp4', '.mpeg', '.mpg', '.mov', '.avi', '.webm']}
+                    allowedFileTypes={[
+                      '.pdf',
+                      '.doc',
+                      '.docx',
+                      '.ppt',
+                      '.pptx',
+                      '.mp4',
+                      '.mpeg',
+                      '.mpg',
+                      '.mov',
+                      '.avi',
+                      '.webm',
+                    ]}
                   />
                 ) : (
                   <p className="text-sm text-muted-foreground">
@@ -565,21 +621,17 @@ export const TopicForm: React.FC<TopicFormProps> = ({
             </details>
           )}
           <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex justify-end space-x-2 border-t border-border bg-card/95 px-6 py-4 backdrop-blur">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={onCancel}
-              disabled={loading}
-            >
+            <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
               {cancelLabel}
             </Button>
-            <Button 
-              type="submit"
-              disabled={loading}
-            >
+            <Button type="submit" disabled={loading}>
               {loading
-                ? initialMaterialFile ? 'Saving and uploading...' : 'Saving...'
-                : initialMaterialFile ? 'Save Topic and Upload Material' : 'Save Topic'}
+                ? initialMaterialFile
+                  ? 'Saving and uploading...'
+                  : 'Saving...'
+                : initialMaterialFile
+                  ? 'Save Topic and Upload Material'
+                  : 'Save Topic'}
             </Button>
           </div>
         </form>
