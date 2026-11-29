@@ -196,7 +196,17 @@ const getCourseRoadmapEvents = async (courseId: string): Promise<ScheduleEvent[]
   });
 };
 
-export default function MaterialsDashboard() {
+interface MaterialsDashboardProps {
+  courseId?: string;
+  scope?: 'owned' | 'shared' | 'enrolled';
+  embedded?: boolean;
+}
+
+export default function MaterialsDashboard({
+  courseId: embeddedCourseId,
+  scope: embeddedScope,
+  embedded = false,
+}: MaterialsDashboardProps = {}) {
   const { setHeader } = usePageHeader();
   const { user } = useAuth();
   const router = useRouter();
@@ -208,9 +218,11 @@ export default function MaterialsDashboard() {
   // Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [filterContext, setFilterContext] = useState<'owned' | 'shared' | 'for_you'>('owned');
-  const [selectedCourseId, setSelectedCourseId] = useState<string>();
-  const [courseFilterInitialized, setCourseFilterInitialized] = useState(false);
+  const [filterContext, setFilterContext] = useState<'owned' | 'shared' | 'for_you'>(
+    embeddedCourseId && embeddedScope !== 'owned' ? 'shared' : 'owned',
+  );
+  const [selectedCourseId, setSelectedCourseId] = useState<string | undefined>(embeddedCourseId);
+  const [courseFilterInitialized, setCourseFilterInitialized] = useState(Boolean(embeddedCourseId));
   const [sharingMaterialIds, setSharingMaterialIds] = useState<Set<string>>(new Set());
   const queryClient = useQueryClient();
   const [materialTypeFilter, setMaterialTypeFilter] = useState('all');
@@ -268,8 +280,8 @@ export default function MaterialsDashboard() {
     }
   }, [hasRestoredSectionState, sectionOpenState]);
 
-  const requestedCourseId = searchParams.get('courseId') || undefined;
-  const requestedScope = searchParams.get('scope');
+  const requestedCourseId = embeddedCourseId || searchParams.get('courseId') || undefined;
+  const requestedScope = embeddedScope || searchParams.get('scope');
 
   useEffect(() => {
     setSelectedCourseId(requestedCourseId);
@@ -280,6 +292,15 @@ export default function MaterialsDashboard() {
     }
     setCourseFilterInitialized(true);
   }, [requestedCourseId, requestedScope]);
+
+  useEffect(() => {
+    if (embedded || !requestedCourseId) return;
+    const scope =
+      requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled';
+    router.replace(
+      `/courses/${encodeURIComponent(requestedCourseId)}?tab=materials&scope=${scope}`,
+    );
+  }, [embedded, requestedCourseId, requestedScope, router]);
 
   const {
     data: selectedCourse,
@@ -302,11 +323,11 @@ export default function MaterialsDashboard() {
     isError: courseProgressError,
     refetch: refetchCourseProgress,
   } = useQuery<DetailedCourseProgress, Error>({
-    queryKey: ['detailed-course-progress', user?.id, selectedCourseId],
+    queryKey: ['course-overview-progress', selectedCourseId, user?.id],
     queryFn: () => courseService.getDetailedCourseProgress(selectedCourseId!),
     enabled: Boolean(user?.id && selectedCourseId),
-    staleTime: 0,
-    gcTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
   });
   const {
@@ -407,17 +428,14 @@ export default function MaterialsDashboard() {
   });
 
   useEffect(() => {
+    if (embedded || requestedCourseId) return;
     setHeader({
-      title: selectedCourseId ? 'Course roadmap' : 'Knowledge Vault',
-      description: selectedCourseId
-        ? 'Your units, topics, and linked study resources'
-        : 'Centralized intelligence for your medical mastery',
-      icon: selectedCourseId
-        ? <BookOpen className="h-6 w-6 text-indigo-500" />
-        : <Database className="h-6 w-6 text-indigo-500" />,
+      title: 'Knowledge Vault',
+      description: 'Centralized intelligence for your medical mastery',
+      icon: <Database className="h-6 w-6 text-indigo-500" />,
     });
     return () => setHeader(null);
-  }, [selectedCourseId, setHeader]);
+  }, [embedded, requestedCourseId, setHeader]);
 
   // Debounce search
   useEffect(() => {
@@ -847,8 +865,14 @@ export default function MaterialsDashboard() {
     setTopicToSchedule({ id, unitId, title, unitTitle });
   };
 
+  if (requestedCourseId && !embedded) return null;
+
   return (
-    <div className="mx-auto min-h-full w-full max-w-screen-2xl min-w-0 space-y-3 pb-20 sm:space-y-6">
+    <div
+      className={`mx-auto min-h-full w-full min-w-0 ${
+        embedded ? 'max-w-none space-y-5 pb-0' : 'max-w-screen-2xl space-y-3 pb-20 sm:space-y-6'
+      }`}
+    >
       {/* Library controls */}
       {!selectedCourseId && (
         <section>
@@ -1050,18 +1074,20 @@ export default function MaterialsDashboard() {
 
       {selectedCourseId && (
         <section className="mx-auto w-full max-w-screen-xl space-y-5">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedCourseId(undefined);
-              setFilterContext(requestedScope === 'owned' ? 'owned' : 'shared');
-              router.replace('/knowledge-vault');
-            }}
-            className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-blue-700 dark:hover:text-blue-300"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            All materials
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCourseId(undefined);
+                setFilterContext(requestedScope === 'owned' ? 'owned' : 'shared');
+                router.replace('/knowledge-vault');
+              }}
+              className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-blue-700 dark:hover:text-blue-300"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              All materials
+            </button>
+          )}
 
           {isCourseLoading ? (
             <div className="h-48 animate-pulse rounded-2xl bg-muted dark:bg-card" aria-label="Loading course" />
@@ -1082,6 +1108,7 @@ export default function MaterialsDashboard() {
             </div>
           ) : selectedCourse ? (
             <>
+              {!embedded && (
               <section className="overflow-hidden rounded-2xl border border-border bg-card dark:border-border dark:bg-card">
                 <div className="p-5 sm:p-8">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1141,6 +1168,7 @@ export default function MaterialsDashboard() {
                   </div>
                 </div>
               </section>
+              )}
 
               <section className="grid gap-4 lg:grid-cols-3" aria-label="Course learning connections">
                 <div className="rounded-xl border border-border bg-card p-4 dark:border-border dark:bg-card">
@@ -1872,7 +1900,7 @@ export default function MaterialsDashboard() {
                   >
                     <div className="flex items-center gap-3 px-3 py-3.5 transition-colors hover:bg-background dark:hover:bg-card/60 sm:gap-4 sm:px-5">
                       <Link
-                        href={`/knowledge-vault?courseId=${encodeURIComponent(course.id)}&scope=${filterContext === 'owned' ? 'owned' : 'enrolled'}`}
+                        href={`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=${filterContext === 'owned' ? 'owned' : 'enrolled'}`}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                         aria-label={`Open ${course.title} roadmap`}
                       >

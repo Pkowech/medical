@@ -11,6 +11,11 @@ export function getTwoFactorEncryptionKey(
   encodedKey?: string,
 ): Buffer | null {
   if (!encodedKey) return null;
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encodedKey)) {
+    throw new ServiceUnavailableException(
+      'TWO_FACTOR_ENCRYPTION_KEY must be a base64-encoded 32-byte key.',
+    );
+  }
   const key = Buffer.from(encodedKey, 'base64');
   if (key.length !== 32) {
     throw new ServiceUnavailableException(

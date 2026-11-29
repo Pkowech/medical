@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -20,6 +20,10 @@ import {
 import { apiService } from '@/features/auth/services/apiClient';
 import { toast } from 'sonner';
 import { courseService } from '@/features/courses/services/courseService';
+import {
+  getTopicCompletionPercentage,
+  getUnitCompletionPercentage,
+} from '@/features/courses/utils/course-progress';
 import scheduleService, {
   type ScheduleFetchResult,
 } from '@/features/learning-management/study/services/scheduleService';
@@ -31,6 +35,7 @@ import { UnitSelectionModal } from './UnitSelectionModal';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import { Button } from '@/shared/components/ui/button';
+import MaterialsDashboard from '@/features/materials/components/materials-dashboard';
 import {
   Dialog,
   DialogContent,
@@ -73,8 +78,20 @@ export function CourseOverview() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { courseId } = useParams<{ courseId: string }>();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const { setHeader } = usePageHeader();
+  const activeTab = searchParams.get('tab') === 'materials' ? 'materials' : 'overview';
+  const requestedScope = searchParams.get('scope');
+  const materialScope =
+    requestedScope === 'owned' || requestedScope === 'shared' || requestedScope === 'enrolled'
+      ? requestedScope
+      : 'enrolled';
+  const coursePath = `/courses/${encodeURIComponent(courseId)}`;
+  const overviewPath = requestedScope
+    ? `${coursePath}?scope=${encodeURIComponent(materialScope)}`
+    : coursePath;
+  const materialsPath = `${coursePath}?tab=materials&scope=${encodeURIComponent(materialScope)}`;
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showGoalWizard, setShowGoalWizard] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
@@ -92,7 +109,7 @@ export function CourseOverview() {
     error: courseError,
     refetch: refetchCourse,
   } = useQuery<Course>({
-    queryKey: ['course-overview', courseId],
+    queryKey: ['course', courseId],
     queryFn: () => courseService.getCourseById(courseId),
     enabled: Boolean(courseId),
     staleTime: 10 * 60 * 1000,
@@ -137,7 +154,7 @@ export function CourseOverview() {
         pathType?: string;
       }>;
     },
-    enabled: Boolean(courseId),
+    enabled: Boolean(courseId && activeTab === 'overview'),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -146,7 +163,7 @@ export function CourseOverview() {
   const { data: activeUnits = [] } = useQuery<Array<Record<string, unknown>>>({
     queryKey: ['course-overview-active-units', courseId, user?.id],
     queryFn: () => courseService.getEnrolledUnits(),
-    enabled: Boolean(courseId && user?.id),
+    enabled: Boolean(courseId && user?.id && activeTab === 'overview'),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -159,7 +176,7 @@ export function CourseOverview() {
   } = useQuery<ScheduleFetchResult>({
     queryKey: ['course-overview-schedule', user?.id],
     queryFn: () => scheduleService.getSessions(user?.id),
-    enabled: Boolean(user?.id),
+    enabled: Boolean(user?.id && activeTab === 'overview'),
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -209,7 +226,7 @@ export function CourseOverview() {
       }
       throw new Error('The active goals response was invalid.');
     },
-    enabled: Boolean(courseId && user?.id),
+    enabled: Boolean(courseId && user?.id && activeTab === 'overview'),
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -324,10 +341,7 @@ export function CourseOverview() {
       typeof enrolledUnit?.progressPercentage === 'number' && enrolledUnit.progressPercentage > 0;
     const hasTopicProgress = (unit.topics || []).some(topic => {
       const item = topicProgress.get(String(topic.id));
-      return (
-        item?.masteryUnlocked === true ||
-        (typeof item?.progressPercentage === 'number' && item.progressPercentage > 0)
-      );
+      return getTopicCompletionPercentage(item) > 0;
     });
     return hasUnitProgress || hasTopicProgress;
   };
@@ -455,6 +469,42 @@ export function CourseOverview() {
   return (
     <main className="min-h-full bg-[#f5f7fa] px-4 py-4 dark:bg-background md:px-8 md:py-6">
       <div className="mx-auto max-w-7xl space-y-6">
+        <nav
+          aria-label="Course sections"
+          className="flex gap-5 border-b border-border text-sm font-medium"
+        >
+          <Link
+            href={overviewPath}
+            aria-current={activeTab === 'overview' ? 'page' : undefined}
+            className={`border-b-2 px-1 pb-3 transition-colors ${
+              activeTab === 'overview'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Overview
+          </Link>
+          <Link
+            href={materialsPath}
+            aria-current={activeTab === 'materials' ? 'page' : undefined}
+            className={`border-b-2 px-1 pb-3 transition-colors ${
+              activeTab === 'materials'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Learning materials
+          </Link>
+        </nav>
+        {activeTab === 'materials' ? (
+          <MaterialsDashboard
+            key={courseId}
+            courseId={courseId}
+            scope={materialScope}
+            embedded
+          />
+        ) : (
+          <>
         <header className="flex flex-col gap-3 border-b border-border pb-4 dark:border-border sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 space-y-2">
             <div>
@@ -567,9 +617,11 @@ export function CourseOverview() {
                   const item = topicProgress.get(String(topic.id));
                   return item?.masteryUnlocked === true;
                 }).length;
-                const percentage = topics.length
-                  ? Math.round((completedTopics / topics.length) * 100)
-                  : 0;
+                const percentage = getUnitCompletionPercentage(
+                  topics.map(topic => topicProgress.get(String(topic.id))),
+                  topics.length === 0 &&
+                    completedUnitIdSet.has(String(unit.id)),
+                );
                 const isActive = activeUnitIds.has(String(unit.id));
                 const isCompleted =
                   topics.length > 0
@@ -853,6 +905,8 @@ export function CourseOverview() {
               )}
             </section>
           </div>
+        )}
+          </>
         )}
       </div>
       {showEnrollment && (

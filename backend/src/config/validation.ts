@@ -192,7 +192,10 @@ export const validationSchema = Joi.object({
   SESSION_SECRET: Joi.string().min(32).optional(),
   CSRF_SECRET: Joi.string().min(32).optional(),
   ENCRYPTION_KEY: Joi.string().length(32).optional(),
-  TWO_FACTOR_ENCRYPTION_KEY: Joi.string().optional(),
+  TWO_FACTOR_ENCRYPTION_KEY: Joi.string()
+    .allow('')
+    .pattern(/^$|^[A-Za-z0-9+/]{43}=$/)
+    .optional(),
 
   // Logging
   PRISMA_QUERY_LOG: Joi.boolean().default(false),

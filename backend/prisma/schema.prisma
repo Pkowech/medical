@@ -12,7 +12,7 @@ datasource db {
 
 model Question {
   id                     String                  @id @default(uuid())
-  text                   String                  @db.VarChar(1000)
+  text                   String
   type                   QuestionType            @default(multiple_choice)
   difficulty             QuestionDifficulty      @default(medium)
   category               QuestionCategory        @default(general)
@@ -34,6 +34,7 @@ model Question {
   createdBy              String?                 @map("created_by")
   courseId               String?                 @map("course_id")
   unitId                 String?                 @map("unit_id")
+  /// Compatibility array mirrored to QuestionTopic rows by the integrity migration.
   topicIds               String[]                @map("topic_ids")
   createdAt              DateTime                @default(now()) @map("created_at")
   updatedAt              DateTime                @updatedAt @map("updated_at")
@@ -42,6 +43,7 @@ model Question {
   questionFlags          QuestionFlag[]
   questionModerationCase QuestionModerationCase?
   options                Option[]
+  topicLinks             QuestionTopic[]
   course                 Course?                 @relation(fields: [courseId], references: [id])
   unit                   Unit?                   @relation(fields: [unitId], references: [id])
   creator                User?                   @relation("QuestionCreator", fields: [createdBy], references: [id], onDelete: SetNull)
@@ -50,11 +52,22 @@ model Question {
 
   @@index([courseId])
   @@index([unitId])
-  @@index([topicIds], type: Gin)
+  @@index([topicIds], type: Gin, map: "questions_topic_ids_gin_idx")
   @@index([category])
   @@index([type])
   @@index([difficulty])
   @@map("questions")
+}
+
+model QuestionTopic {
+  questionId String   @map("question_id")
+  topicId    String   @map("topic_id")
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topic      Topic    @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@id([questionId, topicId])
+  @@index([topicId])
+  @@map("question_topics")
 }
 
 model Option {
@@ -97,7 +110,7 @@ model OfflinePracticeAttempt {
   validatedAt DateTime @default(now()) @map("validated_at")
   createdAt   DateTime @default(now()) @map("created_at")
   topic       Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([topicId])
@@ -546,7 +559,6 @@ model UserRole {
   assigner   User?    @relation("RoleAssigner", fields: [assignedBy], references: [id], onDelete: SetNull)
 
   @@unique([userId, roleId])
-  @@index([userId])
   @@index([roleId])
   @@map("user_roles")
 }
@@ -598,7 +610,6 @@ model EmailVerificationToken {
   createdAt DateTime @default(now()) @map("created_at")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
   @@map("email_verification_tokens")
 }
 
@@ -646,7 +657,7 @@ model SecurityEvent {
   metadata    Json?
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([eventType])
@@ -908,13 +919,11 @@ model Unit {
   sourceOfRecommendations Recommendation[]         @relation("SourceUnit")
   studentInteractions     StudentInteraction[]
   progress                Progress[]
-  predictionValidations   PredictionValidation[]
   scheduleEvents          ScheduleEvent[]
   topics                  Topic[]
   accesses                UnitAccess[]
   unitCompletions         UnitCompletion[]
   learningPathModules     LearningPathModule[]
-  scheduleEvents          ScheduleEvent[]
   sourceUnitRelations     UnitRelation[]           @relation("SourceUnitRelations")
   targetUnitRelations     UnitRelation[]           @relation("TargetUnitRelations")
   course                  Course                   @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -925,7 +934,6 @@ model Unit {
   @@index([fts], type: Gin)
   @@index([name])
   @@index([title])
-  @@index([name])
   @@map("units")
 }
 
@@ -962,8 +970,11 @@ model Topic {
   skillTrajectories       SkillTrajectory[]
   studySessions           StudySession[]
   progress                Progress[]
+  predictionValidations   PredictionValidation[]
+  scheduleEvents          ScheduleEvent[]
   analyticsOverrides      AnalyticsOverride[]
   notes                   Note[]
+  questionLinks           QuestionTopic[]
   parent                  Topic?                   @relation("TopicSubtopics", fields: [parentTopicId], references: [id], onDelete: Restrict)
   subtopics               Topic[]                  @relation("TopicSubtopics")
   unit                    Unit                     @relation(fields: [unitId], references: [id], onDelete: Cascade)
@@ -1224,7 +1235,6 @@ model Progress {
   user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, topicId, materialId, unitId, courseId])
-  @@index([userId])
   @@index([topicId])
   @@index([materialId])
   @@index([courseId])
@@ -1251,7 +1261,6 @@ model CourseEnrollment {
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, courseId])
-  @@index([userId])
   @@index([courseId])
   @@index([status])
   @@map("course_enrollments")
@@ -1690,7 +1699,7 @@ model ScheduleEvent {
   user              User?    @relation(fields: [userId], references: [id])
 
   @@index([userId])
-  @@index([userId, date])
+  @@index([userId, date], map: "schedule_events_user_date_idx")
   @@index([date, endDate])
   @@index([status])
   @@index([priority])
@@ -2251,7 +2260,6 @@ model PredictionAudit {
   explanation    Json?
   createdAt      DateTime @default(now()) @map("created_at")
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  topic          Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, createdAt])
@@ -2271,8 +2279,10 @@ model PredictionValidation {
   isCalibrated   Boolean  @default(false) @map("is_calibrated")
   createdAt      DateTime @default(now()) @map("created_at")
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic          Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([topicId])
   @@index([predictionDate])
   @@index([isCalibrated])
   @@map("prediction_validations")

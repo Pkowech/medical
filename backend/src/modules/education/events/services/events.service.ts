@@ -30,6 +30,8 @@ export class EventsService {
       );
     }
 
+    await this.validateRelatedResources(userId, data);
+
     const overlappingEvents = await this.prisma.scheduleEvent.findMany({
       where: {
         OR: [{ userId }, { userId: null }],
@@ -73,9 +75,6 @@ export class EventsService {
         topicId: data.topicId,
         courseId: data.courseId,
         learningPathId: data.learningPathId,
-        unitId: data.unitId,
-        goalId: data.goalId,
-        studySessionId: data.studySessionId,
         unitId: data.unitId,
         goalId: data.goalId,
         studySessionId: data.studySessionId,
@@ -234,6 +233,21 @@ export class EventsService {
       );
     }
 
+    await this.validateRelatedResources(userId, {
+      courseId: data.courseId !== undefined ? data.courseId : event.courseId,
+      unitId: data.unitId !== undefined ? data.unitId : event.unitId,
+      topicId: data.topicId !== undefined ? data.topicId : event.topicId,
+      learningPathId:
+        data.learningPathId !== undefined
+          ? data.learningPathId
+          : event.learningPathId,
+      goalId: data.goalId !== undefined ? data.goalId : event.goalId,
+      studySessionId:
+        data.studySessionId !== undefined
+          ? data.studySessionId
+          : event.studySessionId,
+    });
+
     if (data.completed !== undefined) {
       updateData.status = data.completed ? 'completed' : 'pending';
     } else if (data.status !== undefined && data.status === 'completed') {
@@ -284,5 +298,95 @@ export class EventsService {
     await this.prisma.scheduleEvent.delete({
       where: { id },
     });
+  }
+
+  private async validateRelatedResources(
+    userId: string,
+    references: {
+      courseId?: string | null;
+      unitId?: string | null;
+      topicId?: string | null;
+      learningPathId?: string | null;
+      goalId?: string | null;
+      studySessionId?: string | null;
+    },
+  ): Promise<void> {
+    const [course, unit, topic, learningPath, goal, studySession] =
+      await Promise.all([
+        references.courseId
+          ? this.prisma.course.findUnique({
+              where: { id: references.courseId },
+              select: { id: true },
+            })
+          : undefined,
+        references.unitId
+          ? this.prisma.unit.findUnique({
+              where: { id: references.unitId },
+              select: { id: true, courseId: true },
+            })
+          : undefined,
+        references.topicId
+          ? this.prisma.topic.findUnique({
+              where: { id: references.topicId },
+              select: {
+                id: true,
+                unitId: true,
+                unit: { select: { courseId: true } },
+              },
+            })
+          : undefined,
+        references.learningPathId
+          ? this.prisma.learningPath.findUnique({
+              where: { id: references.learningPathId },
+              select: { id: true },
+            })
+          : undefined,
+        references.goalId
+          ? this.prisma.learningGoal.findFirst({
+              where: { id: references.goalId, userId },
+              select: { id: true },
+            })
+          : undefined,
+        references.studySessionId
+          ? this.prisma.studySession.findFirst({
+              where: { id: references.studySessionId, userId },
+              select: { id: true },
+            })
+          : undefined,
+      ]);
+
+    if (references.courseId && !course) {
+      throw new NotFoundException('The related course was not found.');
+    }
+    if (references.unitId && !unit) {
+      throw new NotFoundException('The related unit was not found.');
+    }
+    if (references.topicId && !topic) {
+      throw new NotFoundException('The related topic was not found.');
+    }
+    if (references.learningPathId && !learningPath) {
+      throw new NotFoundException('The related learning path was not found.');
+    }
+    if (references.goalId && !goal) {
+      throw new NotFoundException('The related learning goal was not found.');
+    }
+    if (references.studySessionId && !studySession) {
+      throw new NotFoundException('The related study session was not found.');
+    }
+    if (unit && topic && topic.unitId !== unit.id) {
+      throw new BadRequestException(
+        'The related topic does not belong to the selected unit.',
+      );
+    }
+    if (course && unit && unit.courseId !== course.id) {
+      throw new BadRequestException(
+        'The related unit does not belong to the selected course.',
+      );
+    }
+    if (course && topic && topic.unit.courseId !== course.id) {
+      throw new BadRequestException(
+        'The related topic does not belong to the selected course.',
+      );
+    }
   }
 }

@@ -945,6 +945,12 @@ export class CoursesService {
         );
       }
 
+      if (existingCourse.status === CourseStatus.published) {
+        throw new BadRequestException(
+          'Published courses cannot be hard-deleted. Archive the course first.',
+        );
+      }
+
       if (updateCourseDto.categoryId) {
         const category = await this.prisma.courseCategory.findUnique({
           where: { id: updateCourseDto.categoryId },
@@ -1085,15 +1091,42 @@ export class CoursesService {
         );
       }
 
-      const [enrollmentCount, progressCount, curriculumCourseCount] =
+      const [
+        enrollmentCount,
+        progressCount,
+        curriculumCourseCount,
+        questionCount,
+        questionTopicCount,
+      ] =
         await Promise.all([
           this.prisma.courseEnrollment.count({ where: { courseId: id } }),
           this.prisma.progress.count({ where: { courseId: id } }),
           this.prisma.curriculumCourse.count({ where: { courseId: id } }),
+          this.prisma.question.count({
+            where: {
+              OR: [
+                { courseId: id },
+                { unit: { is: { courseId: id } } },
+              ],
+            },
+          }),
+          this.prisma.questionTopic.count({
+            where: {
+              topic: {
+                is: { unit: { is: { courseId: id } } },
+              },
+            },
+          }),
         ]);
-      if (enrollmentCount > 0 || progressCount > 0 || curriculumCourseCount > 0) {
+      if (
+        enrollmentCount > 0 ||
+        progressCount > 0 ||
+        curriculumCourseCount > 0 ||
+        questionCount > 0 ||
+        questionTopicCount > 0
+      ) {
         throw new BadRequestException(
-          'Cannot delete a course with student history or curriculum references. Archive it or create a new curriculum version instead.',
+          'Cannot delete a course with student history, curriculum references, or questions linked to its topics. Archive it or create a new curriculum version instead.',
         );
       }
 

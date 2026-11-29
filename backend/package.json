@@ -31,6 +31,7 @@
     "test:integration": "python -m pytest tests",
     "test:all": "python -m pytest tests",
     "benchmark:auth-password": "tsx scripts/benchmark-auth-password.ts",
+    "security:encrypt-2fa-secrets": "tsx scripts/encrypt-two-factor-secrets.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:status": "prisma migrate status",

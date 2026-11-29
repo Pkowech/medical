@@ -69,6 +69,16 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1
+    FROM "questions" q
+    CROSS JOIN LATERAL unnest(q."topic_ids") AS array_topics("topic_id")
+    LEFT JOIN "topics" t ON t."id" = array_topics."topic_id"
+    WHERE t."id" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Question topic IDs without matching topics must be reconciled before this migration.';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM "user_roles" ur
     LEFT JOIN "users" u ON u."id" = ur."assigned_by"
     WHERE ur."assigned_by" IS NOT NULL AND u."id" IS NULL
@@ -108,6 +118,39 @@ BEGIN
     RAISE EXCEPTION 'Prediction topic IDs without matching topics must be reconciled before this migration.';
   END IF;
 END $$;
+
+CREATE TABLE "question_topics" (
+  "question_id" TEXT NOT NULL,
+  "topic_id" TEXT NOT NULL,
+  CONSTRAINT "question_topics_pkey" PRIMARY KEY ("question_id", "topic_id"),
+  CONSTRAINT "question_topics_question_id_fkey"
+    FOREIGN KEY ("question_id") REFERENCES "questions"("id")
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "question_topics_topic_id_fkey"
+    FOREIGN KEY ("topic_id") REFERENCES "topics"("id")
+    ON DELETE RESTRICT ON UPDATE CASCADE
+);
+CREATE INDEX "question_topics_topic_id_idx"
+  ON "question_topics" ("topic_id");
+INSERT INTO "question_topics" ("question_id", "topic_id")
+SELECT DISTINCT q."id", array_topics."topic_id"
+FROM "questions" q
+CROSS JOIN LATERAL unnest(q."topic_ids") AS array_topics("topic_id");
+
+CREATE FUNCTION sync_question_topics_from_array() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM "question_topics" WHERE "question_id" = NEW."id";
+  INSERT INTO "question_topics" ("question_id", "topic_id")
+  SELECT NEW."id", array_topics."topic_id"
+  FROM unnest(NEW."topic_ids") AS array_topics("topic_id")
+  ON CONFLICT DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER "questions_sync_topic_links"
+AFTER INSERT OR UPDATE OF "topic_ids" ON "questions"
+FOR EACH ROW EXECUTE FUNCTION sync_question_topics_from_array();
 
 ALTER TABLE "topic_progress"
   ADD CONSTRAINT "topic_progress_requires_target_check"
@@ -164,6 +207,8 @@ ALTER TABLE "prediction_validations"
   ADD CONSTRAINT "prediction_validations_topic_id_fkey"
   FOREIGN KEY ("topic_id") REFERENCES "topics"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
+CREATE INDEX "prediction_validations_topic_id_idx"
+  ON "prediction_validations" ("topic_id");
 
 ALTER TABLE "security_events"
   ALTER COLUMN "user_id" DROP NOT NULL;
@@ -193,6 +238,7 @@ ALTER TABLE "email_verification_tokens"
   RENAME CONSTRAINT "email_verification_tokens_token_key"
   TO "email_verification_tokens_token_hash_key";
 DROP INDEX IF EXISTS "email_verification_tokens_token_idx";
+DROP INDEX IF EXISTS "email_verification_tokens_user_id_idx";
 
 ALTER TABLE "user_sessions"
   RENAME COLUMN "token" TO "token_hash";
@@ -210,8 +256,11 @@ DROP INDEX IF EXISTS "roles_name_idx";
 DROP INDEX IF EXISTS "permissions_name_idx";
 DROP INDEX IF EXISTS "role_permissions_role_id_permission_id_idx";
 DROP INDEX IF EXISTS "user_roles_user_id_role_id_idx";
+DROP INDEX IF EXISTS "user_roles_user_id_idx";
 DROP INDEX IF EXISTS "course_categories_slug_idx";
 DROP INDEX IF EXISTS "user_learning_analytics_user_id_idx";
 DROP INDEX IF EXISTS "medical_synonyms_term_idx";
+DROP INDEX IF EXISTS "topic_progress_user_id_idx";
+DROP INDEX IF EXISTS "course_enrollments_user_id_idx";
 
 COMMIT;

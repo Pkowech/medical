@@ -113,6 +113,7 @@ export interface TopicProgress {
   nextTopicUnlocked?: boolean;
   failedAttempts?: number;
   progressPercentage?: number;
+  completionPercentage?: number;
   quizScores?: Record<string, unknown>;
   readinessSignal?: ReadinessSignal;
 }

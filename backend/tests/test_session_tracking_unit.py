@@ -5,6 +5,7 @@ def test_sessions_are_persisted_without_caching_tokens_and_revocation_blacklists
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { SessionTrackingService } =
   require('./src/modules/auth/services/session-tracking.service.ts');
 
@@ -34,7 +35,12 @@ service.prisma = {
         userId: 'user-1',
         revokedAt: null,
       });
-      return { token: 'access-token-secret' };
+      return {
+        tokenHash: crypto
+          .createHash('sha256')
+          .update('access-token-secret')
+          .digest('hex'),
+      };
     },
     update: async () => undefined,
     updateMany: async args => { service.revokedWhere = args.where; },
@@ -54,7 +60,7 @@ service.auditLogService = {
   log: async () => undefined,
 };
 service.tokenBlacklistService = {
-  blacklistToken: async token => { blacklisted.push(token); },
+  blacklistHashedToken: async tokenHash => { blacklisted.push(tokenHash); },
 };
 service.refreshTokenService = {
   revokeSessionTokens: async () => undefined,
@@ -73,7 +79,14 @@ service.logger = { log: () => undefined, warn: () => undefined };
     expiresAt: new Date(Date.now() + 60_000),
   });
   assert.equal(created.length, 1);
-  assert.equal(created[0].token, 'access-token-secret');
+  assert.equal(
+    created[0].tokenHash,
+    crypto
+      .createHash('sha256')
+      .update('access-token-secret')
+      .digest('hex'),
+  );
+  assert.equal(Object.hasOwn(created[0], 'token'), false);
   assert.equal(
     Object.hasOwn(cache.get('session:session-1'), 'token'),
     false,
@@ -83,7 +96,7 @@ service.logger = { log: () => undefined, warn: () => undefined };
   assert.equal(queuedAuditEvents[0].userId, 'user-1');
 
   await service.removeSession('session-1', 'user-1');
-  assert.deepEqual(blacklisted, ['access-token-secret']);
+  assert.deepEqual(blacklisted, [created[0].tokenHash]);
   assert.deepEqual(service.revokedWhere, {
     id: 'session-1',
     userId: 'user-1',
@@ -102,6 +115,7 @@ def test_revoke_all_sessions_uses_database_records_even_if_redis_index_is_stale(
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { SessionTrackingService } =
   require('./src/modules/auth/services/session-tracking.service.ts');
 
@@ -118,7 +132,12 @@ service.prisma = {
   }),
   userSession: {
     findMany: async () => [{ id: 'session-1' }, { id: 'session-2' }],
-    findFirst: async args => ({ token: `token-${args.where.id}` }),
+    findFirst: async args => ({
+      tokenHash: crypto
+        .createHash('sha256')
+        .update(`token-${args.where.id}`)
+        .digest('hex'),
+    }),
   },
 };
 service.redisService = {
@@ -126,7 +145,7 @@ service.redisService = {
   removeFromSet: async () => undefined,
 };
 service.tokenBlacklistService = {
-  blacklistToken: async token => { revoked.push(token); },
+  blacklistHashedToken: async tokenHash => { revoked.push(tokenHash); },
 };
 service.refreshTokenService = {
   revokeSessionTokens: async () => undefined,
@@ -140,13 +159,53 @@ service.auditLogService = {
 (async () => {
   assert.equal(await service.revokeAllSessions('user-1'), 2);
   assert.deepEqual(revoked, [
-    'token-session-1',
+    crypto.createHash('sha256').update('token-session-1').digest('hex'),
     'session-1',
-    'token-session-2',
+    crypto.createHash('sha256').update('token-session-2').digest('hex'),
     'session-2',
   ]);
   assert.equal(queuedAuditEvents.length, 2);
   assert.ok(queuedAuditEvents.every(event => event.eventType === 'sessionRevoked'));
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_session_lookup_hashes_the_presented_access_token():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { SessionTrackingService } =
+  require('./src/modules/auth/services/session-tracking.service.ts');
+
+let query;
+const service = Object.create(SessionTrackingService.prototype);
+service.prisma = {
+  userSession: {
+    findFirst: async args => {
+      query = args;
+      return null;
+    },
+  },
+};
+
+(async () => {
+  assert.equal(
+    await service.endSessionByToken('user-1', 'presented-token'),
+    false,
+  );
+  assert.deepEqual(query.where, {
+    userId: 'user-1',
+    tokenHash: crypto
+      .createHash('sha256')
+      .update('presented-token')
+      .digest('hex'),
+    revokedAt: null,
+  });
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

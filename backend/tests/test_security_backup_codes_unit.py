@@ -45,6 +45,7 @@ service.prisma = {
     },
   },
 };
+service.logger = { warn: () => undefined };
 
 (async () => {
   const codes = await service.generateNewBackupCodes('user-1');
