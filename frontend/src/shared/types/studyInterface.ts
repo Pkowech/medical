@@ -110,6 +110,11 @@ export interface ScheduleEvent {
     endDate?: Date;
     daysOfWeek?: number[]; // 0=Sunday, 1=Monday, etc.
   };
+  recurrenceInstance?: {
+    eventId: string;
+    baseDate: Date;
+    baseEndDate: Date;
+  };
 
   // Reminders (array of minutes before event)
   reminders?: number[];

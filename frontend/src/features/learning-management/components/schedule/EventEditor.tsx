@@ -33,28 +33,42 @@ export function EventEditor({
   showAdvanced = true,
 }: EventEditorProps) {
   const [formData, setFormData] = useState(event);
-  const [showRecurrence, setShowRecurrence] = useState(false);
+  const [showRecurrence, setShowRecurrence] = useState(Boolean(event.isRecurring));
 
-  // Sync formData when event prop changes (bug fix #1)
   useEffect(() => {
     setFormData(event);
+    setShowRecurrence(Boolean(event.isRecurring));
   }, [event]);
 
   const handleChange = (key: keyof Event, value: unknown) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
+    setFormData(prev => {
+      if (key === 'status' && typeof value === 'string') {
+        return { ...prev, status: value, completed: value === 'completed' };
+      }
+      if (key === 'completed' && typeof value === 'boolean') {
+        return {
+          ...prev,
+          completed: value,
+          status: value ? 'completed' : prev.status === 'completed' ? 'pending' : prev.status,
+        };
+      }
+      return { ...prev, [key]: value };
+    });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (submission: React.FormEvent<HTMLFormElement>) => {
+    submission.preventDefault();
     onUpdate(formData);
   };
 
   return (
-    <div className="space-y-4 w-full max-w-2xl">
+    <form onSubmit={handleSubmit} className="space-y-4 w-full max-w-2xl">
       {/* Basic Information */}
       <div className="space-y-3">
         <div>
           <Label>Title *</Label>
           <Input
+            required
             value={formData.title || ''}
             onChange={(e) => handleChange('title', e.target.value)}
             placeholder="Event title"
@@ -76,6 +90,7 @@ export function EventEditor({
             <Label>Start Date & Time</Label>
             <Input
               type="datetime-local"
+              required
               value={formatDateTimeForInput(formData.date)}
               onChange={(e) => handleChange('date', new Date(e.target.value))}
             />
@@ -84,6 +99,7 @@ export function EventEditor({
             <Label>End Date & Time</Label>
             <Input
               type="datetime-local"
+              required
               value={formatDateTimeForInput(formData.endDate)}
               onChange={(e) => handleChange('endDate', new Date(e.target.value))}
             />
@@ -218,6 +234,7 @@ export function EventEditor({
                 ].map(({ value, label }) => (
                   <button
                     key={value}
+                    type="button"
                     className={`w-8 h-8 rounded-full border-2 transition-all ${
                       formData.color === value ? 'border-border scale-110' : 'border-border'
                     }`}
@@ -267,26 +284,31 @@ export function EventEditor({
             </div>
 
             {showRecurrence && (
-              <Select
-                value={formData.recurrencePattern?.frequency || 'weekly'}
-                onValueChange={(v) =>
-                  handleChange('recurrencePattern', {
-                    ...formData.recurrencePattern,
-                    frequency: v,
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(RECURRENCE_PATTERNS).map((pattern) => (
-                    <SelectItem key={pattern.value} value={pattern.value}>
-                      {pattern.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Changes apply to the entire recurring series.
+                </p>
+                <Select
+                  value={formData.recurrencePattern?.frequency || 'weekly'}
+                  onValueChange={(v) =>
+                    handleChange('recurrencePattern', {
+                      ...formData.recurrencePattern,
+                      frequency: v,
+                    })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.values(RECURRENCE_PATTERNS).filter(pattern => pattern.value !== 'none').map((pattern) => (
+                      <SelectItem key={pattern.value} value={pattern.value}>
+                        {pattern.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
             )}
           </CardContent>
         </Card>
@@ -341,29 +363,34 @@ export function EventEditor({
       {/* Actions */}
       <div className="flex gap-2">
         <Button
-          onClick={handleSubmit}
-          disabled={isSubmitting || !formData.title}
+          type="submit"
+          disabled={isSubmitting || !formData.title?.trim()}
           className="flex-1"
         >
           {isSubmitting ? 'Saving...' : 'Save Event'}
         </Button>
         <Button
+          type="button"
           onClick={onCancel}
           variant="outline"
         >
           Cancel
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
-/**
- * Format date for datetime-local input (bug fix #5)
- */
 function formatDateTimeForInput(date?: Date | string): string {
-  if (!date) return new Date().toISOString().split('T')[0] + 'T09:00';
-  const d = date instanceof Date ? date : new Date(date);
-  if (isNaN(d.getTime())) return new Date().toISOString().split('T')[0] + 'T09:00';
-  return d.toISOString().split('T')[0] + 'T' + d.toTimeString().split(' ')[0].substring(0, 5);
+  const fallback = new Date();
+  fallback.setHours(9, 0, 0, 0);
+  const value = date ? (date instanceof Date ? date : new Date(date)) : fallback;
+  const isValidDate = !Number.isNaN(value.getTime());
+  const localDate = isValidDate ? value : fallback;
+  const year = localDate.getFullYear();
+  const month = String(localDate.getMonth() + 1).padStart(2, '0');
+  const day = String(localDate.getDate()).padStart(2, '0');
+  const hours = String(isValidDate && date ? localDate.getHours() : 9).padStart(2, '0');
+  const minutes = String(isValidDate && date ? localDate.getMinutes() : 0).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
 }

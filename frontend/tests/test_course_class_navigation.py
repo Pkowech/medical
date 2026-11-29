@@ -29,6 +29,7 @@ def test_open_class_always_opens_the_class_roadmap_instead_of_resume_point():
 
 def test_course_materials_use_the_course_hub_and_preserve_scope():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
+    course_route = read_frontend("src/app/(app)/courses/[courseId]/page.tsx")
     dashboard = read_frontend("src/features/materials/components/materials-dashboard.tsx")
     courses = read_frontend("src/features/courses/components/courses-dashboard.tsx")
     material_reader = read_frontend("src/app/(app)/study-planner/materials/[id]/page.tsx")
@@ -36,6 +37,7 @@ def test_course_materials_use_the_course_hub_and_preserve_scope():
     assert 'aria-label="Course sections"' in overview
     assert '<MaterialsDashboard' in overview
     assert 'scope={materialScope}' in overview
+    assert "<Suspense fallback={<LoadingSpinner />}>" in course_route
     assert "embeddedCourseId || searchParams.get('courseId')" in dashboard
     assert "requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled'" in dashboard
     assert "`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=" in dashboard

@@ -25,6 +25,7 @@ import {
   getUnitCompletionPercentage,
 } from '@/features/courses/utils/course-progress';
 import scheduleService, {
+  getScheduleErrorMessage,
   type ScheduleFetchResult,
 } from '@/features/learning-management/study/services/scheduleService';
 import { GoalCreationWizard } from '@/features/learning-management/components/goals/goal-creation-wizard';
@@ -35,6 +36,7 @@ import { UnitSelectionModal } from './UnitSelectionModal';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import { Button } from '@/shared/components/ui/button';
+import { getInstructorDisplayName } from '@/lib/utils/instructor';
 import MaterialsDashboard from '@/features/materials/components/materials-dashboard';
 import {
   Dialog,
@@ -335,6 +337,8 @@ export function CourseOverview() {
     )
   );
   const units = course.units || [];
+  const instructor = course.instructor ?? course.createdBy;
+  const instructorName = instructor ? getInstructorDisplayName(instructor) : undefined;
   const hasUnitStarted = (unit: (typeof units)[number]) => {
     const enrolledUnit = activeUnits.find(item => String(item.unitId) === String(unit.id));
     const hasUnitProgress =
@@ -459,7 +463,7 @@ export function CourseOverview() {
     } catch (error) {
       console.error('Could not schedule course study session:', error);
       toast.error(
-        error instanceof Error ? error.message : 'Could not add this session to your schedule.'
+        getScheduleErrorMessage(error, 'Could not add this session to your schedule.')
       );
     } finally {
       setIsScheduling(false);
@@ -513,6 +517,8 @@ export function CourseOverview() {
               </h2>
               <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
                 {units.length} learning {units.length === 1 ? 'unit' : 'units'}
+                {course.estimatedHours != null && ` · ${course.estimatedHours} study hours`}
+                {instructorName && ` · Instructor: ${instructorName}`}
               </p>
             </div>
             {connectedPathsError ? (

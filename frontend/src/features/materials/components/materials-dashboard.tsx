@@ -9,7 +9,9 @@ import { useAuth } from '@/features/auth/hooks/useAuth';
 import materialService from '@/features/courses/services/materialService';
 import { courseService } from '@/features/courses/services/courseService';
 import { apiService } from '@/features/auth/services/apiClient';
-import scheduleService from '@/features/learning-management/study/services/scheduleService';
+import scheduleService, {
+  getScheduleErrorMessage,
+} from '@/features/learning-management/study/services/scheduleService';
 import { learningPathService } from '@/features/learning-management/services/learningPathService';
 import { Material } from '@/shared/types/materialInterface';
 import type { Course } from '@/shared/types/courseInterface';
@@ -833,6 +835,7 @@ export default function MaterialsDashboard({
         type: 'study',
         location: 'Study Planner',
         courseId: selectedCourse.id,
+        unitId: topicToSchedule.unitId,
         topicId: topicToSchedule.id,
       });
       await queryClient.invalidateQueries({
@@ -842,7 +845,9 @@ export default function MaterialsDashboard({
       setTopicToSchedule(null);
     } catch (error) {
       console.error('Could not schedule roadmap study session:', error);
-      toast.error(error instanceof Error ? error.message : 'Could not add this session to your schedule.');
+      toast.error(
+        getScheduleErrorMessage(error, 'Could not add this session to your schedule.')
+      );
     } finally {
       setIsScheduling(false);
     }

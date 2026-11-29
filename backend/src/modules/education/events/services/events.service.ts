@@ -48,8 +48,9 @@ export class EventsService {
         `This session overlaps with "${conflict.title}" scheduled for ${conflict.date.toISOString()}.`,
       );
     }
-    const completed = data.completed ?? false;
-    const status = completed ? 'completed' : (data.status ?? 'pending');
+    const status = data.status ?? (data.completed ? 'completed' : 'pending');
+    const completed =
+      data.status === undefined ? (data.completed ?? false) : status === 'completed';
 
     return this.prisma.scheduleEvent.create({
       data: {
@@ -172,9 +173,6 @@ export class EventsService {
     if (data.instructor !== undefined) {
       updateData.instructor = data.instructor;
     }
-    if (data.completed !== undefined) {
-      updateData.completed = data.completed;
-    }
     if (data.allDay !== undefined) {
       updateData.allDay = data.allDay;
     }
@@ -248,16 +246,23 @@ export class EventsService {
           : event.studySessionId,
     });
 
-    if (data.completed !== undefined) {
-      updateData.status = data.completed ? 'completed' : 'pending';
-    } else if (data.status !== undefined && data.status === 'completed') {
-      updateData.completed = true;
-    }
-
-    const effectiveCompleted =
-      data.completed ?? (data.status === 'completed' ? true : event.completed);
     const effectiveStatus =
-      data.status ?? (effectiveCompleted ? 'completed' : event.status);
+      data.status ??
+      (data.completed === undefined
+        ? event.status
+        : data.completed
+          ? 'completed'
+          : event.status === 'completed'
+            ? 'pending'
+            : event.status);
+    const effectiveCompleted =
+      data.status === undefined
+        ? (data.completed ?? event.completed)
+        : data.status === 'completed';
+    if (data.status !== undefined || data.completed !== undefined) {
+      updateData.status = effectiveStatus;
+      updateData.completed = effectiveCompleted;
+    }
     if (
       !effectiveCompleted &&
       effectiveStatus !== 'completed' &&

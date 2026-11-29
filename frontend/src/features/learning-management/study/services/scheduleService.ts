@@ -10,6 +10,19 @@ export interface ScheduleFetchResult {
   errors: string[];
 }
 
+export const getScheduleErrorMessage = (error: unknown, fallback: string): string => {
+  if (typeof error === 'string' && error.trim()) return error;
+  if (!error || typeof error !== 'object' || !('message' in error)) return fallback;
+
+  const { message } = error as { message?: unknown };
+  if (typeof message === 'string' && message.trim()) return message;
+  if (Array.isArray(message)) {
+    const messages = message.filter((item): item is string => typeof item === 'string');
+    if (messages.length > 0) return messages.join(' ');
+  }
+  return fallback;
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Serialize errors safely for logging so we show useful fields
@@ -89,6 +102,11 @@ const expandRecurringEvents = (
         instances.push({
           ...event,
           id: `${event.id}:${start.toISOString()}`,
+          recurrenceInstance: {
+            eventId: event.id,
+            baseDate: new Date(event.date),
+            baseEndDate: new Date(event.endDate),
+          },
           date: start,
           endDate: new Date(start.getTime() + duration),
         });
@@ -556,9 +574,6 @@ const scheduleService = {
         studySessionId: event.studySessionId,
       };
 
-      // Debug: log payload before sending to help diagnose server 500s
-      console.warn('scheduleService.createEvent payload:', payload);
-
       const response = await apiService.post('/events', payload);
       const raw = response as unknown;
       const data =
@@ -615,6 +630,7 @@ const scheduleService = {
   async updateEvent(id: string, event: Partial<Omit<ScheduleEvent, 'id'>>): Promise<ScheduleEvent> {
     try {
       const payload = { ...event } as { [k: string]: unknown };
+      delete payload.recurrenceInstance;
       if (event.date) payload.date = (event.date as Date).toISOString();
       if (event.endDate) payload.endDate = (event.endDate as Date).toISOString();
       if (event.recurrencePattern) {

@@ -26,7 +26,10 @@ import {
 } from '@/shared/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 
-import type { Event } from '../../study/services/scheduleService';
+import {
+  getScheduleErrorMessage,
+  type Event,
+} from '../../study/services/scheduleService';
 import { createNotification } from '@/features/community/notificationService';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { usePageHeader } from '@/core/providers/HeaderContext';
@@ -173,7 +176,7 @@ export default function ScheduleComponent() {
       });
     } catch (error) {
       console.error('Failed to create event:', error);
-      setOverlapError('Failed to create event. Please try again.');
+      setOverlapError(getScheduleErrorMessage(error, 'Failed to create event. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -185,6 +188,11 @@ export default function ScheduleComponent() {
     const merged = { ...selectedEvent, ...eventData };
     const startDate = typeof merged.date === 'string' ? new Date(merged.date) : merged.date;
     const endDate = typeof merged.endDate === 'string' ? new Date(merged.endDate) : merged.endDate;
+
+    if (!merged.title?.trim()) {
+      setOverlapError('Please enter an event title.');
+      return;
+    }
 
     if (!validateEventTimes({ ...merged, date: startDate, endDate })) {
       setOverlapError('End time must be after the start time.');
@@ -199,24 +207,45 @@ export default function ScheduleComponent() {
     try {
       setOverlapError(null);
       setIsSubmitting(true);
-      await updateEvent(selectedEvent.id, eventData);
+      const updatePayload: Partial<Event> = { ...eventData };
+      const recurrenceInstance = selectedEvent.recurrenceInstance;
+      delete updatePayload.recurrenceInstance;
+
+      if (recurrenceInstance) {
+        const startChange = startDate.getTime() - selectedEvent.date.getTime();
+        const endChange = endDate.getTime() - selectedEvent.endDate.getTime();
+        if (startChange === 0) {
+          delete updatePayload.date;
+        } else {
+          updatePayload.date = new Date(recurrenceInstance.baseDate.getTime() + startChange);
+        }
+        if (endChange === 0) {
+          delete updatePayload.endDate;
+        } else {
+          updatePayload.endDate = new Date(
+            recurrenceInstance.baseEndDate.getTime() + endChange
+          );
+        }
+      }
+
+      await updateEvent(recurrenceInstance?.eventId ?? selectedEvent.id, updatePayload);
       setIsDetailsOpen(false);
       setIsEditMode(false);
     } catch (error) {
       console.error('Failed to update event:', error);
-      setOverlapError('Failed to update event. Please try again.');
+      setOverlapError(getScheduleErrorMessage(error, 'Failed to update event. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDeleteEvent = async (id: string) => {
+  const handleDeleteEvent = async (event: Event) => {
     try {
-      await deleteEvent(id);
+      await deleteEvent(event.recurrenceInstance?.eventId ?? event.id);
       setIsDetailsOpen(false);
     } catch (error) {
       console.error('Failed to delete event:', error);
-      toast.error('Event could not be deleted. Please try again.');
+      toast.error(getScheduleErrorMessage(error, 'Event could not be deleted. Please try again.'));
       return;
     }
 

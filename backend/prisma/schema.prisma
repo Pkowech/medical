@@ -43,6 +43,7 @@ model Question {
   questionFlags          QuestionFlag[]
   questionModerationCase QuestionModerationCase?
   options                Option[]
+  /// Projection maintained from topicIds by a database trigger; write topicIds instead.
   topicLinks             QuestionTopic[]
   course                 Course?                 @relation(fields: [courseId], references: [id])
   unit                   Unit?                   @relation(fields: [unitId], references: [id])

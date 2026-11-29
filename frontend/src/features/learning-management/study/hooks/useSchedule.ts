@@ -108,7 +108,10 @@ export default function useSchedule(initialDate: Date = new Date()) {
         completed,
         status: completed ? 'completed' : 'pending',
       };
-      await scheduleService.updateEvent(event.id, updatePayload);
+      await scheduleService.updateEvent(
+        event.recurrenceInstance?.eventId ?? event.id,
+        updatePayload
+      );
       await fetchEvents();
     },
     [fetchEvents]

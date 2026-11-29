@@ -26,7 +26,7 @@ import {
 interface EventCardProps {
   event: Event;
   onEdit: (event: Event) => void;
-  onDelete: (eventId: string) => void;
+  onDelete: (event: Event) => void;
   onToggleCompletion?: (event: Event) => void;
   showDetails?: boolean;
 }
@@ -101,7 +101,15 @@ export function EventCard({
           <button
             onClick={() => onToggleCompletion(event)}
             className="ml-2 p-1 hover:bg-muted rounded"
-            title={event.completed ? 'Mark as incomplete' : 'Mark as complete'}
+            title={
+              event.isRecurring
+                ? event.completed
+                  ? 'Mark entire series as incomplete'
+                  : 'Mark entire series as complete'
+                : event.completed
+                  ? 'Mark as incomplete'
+                  : 'Mark as complete'
+            }
           >
             {event.completed ? (
               <CheckCircle className="w-5 h-5 text-green-600" />
@@ -198,10 +206,10 @@ export function EventCard({
           <Button
             size="sm"
             variant="destructive"
-            onClick={() => onDelete(event.id)}
+            onClick={() => onDelete(event)}
             className="text-xs"
           >
-            Delete
+            {event.isRecurring ? 'Delete series' : 'Delete'}
           </Button>
         </div>
       )}

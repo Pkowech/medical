@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service';
 import {
+  decryptTwoFactorSecret,
   encryptTwoFactorSecret,
   getTwoFactorEncryptionKey,
 } from '../src/modules/auth/services/auth-secret-crypto';
@@ -33,7 +34,11 @@ async function main(): Promise<void> {
       for (const setting of settings) {
         cursor = setting.id;
         const secret = setting.twoFactorSecret;
-        if (!secret || secret.startsWith('v1:')) continue;
+        if (!secret) continue;
+        if (secret.startsWith('v1:')) {
+          decryptTwoFactorSecret(secret, key);
+          continue;
+        }
         const result = await prisma.userSecuritySettings.updateMany({
           where: { id: setting.id, twoFactorSecret: secret },
           data: { twoFactorSecret: encryptTwoFactorSecret(secret, key) },
