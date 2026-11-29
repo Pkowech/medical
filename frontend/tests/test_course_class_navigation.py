@@ -51,7 +51,9 @@ def test_course_overview_empty_and_error_states_offer_clear_next_steps():
 def test_course_overview_prioritizes_resuming_study_over_planning():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
 
-    assert "setHeader({ title: course.title || course.name, presentation: 'metadata' });" in overview
+    assert "description: course.description," in overview
+    assert "presentation: 'compact'," in overview
+    assert "<h1 className=\"mt-2 text-3xl" not in overview
     assert "Continue studying" in overview
     assert "Start studying" in overview
     assert "nextTopicByUnitId.get(String(continueUnit.id))" in overview

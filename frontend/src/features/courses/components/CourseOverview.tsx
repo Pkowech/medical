@@ -218,7 +218,11 @@ export function CourseOverview() {
 
   useEffect(() => {
     if (!course) return;
-    setHeader({ title: course.title || course.name, presentation: 'metadata' });
+    setHeader({
+      title: course.title || course.name,
+      description: course.description,
+      presentation: 'compact',
+    });
     return () => setHeader(null);
   }, [course, setHeader]);
 
@@ -383,8 +387,6 @@ export function CourseOverview() {
       <div className="mx-auto max-w-7xl space-y-8">
         <header className="flex flex-col gap-5 border-b border-border pb-6 dark:border-border sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="mt-2 text-3xl font-semibold text-foreground dark:text-foreground">{course.title || course.name}</h1>
-            {course.description && <p className="mt-2 max-w-3xl text-sm leading-6 text-foreground/75 dark:text-foreground/75">{course.description}</p>}
             {connectedPathsError ? (
               <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">
                 Course learning paths could not be loaded.{' '}

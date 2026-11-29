@@ -103,7 +103,10 @@ pub async fn calculate_user_course_progress(
                 enrolled.course_id,
                 unit.id,
                 unit_state.is_completed,
-                unit_state.progress_percentage
+                unit_state.progress_percentage,
+                material_state.total_materials,
+                material_state.completed_materials,
+                material_state.material_percentage
         )
         SELECT
             enrolled.course_id,
