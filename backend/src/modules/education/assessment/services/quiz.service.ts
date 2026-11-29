@@ -244,7 +244,7 @@ function parseAttemptQuestionSnapshot(value: unknown): AttemptQuestionSnapshot {
   return {
     version: 1,
     quizId: snapshot.quizId,
-    passingScore: snapshot.passingScore as number | null,
+    passingScore: snapshot.passingScore,
     questions,
   };
 }
@@ -2044,7 +2044,7 @@ export class QuizService {
         await tx.quizAttemptQuestionSnapshot.create({
           data: {
             attemptId: createdAttempt.id,
-            snapshot: questionSnapshot as Prisma.InputJsonValue,
+            snapshot: questionSnapshot,
           },
         });
         return this.toQuizAttemptStart(
