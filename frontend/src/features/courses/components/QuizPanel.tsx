@@ -313,6 +313,23 @@ export const QuizPanel = ({
           window.localStorage.removeItem(`quiz-attempt-draft:${startedAttempt.attemptId}`);
       }
     } catch (error) {
+      if (isQuizAttemptConflict(error) && lessonId) {
+        try {
+          window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
+          window.localStorage.removeItem(`topic-quiz-draft:${lessonId}`);
+          if (attemptId) {
+            window.localStorage.removeItem(`quiz-attempt-draft:${attemptId}`);
+          }
+          window.localStorage.removeItem(`quiz-attempt-draft:${attemptId ?? ''}`);
+        } catch (storageError) {
+          console.warn('Could not clear the stale quiz attempt:', storageError);
+        }
+        setAttemptId(null);
+        setLoadError(null);
+        setIsLoading(true);
+        void fetchQuestions();
+        return;
+      }
       setLoadError(getQuizErrorMessage(error, 'Failed to load quiz questions.'));
     } finally {
       setIsLoading(false);
@@ -532,7 +549,24 @@ export const QuizPanel = ({
             }
       );
     } catch (error) {
-      setSubmissionError(getQuizErrorMessage(error, 'Could not save quiz results.'));
+      if (isQuizAttemptConflict(error) && lessonId) {
+        try {
+          window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
+          window.localStorage.removeItem(`topic-quiz-draft:${lessonId}`);
+          if (attemptId) {
+            window.localStorage.removeItem(`quiz-attempt-draft:${attemptId}`);
+          }
+        } catch (storageError) {
+          console.warn('Could not clear the stale quiz attempt:', storageError);
+        }
+        setAttemptId(null);
+        setSubmissionError(null);
+        setQuizComplete(false);
+        setFinalResult(null);
+        void fetchQuestions();
+      } else {
+        setSubmissionError(getQuizErrorMessage(error, 'Could not save quiz results.'));
+      }
     } finally {
       finalizingRef.current = false;
       setIsSubmitting(false);
