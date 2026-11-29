@@ -68,11 +68,10 @@ const safeString = (val: unknown, fallback = ''): string => {
 const expandRecurringEvents = (
   events: ScheduleEvent[],
   startDate?: Date,
-  endDate?: Date,
+  endDate?: Date
 ): ScheduleEvent[] => {
   const rangeStart = startDate ?? new Date();
-  const rangeEnd =
-    endDate ?? new Date(rangeStart.getTime() + 365 * 24 * 60 * 60 * 1000);
+  const rangeEnd = endDate ?? new Date(rangeStart.getTime() + 365 * 24 * 60 * 60 * 1000);
 
   return events.flatMap(event => {
     if (!event.isRecurring || !event.recurrencePattern) return [event];
@@ -97,13 +96,9 @@ const expandRecurringEvents = (
       if (pattern.frequency === 'daily') {
         cursor.setDate(cursor.getDate() + 1);
       } else if (pattern.frequency === 'weekly') {
-        const days = pattern.daysOfWeek?.length
-          ? pattern.daysOfWeek
-          : [cursor.getDay()];
+        const days = pattern.daysOfWeek?.length ? pattern.daysOfWeek : [cursor.getDay()];
         const currentIndex = cursor.getDay();
-        const nextDay = days
-          .map(day => (day - currentIndex + 7) % 7 || 7)
-          .sort((a, b) => a - b)[0];
+        const nextDay = days.map(day => (day - currentIndex + 7) % 7 || 7).sort((a, b) => a - b)[0];
         cursor.setDate(cursor.getDate() + nextDay);
       } else if (pattern.frequency === 'monthly') {
         cursor.setMonth(cursor.getMonth() + 1);
@@ -318,25 +313,27 @@ const scheduleService = {
                 : typeof metadata.goalId === 'string'
                   ? metadata.goalId
                   : undefined,
-            unitId: typeof s.unitId === 'string'
-              ? s.unitId
-              : typeof metadata.unitId === 'string'
-                ? metadata.unitId
-                : null,
-            studySessionId: typeof s.studySessionId === 'string'
-              ? s.studySessionId
-              : typeof metadata.studySessionId === 'string'
-                ? metadata.studySessionId
-                : undefined,
+            unitId:
+              typeof s.unitId === 'string'
+                ? s.unitId
+                : typeof metadata.unitId === 'string'
+                  ? metadata.unitId
+                  : null,
+            studySessionId:
+              typeof s.studySessionId === 'string'
+                ? s.studySessionId
+                : typeof metadata.studySessionId === 'string'
+                  ? metadata.studySessionId
+                  : undefined,
             isRecurring: !!s.isRecurring,
             recurrencePattern:
               s.recurrencePattern && typeof s.recurrencePattern === 'object'
                 ? {
                     ...(s.recurrencePattern as ScheduleEvent['recurrencePattern']),
-                    endDate:
-                      (s.recurrencePattern as { endDate?: unknown }).endDate
-                        ? parseDate((s.recurrencePattern as { endDate: unknown }).endDate) ?? undefined
-                        : undefined,
+                    endDate: (s.recurrencePattern as { endDate?: unknown }).endDate
+                      ? (parseDate((s.recurrencePattern as { endDate: unknown }).endDate) ??
+                        undefined)
+                      : undefined,
                   }
                 : undefined,
           } as ScheduleEvent;
@@ -514,11 +511,6 @@ const scheduleService = {
         unitId: typeof d.unitId === 'string' ? d.unitId : null,
         goalId: typeof d.goalId === 'string' ? d.goalId : undefined,
         studySessionId: typeof d.studySessionId === 'string' ? d.studySessionId : undefined,
-        unitId: typeof d.unitId === 'string' ? d.unitId : event.unitId ?? null,
-        goalId: typeof d.goalId === 'string' ? d.goalId : event.goalId,
-        studySessionId: typeof d.studySessionId === 'string'
-          ? d.studySessionId
-          : event.studySessionId,
         status: safeString(d.status, 'pending'),
         completed: Boolean(d.completed),
       } as ScheduleEvent;
@@ -664,9 +656,7 @@ const scheduleService = {
           typeof d.learningPathId === 'string' ? d.learningPathId : (event.learningPathId ?? null),
         goalId: typeof d.goalId === 'string' ? d.goalId : event.goalId,
         studySessionId:
-          typeof d.studySessionId === 'string'
-            ? d.studySessionId
-            : event.studySessionId,
+          typeof d.studySessionId === 'string' ? d.studySessionId : event.studySessionId,
         metadata:
           d.metadata && typeof d.metadata === 'object'
             ? (d.metadata as Record<string, unknown>)

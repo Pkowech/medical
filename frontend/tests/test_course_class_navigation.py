@@ -32,7 +32,8 @@ def test_class_roadmap_shows_unit_statuses_and_resumes_the_next_topic():
 
     assert "Learning roadmap" in overview
     assert "course.units || []" in overview
-    assert "const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not started';" in overview
+    assert "const isInProgress = hasUnitStarted(unit) && !isCompleted;" in overview
+    assert "'Not started'" in overview
     assert "const hasUnitProgress = typeof enrolledUnit?.progressPercentage === 'number'" in overview
     assert "'Start unit'" in overview
     assert "<article" in overview
@@ -59,7 +60,7 @@ def test_course_overview_prioritizes_resuming_study_over_planning():
     assert "Continue studying" in overview
     assert "Start course" in overview
     assert "nextTopicByUnitId.get(String(continueUnit.id))" in overview
-    assert 'aria-label="Course units"' in overview
+    assert 'aria-labelledby="course-units-heading"' in overview
     assert "A study cycle for this course" not in overview
     assert "Plan this course" not in overview
     assert overview.count("onClick={openScheduleDialog}") == 1

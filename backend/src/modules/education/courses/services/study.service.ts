@@ -129,7 +129,9 @@ export class StudyService {
         throw new BadRequestException('Scheduled study event not found');
       }
       if (scheduledEvent.studySessionId) {
-        throw new BadRequestException('This scheduled study event is already in progress');
+        throw new BadRequestException(
+          'This scheduled study event is already in progress',
+        );
       }
       metadata.scheduledEventId = scheduledEvent.id;
       metadata.goalId = scheduledEvent.goalId;
@@ -240,9 +242,7 @@ export class StudyService {
     const now = new Date();
     const result = await this.reconcileInterruptedSessions(now);
     if (result.count > 0) {
-      this.logger.warn(
-        `Expired ${result.count} interrupted study session(s)`,
-      );
+      this.logger.warn(`Expired ${result.count} interrupted study session(s)`);
     }
   }
 
@@ -375,8 +375,7 @@ export class StudyService {
       .map((a) => a?.attemptId)
       .filter(Boolean);
 
-    const isValid =
-      activeDurationSeconds >= MIN_VALID_DURATION_SECONDS;
+    const isValid = activeDurationSeconds >= MIN_VALID_DURATION_SECONDS;
     const invalidReason = isValid
       ? null
       : 'Session too short (less than 1 minute of active study)';
@@ -559,27 +558,20 @@ export class StudyService {
       const goal = await this.prisma.learningGoal.findFirst({
         where: { id: goalId, userId },
       });
-      if (
-        goal &&
-        goal.category === GoalCategory.study_time
-      ) {
+      if (goal && goal.category === GoalCategory.study_time) {
         const currentValue =
           Number(getGoalTargetCriteria(goal.metadata).currentValue) || 0;
-        await this.learningGoalsService.addProgressEntry(
-          goal.id,
-          userId,
-          {
-            entryType: ProgressEntryType.automatic,
-            progressValue: currentValue + durationMinutes,
-            notes: `Scheduled study session completed: ${endedSession.id}`,
-            metadata: {
-              source: 'scheduled_study_session',
-              courseId,
-              studySessionId: endedSession.id,
-              scheduledEventId: scheduledEvent.id,
-            },
+        await this.learningGoalsService.addProgressEntry(goal.id, userId, {
+          entryType: ProgressEntryType.automatic,
+          progressValue: currentValue + durationMinutes,
+          notes: `Scheduled study session completed: ${endedSession.id}`,
+          metadata: {
+            source: 'scheduled_study_session',
+            courseId,
+            studySessionId: endedSession.id,
+            scheduledEventId: scheduledEvent.id,
           },
-        );
+        });
       }
     }
   }
@@ -660,10 +652,13 @@ export class StudyService {
       (endDate && Number.isNaN(endDate.getTime())) ||
       (startDate && endDate && endDate < startDate)
     ) {
-      throw new BadRequestException('A valid schedule analytics range is required');
+      throw new BadRequestException(
+        'A valid schedule analytics range is required',
+      );
     }
     const now = new Date();
-    const rangeStart = startDate ?? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const rangeStart =
+      startDate ?? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     const rangeEnd = endDate ?? now;
 
     const [events, sessions] = await Promise.all([
@@ -694,10 +689,10 @@ export class StudyService {
 
     const scheduledSessions = events.length;
     const completedSessions = events.filter(
-      event => event.completed || event.status === 'completed',
+      (event) => event.completed || event.status === 'completed',
     ).length;
     const missedSessions = events.filter(
-      event =>
+      (event) =>
         !event.completed &&
         event.status !== 'cancelled' &&
         event.status !== 'completed' &&
@@ -716,7 +711,7 @@ export class StudyService {
       (total, session) => total + Math.max(0, session.duration ?? 0),
       0,
     );
-    const goalLinkedSessions = events.filter(event => !!event.goalId).length;
+    const goalLinkedSessions = events.filter((event) => !!event.goalId).length;
     const completionRate =
       scheduledSessions > 0
         ? Math.round((completedSessions / scheduledSessions) * 100)
@@ -958,9 +953,7 @@ export class StudyService {
       }
 
       const eventKey = `${event.title}:${event.date.toISOString().slice(0, 10)}`;
-      return (
-        event.type !== 'goal' || !canonicalGoalEventKeys.has(eventKey)
-      );
+      return event.type !== 'goal' || !canonicalGoalEventKeys.has(eventKey);
     });
 
     // 3. Normalize and Merge

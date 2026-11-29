@@ -59,7 +59,7 @@ export class LearningService {
         );
       }
 
-      await this.prisma.$transaction(async transaction => {
+      await this.prisma.$transaction(async (transaction) => {
         await transaction.courseEnrollment.upsert({
           where: { userId_courseId: { userId, courseId } },
           create: {
@@ -214,7 +214,6 @@ export class LearningService {
             data: courseProgress,
           };
         }
-
       } else if (learningPathId) {
         result = await this.updateLearningPathProgress(
           userId,

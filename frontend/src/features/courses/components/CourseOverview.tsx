@@ -4,11 +4,25 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, BookOpen, CalendarClock, ChevronRight, Circle, CircleCheck, Clock, PlayCircle, Plus, Sparkles, Target } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  CalendarClock,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  Clock,
+  PlayCircle,
+  Plus,
+  Sparkles,
+  Target,
+} from 'lucide-react';
 import { apiService } from '@/features/auth/services/apiClient';
 import { toast } from 'sonner';
 import { courseService } from '@/features/courses/services/courseService';
-import scheduleService, { type ScheduleFetchResult } from '@/features/learning-management/study/services/scheduleService';
+import scheduleService, {
+  type ScheduleFetchResult,
+} from '@/features/learning-management/study/services/scheduleService';
 import { GoalCreationWizard } from '@/features/learning-management/components/goals/goal-creation-wizard';
 import type { Course } from '@/shared/types/courseInterface';
 import type { TopicProgress } from '@/shared/types/progressInterface';
@@ -103,14 +117,25 @@ export function CourseOverview() {
       const response = await apiService.get<unknown>(`/learning-paths/by-course/${courseId}`);
       let payload: unknown = response.data;
       for (let depth = 0; depth < 3; depth += 1) {
-        if (Array.isArray(payload)) return payload as Array<{ id: string; title: string; specialization?: string; pathType?: string }>;
+        if (Array.isArray(payload))
+          return payload as Array<{
+            id: string;
+            title: string;
+            specialization?: string;
+            pathType?: string;
+          }>;
         if (!payload || typeof payload !== 'object' || !('data' in payload)) break;
         payload = payload.data;
       }
       if (!Array.isArray(payload)) {
         throw new Error('The course learning paths response was invalid.');
       }
-      return payload as Array<{ id: string; title: string; specialization?: string; pathType?: string }>;
+      return payload as Array<{
+        id: string;
+        title: string;
+        specialization?: string;
+        pathType?: string;
+      }>;
     },
     enabled: Boolean(courseId),
     staleTime: 10 * 60 * 1000,
@@ -189,33 +214,36 @@ export function CourseOverview() {
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
   });
-  const courseGoalInitialData = useMemo(() => ({
-    title: `Complete ${course?.title || course?.name || 'this course'}`,
-    description: `Complete the topics and assessments in ${course?.title || course?.name || 'this course'}.`,
-    type: 'shortTerm',
-    category: 'course_completion',
-    courseId: course?.id || '',
-    targetCriteria: {
-      type: 'percentage',
-      targetValue: 100,
-      currentValue: 0,
-      unit: '%',
-      measurementMethod: 'Course progress',
-    },
-    smartCriteria: {
-      specific: `Complete all topics and assessments in ${course?.title || course?.name || 'this course'}.`,
-      measurable: 'Reach 100% course progress.',
-      achievable: 'Study consistently and complete the course assessments.',
-      relevant: 'Build and verify mastery of this course.',
-      timeBound: 'Complete the course by the selected target date.',
-    },
-    progressTracking: {
-      autoTracking: true,
-      manualUpdates: true,
-      dataSources: ['course_progress'],
-      updateFrequency: 'real_time' as const,
-    },
-  }), [course?.id, course?.name, course?.title]);
+  const courseGoalInitialData = useMemo(
+    () => ({
+      title: `Complete ${course?.title || course?.name || 'this course'}`,
+      description: `Complete the topics and assessments in ${course?.title || course?.name || 'this course'}.`,
+      type: 'shortTerm',
+      category: 'course_completion',
+      courseId: course?.id || '',
+      targetCriteria: {
+        type: 'percentage',
+        targetValue: 100,
+        currentValue: 0,
+        unit: '%',
+        measurementMethod: 'Course progress',
+      },
+      smartCriteria: {
+        specific: `Complete all topics and assessments in ${course?.title || course?.name || 'this course'}.`,
+        measurable: 'Reach 100% course progress.',
+        achievable: 'Study consistently and complete the course assessments.',
+        relevant: 'Build and verify mastery of this course.',
+        timeBound: 'Complete the course by the selected target date.',
+      },
+      progressTracking: {
+        autoTracking: true,
+        manualUpdates: true,
+        dataSources: ['course_progress'],
+        updateFrequency: 'real_time' as const,
+      },
+    }),
+    [course?.id, course?.name, course?.title]
+  );
 
   useEffect(() => {
     if (!course) return;
@@ -228,13 +256,22 @@ export function CourseOverview() {
   }, [course, setHeader]);
 
   if (courseLoading) {
-    return <div role="status" className="flex min-h-screen items-center justify-center text-muted-foreground">Loading course details...</div>;
+    return (
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center text-muted-foreground"
+      >
+        Loading course details...
+      </div>
+    );
   }
 
   if (courseError || !course) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 text-center">
-        <p role="alert" className="text-red-600">Unable to load this course.</p>
+        <p role="alert" className="text-red-600">
+          Unable to load this course.
+        </p>
         <Button
           type="button"
           variant="outline"
@@ -243,7 +280,10 @@ export function CourseOverview() {
         >
           {courseFetching ? 'Retrying...' : 'Try again'}
         </Button>
-        <Link href="/courses" className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">
+        <Link
+          href="/courses"
+          className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+        >
           Back to all courses
         </Link>
       </main>
@@ -251,75 +291,77 @@ export function CourseOverview() {
   }
 
   const topicProgress = new Map(
-    (progress?.topicProgress || []).map(item => [String(item.topicId), item]),
+    (progress?.topicProgress || []).map(item => [String(item.topicId), item])
   );
-  const activeUnitIds = new Set(activeUnits.flatMap(unit =>
-    (typeof unit.unitId === 'string' || typeof unit.unitId === 'number')
-      && unit.isCompleted !== true
-      ? [String(unit.unitId)]
-      : [],
-  ));
+  const activeUnitIds = new Set(
+    activeUnits.flatMap(unit =>
+      (typeof unit.unitId === 'string' || typeof unit.unitId === 'number') &&
+      unit.isCompleted !== true
+        ? [String(unit.unitId)]
+        : []
+    )
+  );
   const completedUnitIds = activeUnits.flatMap(unit =>
-    (typeof unit.unitId === 'string' || typeof unit.unitId === 'number')
-      && unit.isCompleted === true
+    (typeof unit.unitId === 'string' || typeof unit.unitId === 'number') &&
+    unit.isCompleted === true
       ? [String(unit.unitId)]
-      : [],
+      : []
   );
   const completedUnitIdSet = new Set(completedUnitIds);
   const enrolledUnitIds = new Set([...activeUnitIds, ...completedUnitIdSet]);
-  const nextTopicByUnitId = new Map(activeUnits.flatMap(unit =>
-    (typeof unit.unitId === 'string' || typeof unit.unitId === 'number')
-      && (typeof unit.nextTopicId === 'string' || typeof unit.nextTopicId === 'number')
-      ? [[String(unit.unitId), String(unit.nextTopicId)]]
-      : [],
-  ));
+  const nextTopicByUnitId = new Map(
+    activeUnits.flatMap(unit =>
+      (typeof unit.unitId === 'string' || typeof unit.unitId === 'number') &&
+      (typeof unit.nextTopicId === 'string' || typeof unit.nextTopicId === 'number')
+        ? [[String(unit.unitId), String(unit.nextTopicId)]]
+        : []
+    )
+  );
   const units = course.units || [];
   const hasUnitStarted = (unit: (typeof units)[number]) => {
-    const enrolledUnit = activeUnits.find(
-      item => String(item.unitId) === String(unit.id),
-    );
-    const hasUnitProgress = typeof enrolledUnit?.progressPercentage === 'number'
-      && enrolledUnit.progressPercentage > 0;
+    const enrolledUnit = activeUnits.find(item => String(item.unitId) === String(unit.id));
+    const hasUnitProgress =
+      typeof enrolledUnit?.progressPercentage === 'number' && enrolledUnit.progressPercentage > 0;
     const hasTopicProgress = (unit.topics || []).some(topic => {
       const item = topicProgress.get(String(topic.id));
-      return item?.masteryUnlocked === true
-        || (typeof item?.progressPercentage === 'number' && item.progressPercentage > 0);
+      return (
+        item?.masteryUnlocked === true ||
+        (typeof item?.progressPercentage === 'number' && item.progressPercentage > 0)
+      );
     });
     return hasUnitProgress || hasTopicProgress;
   };
-  const startedUnitIds = new Set(
-    units.filter(hasUnitStarted).map(unit => String(unit.id)),
-  );
+  const startedUnitIds = new Set(units.filter(hasUnitStarted).map(unit => String(unit.id)));
   const allUnitsEnrolled = Boolean(
-    user && units.length > 0 && units.every(unit => enrolledUnitIds.has(String(unit.id))),
+    user && units.length > 0 && units.every(unit => enrolledUnitIds.has(String(unit.id)))
   );
   const continueUnit = units.find(unit => startedUnitIds.has(String(unit.id)));
-  const startUnit = units.find(unit =>
-    enrolledUnitIds.has(String(unit.id)) && !completedUnitIdSet.has(String(unit.id)),
+  const startUnit = units.find(
+    unit => enrolledUnitIds.has(String(unit.id)) && !completedUnitIdSet.has(String(unit.id))
   );
   const completedUnit = units.find(unit => completedUnitIdSet.has(String(unit.id)));
-  const allUnitsCompleted = units.length > 0
-    && units.every(unit => completedUnitIdSet.has(String(unit.id)));
-  const continueTopicId = continueUnit
-    ? nextTopicByUnitId.get(String(continueUnit.id))
-    : undefined;
+  const allUnitsCompleted =
+    units.length > 0 && units.every(unit => completedUnitIdSet.has(String(unit.id)));
+  const continueTopicId = continueUnit ? nextTopicByUnitId.get(String(continueUnit.id)) : undefined;
   const courseTopics = units.flatMap(unit =>
     (unit.topics || []).map(topic => ({
       id: String(topic.id),
       unitId: String(unit.id),
       title: topic.title || topic.name || 'Untitled topic',
       unitTitle: unit.title || unit.name || 'Course unit',
-    })),
+    }))
   );
   const topicIds = new Set(courseTopics.map(topic => topic.id));
   const courseGoals = activeGoals.filter(goal => {
     const metadata = goal.metadata || {};
-    const associatedCourseId = goal.courseId
-      ?? (typeof metadata.courseId === 'string' ? metadata.courseId : undefined);
-    const associatedTopicId = goal.topicId
-      ?? (typeof metadata.topicId === 'string' ? metadata.topicId : undefined);
-    return associatedCourseId === String(course.id)
-      || Boolean(associatedTopicId && topicIds.has(associatedTopicId));
+    const associatedCourseId =
+      goal.courseId ?? (typeof metadata.courseId === 'string' ? metadata.courseId : undefined);
+    const associatedTopicId =
+      goal.topicId ?? (typeof metadata.topicId === 'string' ? metadata.topicId : undefined);
+    return (
+      associatedCourseId === String(course.id) ||
+      Boolean(associatedTopicId && topicIds.has(associatedTopicId))
+    );
   });
   const now = new Date();
   const scheduleWindowEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -327,13 +369,13 @@ export function CourseOverview() {
     .filter(event => {
       const descriptionCourseId = event.description?.match(/\[courseId:([^\]]+)\]/)?.[1];
       return (
-        (event.courseId === String(course.id) || descriptionCourseId === String(course.id))
-        && event.type === 'study'
-        && event.date >= now
-        && event.date <= scheduleWindowEnd
-        && !event.completed
-        && event.status !== 'cancelled'
-        && event.status !== 'completed'
+        (event.courseId === String(course.id) || descriptionCourseId === String(course.id)) &&
+        event.type === 'study' &&
+        event.date >= now &&
+        event.date <= scheduleWindowEnd &&
+        !event.completed &&
+        event.status !== 'cancelled' &&
+        event.status !== 'completed'
       );
     })
     .sort((first, second) => first.date.getTime() - second.date.getTime());
@@ -343,25 +385,26 @@ export function CourseOverview() {
   const openScheduleDialog = () => {
     setScheduledStart(getNextStudyStart());
     setScheduleTopicId(
-      courseTopics.some(topic => topic.id === continueTopicId)
-        ? continueTopicId || ''
-        : '',
+      courseTopics.some(topic => topic.id === continueTopicId) ? continueTopicId || '' : ''
     );
     setScheduleGoalId('');
     setScheduleDuration(45);
     setScheduleError('');
     setShowScheduleDialog(true);
   };
-  const scheduleConflict = scheduledEvents.find(event =>
-    !event.completed
-    && event.status !== 'cancelled'
-    && event.status !== 'completed'
-    && event.date < scheduleEndDate
-    && event.endDate > scheduleStartDate,
+  const scheduleConflict = scheduledEvents.find(
+    event =>
+      !event.completed &&
+      event.status !== 'cancelled' &&
+      event.status !== 'completed' &&
+      event.date < scheduleEndDate &&
+      event.endDate > scheduleStartDate
   );
   const openUnit = (unitId: string | number, topicId?: string) => {
     const topicQuery = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';
-    router.push(`/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}${topicQuery}`);
+    router.push(
+      `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}${topicQuery}`
+    );
   };
   const scheduleCourseStudy = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -372,7 +415,7 @@ export function CourseOverview() {
     }
     if (scheduleConflict) {
       setScheduleError(
-        `This time overlaps with "${scheduleConflict.title}" at ${scheduleConflict.date.toLocaleString()}.`,
+        `This time overlaps with "${scheduleConflict.title}" at ${scheduleConflict.date.toLocaleString()}.`
       );
       return;
     }
@@ -394,46 +437,64 @@ export function CourseOverview() {
         goalId: scheduleGoalId || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: ['course-overview-schedule', user?.id] });
-      await queryClient.invalidateQueries({ queryKey: ['course-roadmap-schedule', user?.id, course.id] });
+      await queryClient.invalidateQueries({
+        queryKey: ['course-roadmap-schedule', user?.id, course.id],
+      });
       toast.success('Study session added to your schedule.');
       setShowScheduleDialog(false);
     } catch (error) {
       console.error('Could not schedule course study session:', error);
-      toast.error(error instanceof Error ? error.message : 'Could not add this session to your schedule.');
+      toast.error(
+        error instanceof Error ? error.message : 'Could not add this session to your schedule.'
+      );
     } finally {
       setIsScheduling(false);
     }
   };
 
   return (
-    <main className="min-h-full bg-[#f5f7fa] px-4 py-6 dark:bg-background md:px-8 md:py-9">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <header className="flex flex-col gap-5 border-b border-border pb-6 dark:border-border sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
+    <main className="min-h-full bg-[#f5f7fa] px-4 py-4 dark:bg-background md:px-8 md:py-6">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-col gap-3 border-b border-border pb-4 dark:border-border sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div>
+              <h2 id="course-units-heading" className="text-xl font-semibold text-foreground dark:text-foreground">
+                Learning roadmap
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
+                {units.length} learning {units.length === 1 ? 'unit' : 'units'}
+              </p>
+            </div>
             {connectedPathsError ? (
-              <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
                 Course learning paths could not be loaded.{' '}
-                <button type="button" className="font-medium underline" onClick={() => void refetchConnectedPaths()}>
+                <button
+                  type="button"
+                  className="font-medium underline"
+                  onClick={() => void refetchConnectedPaths()}
+                >
                   Retry
                 </button>
               </p>
-            ) : connectedPaths.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                  <Sparkles className="h-3.5 w-3.5 text-blue-500" /> Part of Curricula:
-                </span>
-                {connectedPaths.map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/learning-paths/${p.id}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
-                  >
-                    <BookOpen className="h-3 w-3" />
-                    <span>{p.title}</span>
-                    <ChevronRight className="h-3 w-3 opacity-60" />
-                  </Link>
-                ))}
-              </div>
+            ) : (
+              connectedPaths.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                    <Sparkles className="h-3.5 w-3.5 text-blue-500" /> Part of Curricula:
+                  </span>
+                  {connectedPaths.map(p => (
+                    <Link
+                      key={p.id}
+                      href={`/learning-paths/${p.id}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      <span>{p.title}</span>
+                      <ChevronRight className="h-3 w-3 opacity-60" />
+                    </Link>
+                  ))}
+                </div>
+              )
             )}
           </div>
           {units.length > 0 && (
@@ -441,7 +502,10 @@ export function CourseOverview() {
               {user ? (
                 <>
                   {continueUnit ? (
-                    <Button type="button" onClick={() => openUnit(continueUnit.id, continueTopicId)}>
+                    <Button
+                      type="button"
+                      onClick={() => openUnit(continueUnit.id, continueTopicId)}
+                    >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                       Continue studying
                     </Button>
@@ -453,7 +517,7 @@ export function CourseOverview() {
                   ) : (
                     <Button
                       type="button"
-                      onClick={() => startUnit ? openUnit(startUnit.id) : setShowEnrollment(true)}
+                      onClick={() => (startUnit ? openUnit(startUnit.id) : setShowEnrollment(true))}
                     >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                       {startedUnitIds.size > 0 ? 'Continue course' : 'Start course'}
@@ -477,151 +541,176 @@ export function CourseOverview() {
           )}
         </header>
 
-        <section id="course-units" className="space-y-5" aria-label="Course units">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-xl font-semibold text-foreground dark:text-foreground">Learning roadmap</h2>
-              <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
-                {units.length} learning {units.length === 1 ? 'unit' : 'units'}
-              </p>
-            </div>
-          </div>
+        <section id="course-units" className="space-y-5" aria-labelledby="course-units-heading">
           {units.length === 0 ? (
-            <div role="status" className="rounded-xl border border-dashed border-border bg-card px-5 py-10 text-center dark:border-border dark:bg-card">
+            <div
+              role="status"
+              className="rounded-xl border border-dashed border-border bg-card px-5 py-10 text-center dark:border-border dark:bg-card"
+            >
               <h3 className="font-semibold text-foreground">No learning units available</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                There are no learning units in this course yet. Check back later or browse other courses.
+                There are no learning units in this course yet. Check back later or browse other
+                courses.
               </p>
-              <Link href="/courses" className="mt-4 inline-block text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">
+              <Link
+                href="/courses"
+                className="mt-4 inline-block text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
+              >
                 Browse courses
               </Link>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {units.map((unit, index) => {
-            const topics = unit.topics || [];
-            const completedTopics = topics.filter(topic => {
-              const item = topicProgress.get(String(topic.id));
-              return item?.masteryUnlocked === true;
-            }).length;
-            const percentage = topics.length ? Math.round((completedTopics / topics.length) * 100) : 0;
-            const isActive = activeUnitIds.has(String(unit.id));
-            const isCompleted = topics.length > 0
-              ? completedTopics === topics.length
-              : completedUnitIdSet.has(String(unit.id));
-            const isInProgress =
-              hasUnitStarted(unit) && !isCompleted;
-            const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not started';
-            const StatusIcon = isCompleted ? CircleCheck : isInProgress ? PlayCircle : Circle;
-            const isEnrolled = enrolledUnitIds.has(String(unit.id)) || isCompleted;
-            const estimatedMinutes = unit.estimatedMinutes;
-            const estimatedTimeLabel = estimatedMinutes == null || estimatedMinutes <= 0
-              ? null
-              : estimatedMinutes >= 60
-                ? `${Number((estimatedMinutes / 60).toFixed(1))} hrs`
-                : `${estimatedMinutes} min`;
+              {units.map((unit, index) => {
+                const topics = unit.topics || [];
+                const completedTopics = topics.filter(topic => {
+                  const item = topicProgress.get(String(topic.id));
+                  return item?.masteryUnlocked === true;
+                }).length;
+                const percentage = topics.length
+                  ? Math.round((completedTopics / topics.length) * 100)
+                  : 0;
+                const isActive = activeUnitIds.has(String(unit.id));
+                const isCompleted =
+                  topics.length > 0
+                    ? completedTopics === topics.length
+                    : completedUnitIdSet.has(String(unit.id));
+                const isInProgress = hasUnitStarted(unit) && !isCompleted;
+                const statusLabel = isCompleted
+                  ? 'Completed'
+                  : isInProgress
+                    ? 'Ongoing'
+                    : 'Not started';
+                const StatusIcon = isCompleted ? CircleCheck : isInProgress ? PlayCircle : Circle;
+                const isEnrolled = enrolledUnitIds.has(String(unit.id)) || isCompleted;
+                const estimatedMinutes = unit.estimatedMinutes;
+                const estimatedTimeLabel =
+                  estimatedMinutes == null || estimatedMinutes <= 0
+                    ? null
+                    : estimatedMinutes >= 60
+                      ? `${Number((estimatedMinutes / 60).toFixed(1))} hrs`
+                      : `${estimatedMinutes} min`;
 
-            const handleOpenUnit = () => {
-              if (!user) {
-                router.push(`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`);
-              } else if (isEnrolled) {
-                openUnit(unit.id, isActive ? nextTopicByUnitId.get(String(unit.id)) : undefined);
-              } else {
-                setShowEnrollment(true);
-              }
-            };
+                const handleOpenUnit = () => {
+                  if (!user) {
+                    router.push(`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`);
+                  } else if (isEnrolled) {
+                    openUnit(
+                      unit.id,
+                      isActive ? nextTopicByUnitId.get(String(unit.id)) : undefined
+                    );
+                  } else {
+                    setShowEnrollment(true);
+                  }
+                };
 
-            return (
-              <article
-                key={unit.id}
-                className="flex min-h-72 flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/40 hover:shadow-md"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Unit {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                      isCompleted
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                        : isInProgress
-                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                          : 'bg-muted text-muted-foreground'
-                    }`}
-                    aria-label={`Unit status: ${statusLabel}`}
+                return (
+                  <article
+                    key={unit.id}
+                    className="flex min-h-72 flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/40 hover:shadow-md"
                   >
-                    <StatusIcon aria-hidden="true" className="h-3.5 w-3.5" />
-                    {statusLabel}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-lg font-semibold leading-6 text-foreground">
-                  {unit.title || unit.name}
-                </h3>
-                <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">
-                  {unit.description || 'Continue through the topics and resources in this unit.'}
-                </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Unit {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                          isCompleted
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : isInProgress
+                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                              : 'bg-muted text-muted-foreground'
+                        }`}
+                        aria-label={`Unit status: ${statusLabel}`}
+                      >
+                        <StatusIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <h3 className="mt-4 text-lg font-semibold leading-6 text-foreground">
+                      {unit.title || unit.name}
+                    </h3>
+                    <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">
+                      {unit.description ||
+                        'Continue through the topics and resources in this unit.'}
+                    </p>
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-                  {estimatedTimeLabel && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock aria-hidden="true" className="h-4 w-4" />
-                      {estimatedTimeLabel}
-                    </span>
-                  )}
-                  {course.difficulty && (
-                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-foreground">
-                      {course.difficulty}
-                    </span>
-                  )}
-                </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+                      {estimatedTimeLabel && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock aria-hidden="true" className="h-4 w-4" />
+                          {estimatedTimeLabel}
+                        </span>
+                      )}
+                      {course.difficulty && (
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-foreground">
+                          {course.difficulty}
+                        </span>
+                      )}
+                    </div>
 
-                <div className="mt-auto pt-6">
-                  <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-                    <span>{user ? `${completedTopics} of ${topics.length} topics completed` : `${topics.length} topics`}</span>
-                    <span className="font-semibold text-foreground">{percentage}%</span>
-                  </div>
-                  <div
-                    className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
-                    role="progressbar"
-                    aria-label={`${unit.title || unit.name} progress`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percentage}
-                  >
-                    <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${percentage}%` }} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenUnit}
-                    className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-primary/40 bg-background px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                  >
-                    {!user
-                      ? 'Sign in to access'
-                      : isCompleted
-                        ? 'Review unit'
-                        : isInProgress
-                          ? 'Continue unit'
-                          : isEnrolled
-                            ? 'Start unit'
-                            : 'Choose unit'}
-                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-          </div>
+                    <div className="mt-auto pt-6">
+                      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                        <span>
+                          {user
+                            ? `${completedTopics} of ${topics.length} topics completed`
+                            : `${topics.length} topics`}
+                        </span>
+                        <span className="font-semibold text-foreground">{percentage}%</span>
+                      </div>
+                      <div
+                        className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                        role="progressbar"
+                        aria-label={`${unit.title || unit.name} progress`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={percentage}
+                      >
+                        <div
+                          className="h-full rounded-full bg-primary transition-[width]"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenUnit}
+                        className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-primary/40 bg-background px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      >
+                        {!user
+                          ? 'Sign in to access'
+                          : isCompleted
+                            ? 'Review unit'
+                            : isInProgress
+                              ? 'Continue unit'
+                              : isEnrolled
+                                ? 'Start unit'
+                                : 'Choose unit'}
+                        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
         </section>
         {user && (
           <div className="grid gap-5 lg:grid-cols-2">
-            <section className="rounded-xl border border-border bg-card p-5 shadow-sm" aria-labelledby="course-schedule-heading">
+            <section
+              className="rounded-xl border border-border bg-card p-5 shadow-sm"
+              aria-labelledby="course-schedule-heading"
+            >
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 id="course-schedule-heading" className="text-lg font-semibold text-foreground">
+                  <h2
+                    id="course-schedule-heading"
+                    className="text-lg font-semibold text-foreground"
+                  >
                     Upcoming study sessions
                   </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">The next 30 days for this course</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    The next 30 days for this course
+                  </p>
                 </div>
                 <Button type="button" variant="outline" onClick={openScheduleDialog}>
                   <CalendarClock aria-hidden="true" className="mr-2 h-4 w-4" />
@@ -629,7 +718,9 @@ export function CourseOverview() {
                 </Button>
               </div>
               {scheduleLoading ? (
-                <p role="status" className="mt-4 text-sm text-muted-foreground">Loading your schedule…</p>
+                <p role="status" className="mt-4 text-sm text-muted-foreground">
+                  Loading your schedule…
+                </p>
               ) : courseScheduleEvents.length > 0 ? (
                 <ul className="mt-4 space-y-3">
                   {courseScheduleEvents.slice(0, 5).map(session => {
@@ -638,13 +729,22 @@ export function CourseOverview() {
                       <li key={session.id} className="rounded-lg border border-border p-3">
                         <p className="text-sm font-medium text-foreground">{session.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {session.date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                          {session.date.toLocaleString([], {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
                           {' · '}
-                          {Math.max(1, Math.round((session.endDate.getTime() - session.date.getTime()) / 60_000))} min
+                          {Math.max(
+                            1,
+                            Math.round(
+                              (session.endDate.getTime() - session.date.getTime()) / 60_000
+                            )
+                          )}{' '}
+                          min
                         </p>
                         {topic && (
                           <Link
-                            href={`/courses/${encodeURIComponent(String(course.id))}/units/${encodeURIComponent(topic.unitId)}?topicId=${encodeURIComponent(topic.id)}`}
+                            href={`/courses/${encodeURIComponent(String(course.id))}/units/${encodeURIComponent(topic.unitId)}?topicId=${encodeURIComponent(topic.id)}&scheduledEventId=${encodeURIComponent(session.id)}`}
                             className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                           >
                             Study {topic.title}
@@ -657,24 +757,37 @@ export function CourseOverview() {
                 </ul>
               ) : (
                 <div className="mt-4 rounded-lg border border-dashed border-border p-4">
-                  <p className="text-sm text-muted-foreground">No upcoming study sessions for this course.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No upcoming study sessions for this course.
+                  </p>
                 </div>
               )}
               {scheduleQueryError && (
                 <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">
                   Schedule sessions could not be loaded.{' '}
-                  <button type="button" className="font-medium underline" onClick={() => void refetchScheduledEvents()}>
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => void refetchScheduledEvents()}
+                  >
                     Retry
                   </button>
                 </p>
               )}
             </section>
 
-            <section className="rounded-xl border border-border bg-card p-5 shadow-sm" aria-labelledby="course-goals-heading">
+            <section
+              className="rounded-xl border border-border bg-card p-5 shadow-sm"
+              aria-labelledby="course-goals-heading"
+            >
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 id="course-goals-heading" className="text-lg font-semibold text-foreground">Course goals</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Track outcomes linked to this course</p>
+                  <h2 id="course-goals-heading" className="text-lg font-semibold text-foreground">
+                    Course goals
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Track outcomes linked to this course
+                  </p>
                 </div>
                 <Button type="button" variant="outline" onClick={() => setShowGoalWizard(true)}>
                   <Target aria-hidden="true" className="mr-2 h-4 w-4" />
@@ -682,11 +795,17 @@ export function CourseOverview() {
                 </Button>
               </div>
               {goalsLoading ? (
-                <p role="status" className="mt-4 text-sm text-muted-foreground">Loading course goals…</p>
+                <p role="status" className="mt-4 text-sm text-muted-foreground">
+                  Loading course goals…
+                </p>
               ) : goalsQueryError ? (
                 <p role="alert" className="mt-4 text-sm text-rose-700 dark:text-rose-300">
                   Course goals could not be loaded.{' '}
-                  <button type="button" className="font-medium underline" onClick={() => void refetchGoals()}>
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => void refetchGoals()}
+                  >
                     Retry
                   </button>
                 </p>
@@ -700,7 +819,10 @@ export function CourseOverview() {
                           <p className="text-sm font-medium text-foreground">{goal.title}</p>
                           {goal.targetDate && (
                             <span className="shrink-0 text-xs text-muted-foreground">
-                              Due {new Date(`${goal.targetDate.slice(0, 10)}T00:00:00`).toLocaleDateString()}
+                              Due{' '}
+                              {new Date(
+                                `${goal.targetDate.slice(0, 10)}T00:00:00`
+                              ).toLocaleDateString()}
                             </span>
                           )}
                         </div>
@@ -712,7 +834,10 @@ export function CourseOverview() {
                           aria-valuemax={100}
                           aria-valuenow={percentage}
                         >
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${percentage}%` }} />
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${percentage}%` }}
+                          />
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">{percentage}% complete</p>
                       </li>
@@ -736,10 +861,12 @@ export function CourseOverview() {
           activeUnitIds={Array.from(activeUnitIds)}
           completedUnitIds={completedUnitIds}
           onClose={() => setShowEnrollment(false)}
-          onComplete={(action) => {
+          onComplete={action => {
             setShowEnrollment(false);
             void Promise.all([
-              queryClient.invalidateQueries({ queryKey: ['course-overview-active-units', courseId] }),
+              queryClient.invalidateQueries({
+                queryKey: ['course-overview-active-units', courseId],
+              }),
               queryClient.invalidateQueries({ queryKey: ['active-units'] }),
               queryClient.invalidateQueries({ queryKey: ['course-progress-dashboard'] }),
               queryClient.invalidateQueries({ queryKey: ['courseStatistics', user?.id] }),
@@ -748,7 +875,7 @@ export function CourseOverview() {
             toast.success(
               action === 'activated'
                 ? 'Unit added to your active units.'
-                : 'Unit removed from your active units. Your progress was kept.',
+                : 'Unit removed from your active units. Your progress was kept.'
             );
           }}
         />
@@ -759,8 +886,12 @@ export function CourseOverview() {
         initialData={courseGoalInitialData}
         onGoalCreated={() => {
           setShowGoalWizard(false);
-          void queryClient.invalidateQueries({ queryKey: ['course-overview-goals', user?.id, courseId] });
-          void queryClient.invalidateQueries({ queryKey: ['course-roadmap-goals', user?.id, course.id] });
+          void queryClient.invalidateQueries({
+            queryKey: ['course-overview-goals', user?.id, courseId],
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ['course-roadmap-goals', user?.id, course.id],
+          });
           toast.success('Course goal created.');
         }}
       />
@@ -779,7 +910,10 @@ export function CourseOverview() {
           </DialogHeader>
           <form onSubmit={scheduleCourseStudy} className="space-y-4">
             <div>
-              <label htmlFor="course-study-topic" className="mb-1 block text-sm font-medium text-foreground">
+              <label
+                htmlFor="course-study-topic"
+                className="mb-1 block text-sm font-medium text-foreground"
+              >
                 Study focus
               </label>
               <select
@@ -801,7 +935,10 @@ export function CourseOverview() {
             </div>
             {courseGoals.length > 0 && (
               <div>
-                <label htmlFor="course-study-goal" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="course-study-goal"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Link to goal
                 </label>
                 <select
@@ -812,14 +949,19 @@ export function CourseOverview() {
                 >
                   <option value="">No goal</option>
                   {courseGoals.map(goal => (
-                    <option key={goal.id} value={goal.id}>{goal.title}</option>
+                    <option key={goal.id} value={goal.id}>
+                      {goal.title}
+                    </option>
                   ))}
                 </select>
               </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="course-study-start" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="course-study-start"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Start date and time
                 </label>
                 <input
@@ -836,7 +978,10 @@ export function CourseOverview() {
                 />
               </div>
               <div>
-                <label htmlFor="course-study-duration" className="mb-1 block text-sm font-medium text-foreground">
+                <label
+                  htmlFor="course-study-duration"
+                  className="mb-1 block text-sm font-medium text-foreground"
+                >
                   Duration
                 </label>
                 <select
@@ -849,30 +994,51 @@ export function CourseOverview() {
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
                 >
                   {[25, 45, 60, 90, 120].map(minutes => (
-                    <option key={minutes} value={minutes}>{minutes} minutes</option>
+                    <option key={minutes} value={minutes}>
+                      {minutes} minutes
+                    </option>
                   ))}
                 </select>
               </div>
             </div>
             {scheduleQueryError && (
               <p className="text-xs text-amber-700 dark:text-amber-300">
-                The full planner could not be checked. Saved calendar events will still be checked before saving.
+                The full planner could not be checked. Saved calendar events will still be checked
+                before saving.
               </p>
             )}
             {scheduleConflict && (
-              <p role="alert" className="flex items-start gap-2 text-sm text-rose-700 dark:text-rose-300">
+              <p
+                role="alert"
+                className="flex items-start gap-2 text-sm text-rose-700 dark:text-rose-300"
+              >
                 <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                This time overlaps with “{scheduleConflict.title}” at {scheduleConflict.date.toLocaleString()}.
+                This time overlaps with “{scheduleConflict.title}” at{' '}
+                {scheduleConflict.date.toLocaleString()}.
               </p>
             )}
             {scheduleError && !scheduleConflict && (
-              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{scheduleError}</p>
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                {scheduleError}
+              </p>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShowScheduleDialog(false)} disabled={isScheduling}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowScheduleDialog(false)}
+                disabled={isScheduling}
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isScheduling || (scheduleLoading && !scheduleQueryError) || Boolean(scheduleConflict)}>
+              <Button
+                type="submit"
+                disabled={
+                  isScheduling ||
+                  (scheduleLoading && !scheduleQueryError) ||
+                  Boolean(scheduleConflict)
+                }
+              >
                 {isScheduling ? 'Scheduling…' : 'Add to schedule'}
               </Button>
             </DialogFooter>

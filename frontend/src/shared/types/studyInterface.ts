@@ -31,12 +31,12 @@ export interface StudySession {
   endTime?: string; // ISO 8601
   duration?: number; // minutes
   focusScore?: number; // 0-100 score tracking user focus
-  
+
   // **Activity tracking**
   activities?: Record<string, unknown>; // JSON array of discrete activities during session
   notes?: string; // User notes from session
   metadata?: Record<string, unknown>; // Additional metadata JSON
-  
+
   // **Session Quality & Outcomes**
   isValid: boolean; // Session quality check - flag if session should be counted
   invalidReason?: string; // Reason if session is marked invalid
@@ -88,7 +88,7 @@ export interface ScheduleEvent {
   location?: string;
   instructor?: string | null;
   completed?: boolean;
-  
+
   // Calendar app features
   allDay?: boolean; // All-day event
   priority?: number; // 1=Normal, 2=Important, 3=Urgent
@@ -102,7 +102,7 @@ export interface ScheduleEvent {
   goalId?: string;
   studySessionId?: string;
   metadata?: Record<string, unknown>;
-  
+
   // Recurring events
   isRecurring?: boolean;
   recurrencePattern?: {
@@ -110,10 +110,10 @@ export interface ScheduleEvent {
     endDate?: Date;
     daysOfWeek?: number[]; // 0=Sunday, 1=Monday, etc.
   };
-  
+
   // Reminders (array of minutes before event)
   reminders?: number[];
-  
+
   // Attendees
   attendees?: string[];
 }
@@ -142,7 +142,6 @@ export interface GroupStudySession {
 }
 
 export interface StudySessionDetails extends GroupStudySession {
-
   notes?: string;
   resources?: string[]; // URLs or resource identifiers
   participants: StudyGroupMember[];

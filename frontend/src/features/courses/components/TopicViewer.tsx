@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   FileText,
   Play,
@@ -166,18 +166,16 @@ const getMaterialIcon = (type: string) =>
 
 export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topicId }) => {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const scheduledEventId = searchParams.get('scheduledEventId') || undefined;
   const queryClient = useQueryClient();
   const userId = useAuthStore(state => state.user?.id);
   const { data: session } = useSession();
   const { setHeader } = usePageHeader();
   const { toggleBookmark, bookmarks, markLessonComplete, progress, notes, saveNote } =
     useCourseProgressStore();
-  const {
-    activeSession,
-    ensureCourseSession,
-    pauseCourseSession,
-    recordCourseActivity,
-  } = useCourseStudySession();
+  const { activeSession, ensureCourseSession, pauseCourseSession, recordCourseActivity } =
+    useCourseStudySession();
 
   const refreshLearningCaches = async () => {
     if (!userId) return;
@@ -214,9 +212,9 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
 
   useEffect(() => {
     if (!topic || String(topic.id) !== topicId) return;
-    void ensureCourseSession(courseId, topicId, topic.title);
+    void ensureCourseSession(courseId, topicId, topic.title, scheduledEventId);
     return () => pauseCourseSession('navigation');
-  }, [courseId, ensureCourseSession, pauseCourseSession, topic, topicId]);
+  }, [courseId, ensureCourseSession, pauseCourseSession, scheduledEventId, topic, topicId]);
   const [materialsLoaded, setMaterialsLoaded] = useState(false);
   const [materialsMetadataComplete, setMaterialsMetadataComplete] = useState(true);
   const [offlineBundleLoaded, setOfflineBundleLoaded] = useState(false);
@@ -784,9 +782,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <Button
               type="button"
               variant="outline"
-              onClick={() =>
-                router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)
-              }
+              onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
             >
               Review this topic
             </Button>

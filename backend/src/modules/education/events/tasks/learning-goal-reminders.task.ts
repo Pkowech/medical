@@ -56,7 +56,9 @@ export class LearningGoalRemindersTask {
 
     for (const goal of goals) {
       const metadata = asRecord(goal.metadata);
-      const settings = asRecord(metadata.reminderSettings) as GoalReminderSettings;
+      const settings = asRecord(
+        metadata.reminderSettings,
+      ) as GoalReminderSettings;
       if (!settings.enabled) continue;
 
       const userPreferences = asRecord(goal.user.preferences);
