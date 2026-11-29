@@ -12,6 +12,7 @@ import {
   Circle,
   Lock,
   MoreHorizontal,
+  CalendarClock,
 } from 'lucide-react';
 import { useXapi } from '@/lib/xapi/useXapi';
 import { URLS } from '@/lib/urls';
@@ -38,6 +39,8 @@ export const CourseContent = ({
   materials = [],
   openMaterial,
   masteryPassingScore = TOPIC_MASTERY_PASSING_SCORE,
+  scheduledStudyLabel,
+  onOpenSchedule,
 }: CourseContentProps) => {
   const { trackAction, XAPI_VERBS } = useXapi();
   const lastLessonId = useRef<string | number | null>(null);
@@ -337,24 +340,60 @@ export const CourseContent = ({
           })}
         </ol>
 
-        {materials.length > 1 && (
-          <div role="group" aria-label="Study materials" className="flex flex-wrap gap-2">
-            {materialStatuses
-              .filter(({ material }) => String(material.id) !== String(nextMaterial?.material.id))
-              .map(({ material, progress: materialProgress }) => (
+        {materials.length > 0 && (
+          <div role="group" aria-label="Topic learning materials" className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="text-sm font-bold text-foreground">Learning materials</h4>
+              <span className="text-xs text-muted-foreground">
+                {materials.filter(({ id }) => materialStatuses.find(item => String(item.material.id) === String(id))?.progress?.isCompleted).length} of {materials.length} complete
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {materialStatuses.map(({ material, progress: materialProgress }) => (
                 <button
                   key={material.id}
                   type="button"
                   onClick={() => openMaterial(String(material.id))}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="flex min-h-14 min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-primary/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  {materialProgress?.isCompleted && (
-                    <CheckCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-green-600" />
-                  )}
-                  <span className="min-w-0 truncate">{material.title}</span>
-                  <span className="shrink-0 text-foreground/75">{formatMaterialDetails(material)}</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    {materialProgress?.isCompleted
+                      ? <CheckCircle aria-hidden="true" className="h-4 w-4 text-green-600" />
+                      : <FileText aria-hidden="true" className="h-4 w-4" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-foreground">{material.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {formatMaterialDetails(material)}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {onOpenSchedule && (
+          <div className="flex flex-col gap-3 rounded-lg border border-border bg-background/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <CalendarClock aria-hidden="true" className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">Topic study schedule</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {scheduledStudyLabel || 'No study session scheduled'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSchedule}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {scheduledStudyLabel ? 'Change schedule' : 'Schedule study'}
+            </button>
           </div>
         )}
 

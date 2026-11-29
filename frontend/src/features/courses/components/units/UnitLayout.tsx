@@ -2,15 +2,16 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   CheckCircle,
-  Circle,
+  Lock,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Clock,
+  CalendarClock,
   MessageSquare,
   NotebookPen,
   PlayCircle,
@@ -38,6 +39,7 @@ import { TopicForm } from '@/features/courses/components/TopicForm';
 import { topicService } from '@/features/courses/services/topicService';
 import type { Topic } from '@/shared/types/courseInterface';
 import { TOPIC_MASTERY_PASSING_SCORE } from '@/shared/types/mastery.types';
+import scheduleService from '@/features/learning-management/study/services/scheduleService';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent } from '@/shared/components/ui/dialog';
 import { toast } from 'sonner';
@@ -67,6 +69,22 @@ type NormalisedMaterial = {
 function getTopicBreadcrumbTitle(title: string): string {
   return /\boverview$/i.test(title.trim()) ? 'Overview' : title;
 }
+
+const localDateTimeValue = (date: Date) => {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+};
+
+const getNextStudyStart = () => {
+  const nextHour = new Date();
+  nextHour.setMinutes(0, 0, 0);
+  nextHour.setHours(nextHour.getHours() + 1);
+  if (nextHour.getHours() >= 22) {
+    nextHour.setDate(nextHour.getDate() + 1);
+    nextHour.setHours(9);
+  }
+  return localDateTimeValue(nextHour);
+};
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -105,9 +123,22 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const [offlineMode, setOfflineMode] = useState(false);
   const [isAddTopicOpen, setIsAddTopicOpen] = useState(false);
   const [createdTopic, setCreatedTopic] = useState<Topic | null>(null);
+  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [scheduleTopicId, setScheduleTopicId] = useState('');
+  const [scheduledStart, setScheduledStart] = useState(getNextStudyStart);
+  const [scheduleDuration, setScheduleDuration] = useState(45);
+  const [isScheduling, setIsScheduling] = useState(false);
   const selectedMaterialId = searchParams.get('materialId');
   const hasSelectedTopic = Boolean(selectedTopicId);
   const { user } = useAuth();
+
+  const { data: topicSchedule = { events: [], errors: [] }, refetch: refetchTopicSchedule } =
+    useQuery({
+      queryKey: ['course-roadmap-schedule', user?.id],
+      queryFn: () => scheduleService.getSessions(user?.id),
+      enabled: Boolean(user?.id),
+      staleTime: 60 * 1000,
+    });
 
   const updateRouteQuery = (key: string, value: string | null, replace = false) => {
     if (searchParams.get(key) === value) return;
@@ -139,6 +170,55 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       );
     }
     updateRouteQuery('materialId', id);
+  };
+  const openTopicSchedule = (topicId: string) => {
+    setScheduleTopicId(topicId);
+    setScheduledStart(getNextStudyStart());
+    setIsScheduleOpen(true);
+  };
+  const saveTopicSchedule = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!scheduleTopicId) return;
+
+    const startDate = new Date(scheduledStart);
+    if (Number.isNaN(startDate.getTime()) || startDate <= new Date()) {
+      toast.error('Choose a future date and time.');
+      return;
+    }
+
+    const selectedChapter = (unitData?.chapters || []).find(chapter =>
+      String(chapter.id) === scheduleTopicId ||
+      String(chapter.lessons[0]?.id) === scheduleTopicId,
+    );
+    const selectedTopic = selectedChapter?.lessons[0];
+    if (!selectedTopic) return;
+
+    setIsScheduling(true);
+    try {
+      await scheduleService.createEvent({
+        title: `Study: ${selectedTopic.title}`,
+        description: `Study session for ${selectedTopic.title} in ${unitData?.title || 'this unit'}.`,
+        date: startDate,
+        endDate: new Date(startDate.getTime() + scheduleDuration * 60_000),
+        type: 'study',
+        location: 'Study Planner',
+        courseId: courseId || unitData?.courseId,
+        unitId: unitId,
+        topicId: String(selectedTopic.id),
+        status: 'pending',
+        completed: false,
+        allDay: false,
+        category: 'academic',
+      });
+      await refetchTopicSchedule();
+      setIsScheduleOpen(false);
+      toast.success('Topic study session scheduled.');
+    } catch (error) {
+      console.error('Could not schedule topic study:', error);
+      toast.error('Could not schedule this study session.');
+    } finally {
+      setIsScheduling(false);
+    }
   };
   const openCoursePanel = (panelName: string) => {
     updateRouteQuery('materialId', null, true);
@@ -235,7 +315,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
           : undefined,
         description: unitData.description || 'Unit content and materials',
         canResumeStudySession: isTopicReading,
-        presentation: isTopicReading ? 'compact' : 'metadata',
+        presentation: isTopicReading ? 'compact' : 'header',
       });
     }
     return () => setHeader(null);
@@ -305,6 +385,23 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     return !isTopicComplete(index) && (index === 0 || previousTopic?.nextTopicUnlocked === true);
   });
   const currentTopicIndex = hasSelectedTopic ? currentChapterIndex : nextTopicIndex;
+  const nextScheduledStudy = topicSchedule.events
+    .filter(event =>
+      event.topicId != null &&
+      String(event.topicId) === String(typedCurrentTopic?.id) &&
+      event.completed !== true &&
+      event.status !== 'cancelled',
+    )
+    .sort((first, second) => first.date.getTime() - second.date.getTime())[0];
+  const scheduledStudyLabel = nextScheduledStudy
+    ? nextScheduledStudy.date.toLocaleString([], {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : undefined;
 
   // ── Materials for the current topic ───────────────────────────────────
   // The lesson carries `resources` (set in normalizeUnitToChapters).
@@ -537,16 +634,29 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
 
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                     {hasSelectedTopic && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={activeCoursePanel === 'discussion' ? 'default' : 'outline'}
-                        aria-pressed={activeCoursePanel === 'discussion'}
-                        onClick={() => openCoursePanel('discussion')}
-                      >
-                        <MessageSquare className="mr-2 h-4 w-4" />
-                        Discussion
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openTopicSchedule(String(typedCurrentTopic?.id))}
+                          disabled={!typedCurrentTopic?.id}
+                        >
+                          <CalendarClock className="mr-2 h-4 w-4" />
+                          <span className="hidden sm:inline">Schedule study</span>
+                          <span className="sm:hidden">Schedule</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={activeCoursePanel === 'discussion' ? 'default' : 'outline'}
+                          aria-pressed={activeCoursePanel === 'discussion'}
+                          onClick={() => openCoursePanel('discussion')}
+                        >
+                          <MessageSquare className="mr-2 h-4 w-4" />
+                          Discussion
+                        </Button>
+                      </>
                     )}
                     {unitResources.length > 0 && (
                       <details className="group relative">
@@ -664,18 +774,28 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     const previousTopic = chapters[chapterIndex - 1]?.lessons[0];
                     const isLocked = chapterIndex > 0 && previousTopic?.nextTopicUnlocked !== true;
                     const isCurrent = !isComplete && chapterIndex === currentTopicIndex;
+                    const topic = chapter.lessons[0];
+                    const scheduledEvent = topicSchedule.events.find(event =>
+                      event.topicId != null &&
+                      String(event.topicId) === String(topic?.id) &&
+                      event.completed !== true &&
+                      event.status !== 'cancelled',
+                    );
 
                     return (
                       <li
                         key={chapter.id}
-                        className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+                        className={cn(
+                          'flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between',
+                          isLocked ? 'border-border bg-muted/20' : 'border-border bg-card',
+                        )}
                       >
                         <div className="flex min-w-0 items-start gap-3">
                           <span className="mt-0.5 shrink-0 text-muted-foreground">
                             {isComplete ? (
                               <CheckCircle aria-label="Completed" className="h-5 w-5 text-emerald-600" />
                             ) : isLocked ? (
-                              <Circle aria-label="Upcoming" className="h-5 w-5" />
+                              <Lock aria-label="Locked" className="h-5 w-5" />
                             ) : (
                               <PlayCircle aria-label={isCurrent ? 'Current topic' : 'Available topic'} className="h-5 w-5 text-blue-600" />
                             )}
@@ -694,18 +814,44 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                                 {chapter.duration}
                               </p>
                             )}
+                            {scheduledEvent && (
+                              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-primary/8 px-2.5 py-1 text-xs font-medium text-primary">
+                                <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                                {scheduledEvent.date.toLocaleString([], {
+                                  weekday: 'short',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                            )}
                           </div>
                         </div>
-                        <Button
-                          type="button"
-                          variant={isCurrent ? 'default' : 'outline'}
-                          disabled={isLocked}
-                          onClick={() => selectTopic(chapterIndex, 0)}
-                          className="shrink-0"
-                        >
-                          {isComplete ? 'Review topic' : isCurrent ? (selectedTopicId ? 'Continue topic' : 'Start topic') : 'Open topic'}
-                          {!isLocked && <ChevronRight className="ml-2 h-4 w-4" />}
-                        </Button>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:shrink-0">
+                          {!isLocked && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openTopicSchedule(String(topic?.id))}
+                              className="w-full sm:w-auto"
+                            >
+                              <CalendarClock className="mr-2 h-4 w-4" />
+                              Schedule
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant={isCurrent ? 'default' : 'outline'}
+                            disabled={isLocked}
+                            onClick={() => selectTopic(chapterIndex, 0)}
+                            className="w-full shrink-0 sm:w-auto"
+                          >
+                            {isComplete ? 'Review topic' : isCurrent ? (selectedTopicId ? 'Continue topic' : 'Start topic') : 'Open topic'}
+                            {!isLocked && <ChevronRight className="ml-2 h-4 w-4" />}
+                          </Button>
+                        </div>
                       </li>
                     );
                   })}
@@ -774,6 +920,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                   materials={materialsForCurrentTopic as unknown as Material[]}
                   openMaterial={openMaterial}
                   masteryPassingScore={TOPIC_MASTERY_PASSING_SCORE}
+                  scheduledStudyLabel={scheduledStudyLabel}
+                  onOpenSchedule={
+                    typedCurrentTopic?.id == null
+                      ? undefined
+                      : () => openTopicSchedule(String(typedCurrentTopic.id))
+                  }
                 />
 
               </>
@@ -806,6 +958,58 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
           </div>
         </main>
       </div>
+      <Dialog open={isScheduleOpen} onOpenChange={open => {
+        if (!isScheduling) setIsScheduleOpen(open);
+      }}>
+        <DialogContent className="max-w-md">
+          <form onSubmit={saveTopicSchedule} className="space-y-5">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">Schedule topic study</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Reserve focused time for this topic in your study planner.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="topic-study-start" className="text-sm font-medium text-foreground">
+                Date and time
+              </label>
+              <input
+                id="topic-study-start"
+                type="datetime-local"
+                value={scheduledStart}
+                onChange={event => setScheduledStart(event.target.value)}
+                min={localDateTimeValue(new Date())}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="topic-study-duration" className="text-sm font-medium text-foreground">
+                Duration
+              </label>
+              <select
+                id="topic-study-duration"
+                value={scheduleDuration}
+                onChange={event => setScheduleDuration(Number(event.target.value))}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              >
+                <option value={30}>30 minutes</option>
+                <option value={45}>45 minutes</option>
+                <option value={60}>1 hour</option>
+                <option value={90}>1 hour 30 minutes</option>
+              </select>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => setIsScheduleOpen(false)} disabled={isScheduling}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isScheduling}>
+                {isScheduling ? 'Scheduling…' : 'Schedule study'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={isAddTopicOpen}
         onOpenChange={open => {

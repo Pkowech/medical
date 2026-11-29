@@ -5,8 +5,6 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import {
   BookOpen,
-  CalendarClock,
-  CheckCircle2,
   ClipboardCheck,
   FileText,
   FolderOpen,
@@ -29,7 +27,6 @@ interface CourseUnitCardsProps {
   unitProgressById: ReadonlyMap<string, number>;
   activatingUnitId: string | null;
   onOpenUnit: (unitId: string, topicId?: string) => void;
-  onScheduleTopic: (topicId: string) => void;
 }
 
 const materialUnitId = (material: Material) => material.unitId ?? material.unit?.id;
@@ -71,7 +68,6 @@ export function CourseUnitCards({
   unitProgressById,
   activatingUnitId,
   onOpenUnit,
-  onScheduleTopic,
 }: CourseUnitCardsProps) {
   const units = course.units ?? [];
   const materialQuery = useInfiniteQuery({
@@ -154,7 +150,6 @@ export function CourseUnitCards({
             const unitMaterials = materials.filter(
               material => getResourceUnitId(material) === id,
             );
-            const unitResources = unitMaterials.filter(material => !materialTopicId(material));
             const reportedProgress = Math.min(100, Math.max(0, unitProgressById.get(id) ?? 0));
             const unitCompleted = completedUnitIds.has(id) ||
               (topics.length > 0 &&
@@ -179,7 +174,6 @@ export function CourseUnitCards({
             return (
               <article
                 key={id}
-                id={`unit-${id}`}
                 className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="space-y-3 p-4">
@@ -258,9 +252,7 @@ export function CourseUnitCards({
                       </Link>
                     </Button>
                     <Button type="button" variant="ghost" size="sm" asChild>
-                      <Link
-                        href={`/courses/${encodeURIComponent(String(course.id))}?scope=${encodeURIComponent(scope)}#unit-${id}`}
-                      >
+                      <Link href="/knowledge-vault">
                         <FolderOpen aria-hidden="true" className="mr-1.5 h-4 w-4" />
                         Materials
                       </Link>
@@ -281,95 +273,6 @@ export function CourseUnitCards({
                     )}
                   </div>
                 </div>
-
-                {unitResources.length > 0 && (
-                  <section className="border-t border-border bg-muted/20">
-                    <h4 className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Unit materials <span className="normal-case tracking-normal">({unitResources.length})</span>
-                    </h4>
-                    <ResourceList materials={unitResources} />
-                  </section>
-                )}
-
-                {topics.length > 0 && (
-                  <section className="border-t border-border">
-                    <h4 className="px-4 py-3 text-sm font-semibold text-foreground">
-                      Topics and learning materials
-                      <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                        ({topics.length})
-                      </span>
-                    </h4>
-                    <ol className="divide-y divide-border border-t border-border">
-                      {topics.map((topic, topicIndex) => {
-                        const topicId = String(topic.id);
-                        const topicMaterials = unitMaterials.filter(
-                          material => String(materialTopicId(material) ?? '') === topicId,
-                        );
-                        const completed = topicProgress.get(topicId)?.masteryUnlocked === true;
-                        const title = topic.title || topic.name || `Topic ${topicIndex + 1}`;
-                        return (
-                          <li key={topicId} className="px-4 py-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {completed ? (
-                                <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-600" />
-                              ) : (
-                                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-blue-500" />
-                              )}
-                              <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
-                                {topicIndex + 1}. {title}
-                              </span>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => onOpenUnit(id, topicId)}
-                              >
-                                {topic.quizQuestionCount ? 'Study & quiz' : 'Study'}
-                              </Button>
-                              {userId && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => onScheduleTopic(topicId)}
-                                >
-                                  <CalendarClock aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
-                                  Schedule
-                                </Button>
-                              )}
-                            </div>
-                            <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                              {topic.estimatedMinutes ? `${topic.estimatedMinutes} min` : 'Topic'}
-                              {topicMaterials.length > 0 &&
-                                ` · ${topicMaterials.length} ${topicMaterials.length === 1 ? 'resource' : 'resources'}`}
-                              {topic.quizQuestionCount ? ` · ${topic.quizQuestionCount} quiz questions` : ''}
-                            </p>
-                            {topic.description && (
-                              <p className="mt-2 pl-6 text-xs leading-relaxed text-muted-foreground">
-                                {topic.description}
-                              </p>
-                            )}
-                            {topic.learningObjectives && topic.learningObjectives.length > 0 && (
-                              <ul className="mt-2 list-inside list-disc border-t border-border pt-2 text-xs text-muted-foreground">
-                                {topic.learningObjectives.filter(Boolean).map((objective, index) => (
-                                  <li key={`${topicId}-objective-${index}`}>{objective}</li>
-                                ))}
-                              </ul>
-                            )}
-                            {topicMaterials.length > 0 && (
-                              <div className="mt-3 overflow-hidden rounded-lg border border-border bg-muted/20">
-                                <h5 className="px-3 pt-2 text-xs font-medium text-muted-foreground">
-                                  Learning materials
-                                </h5>
-                                <ResourceList materials={topicMaterials} />
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </section>
-                )}
               </article>
             );
           })}

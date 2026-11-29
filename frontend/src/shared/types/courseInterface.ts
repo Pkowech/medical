@@ -179,6 +179,8 @@ export interface Lesson extends Omit<BaseEntity, 'id'> {
   materials?: Material[];
   openMaterial: (id: string) => void;
   masteryPassingScore?: number;
+  scheduledStudyLabel?: string;
+  onOpenSchedule?: () => void;
 }
 
 export interface Resource {

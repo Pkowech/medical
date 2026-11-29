@@ -409,14 +409,6 @@ export function CourseOverview() {
     setScheduleError('');
     setShowScheduleDialog(true);
   };
-  const scheduleTopic = (topicId: string) => {
-    setScheduledStart(getNextStudyStart());
-    setScheduleTopicId(topicId);
-    setScheduleGoalId('');
-    setScheduleDuration(45);
-    setScheduleError('');
-    setShowScheduleDialog(true);
-  };
   const scheduleConflict = scheduledEvents.find(
     event =>
       !event.completed &&
@@ -634,7 +626,6 @@ export function CourseOverview() {
           unitProgressById={unitProgressById}
           activatingUnitId={activatingUnitId}
           onOpenUnit={openCourseUnit}
-          onScheduleTopic={scheduleTopic}
         />
         {user && (
           <div className="grid gap-5 lg:grid-cols-2">
