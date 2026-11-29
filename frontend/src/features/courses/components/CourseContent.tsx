@@ -266,7 +266,17 @@ export const CourseContent = ({
         )}
 
         {nextStep !== 'material' && (
-          <div className="flex">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {allMaterialsComplete && materials.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openMaterial(String(materials[0].id))}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary/30 bg-card px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto"
+              >
+                <FileText aria-hidden="true" className="h-4 w-4" />
+                Restudy materials
+              </button>
+            )}
             <button
               type="button"
               onClick={nextStep === 'next-topic' ? navigateNext : onOpenMasteryQuiz}
@@ -364,7 +374,9 @@ export const CourseContent = ({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-foreground">{material.title}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {formatMaterialDetails(material)}
+                      {materialProgress?.isCompleted
+                        ? 'Completed - Click to restudy'
+                        : formatMaterialDetails(material)}
                     </span>
                   </span>
                   <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />

@@ -127,6 +127,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const [scheduleTopicId, setScheduleTopicId] = useState('');
   const [scheduledStart, setScheduledStart] = useState(getNextStudyStart);
   const [scheduleDuration, setScheduleDuration] = useState(45);
+  const [scheduleMaterialIds, setScheduleMaterialIds] = useState<string[]>([]);
   const [isScheduling, setIsScheduling] = useState(false);
   const selectedMaterialId = searchParams.get('materialId');
   const hasSelectedTopic = Boolean(selectedTopicId);
@@ -171,9 +172,52 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     }
     updateRouteQuery('materialId', id);
   };
+  const getScheduleMaterialsForTopic = (
+    selectedTopic: { id: string | number; resources?: Material[] },
+  ): NormalisedMaterial[] => {
+    const topicId = String(selectedTopic.id);
+    const lessonResources = (selectedTopic.resources || []) as Material[];
+    const linkedResources = ((unitData?.resources || []) as Material[]).filter(material => {
+      const linkedMaterial = material as Material & { topicId?: string | number };
+      return linkedMaterial.topicId != null && String(linkedMaterial.topicId) === topicId;
+    });
+    const seen = new Set<string>();
+    return [...lessonResources, ...linkedResources]
+      .filter(material => {
+        const id = String(material.id);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .map(material => ({
+        id: material.id,
+        title: material.title ?? 'Untitled',
+        type: material.type ?? 'DOCUMENT',
+        size: (material as Material & { size?: string }).size,
+        url: material.url ?? '',
+        description: material.description,
+        unitId: (material as Material & { unitId?: string | number }).unitId,
+        topicId: (material as Material & { topicId?: string | number }).topicId,
+      }));
+  };
   const openTopicSchedule = (topicId: string) => {
     setScheduleTopicId(topicId);
     setScheduledStart(getNextStudyStart());
+
+    const selectedChapter = (unitData?.chapters || []).find(chapter =>
+      String(chapter.id) === topicId ||
+      String(chapter.lessons[0]?.id) === topicId,
+    );
+    const selectedTopic = selectedChapter?.lessons[0];
+    if (selectedTopic) {
+      const availableIds = getScheduleMaterialsForTopic(selectedTopic).map(material =>
+        String(material.id),
+      );
+      setScheduleMaterialIds(availableIds);
+    } else {
+      setScheduleMaterialIds([]);
+    }
+
     setIsScheduleOpen(true);
   };
   const saveTopicSchedule = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -192,12 +236,24 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     );
     const selectedTopic = selectedChapter?.lessons[0];
     if (!selectedTopic) return;
+    const availableMaterials = getScheduleMaterialsForTopic(selectedTopic);
+    if (availableMaterials.length > 0 && scheduleMaterialIds.length === 0) {
+      toast.error('Select at least one study material.');
+      return;
+    }
+
+    const scheduledMaterials = availableMaterials.filter(material =>
+      scheduleMaterialIds.includes(String(material.id)),
+    );
+    const materialDescription = scheduledMaterials.length
+      ? ` Materials: ${scheduledMaterials.map(material => material.title).join(', ')}.`
+      : '';
 
     setIsScheduling(true);
     try {
       await scheduleService.createEvent({
         title: `Study: ${selectedTopic.title}`,
-        description: `Study session for ${selectedTopic.title} in ${unitData?.title || 'this unit'}.`,
+        description: `Study session for ${selectedTopic.title} in ${unitData?.title || 'this unit'}.${materialDescription}`,
         date: startDate,
         endDate: new Date(startDate.getTime() + scheduleDuration * 60_000),
         type: 'study',
@@ -209,6 +265,10 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         completed: false,
         allDay: false,
         category: 'academic',
+        metadata: {
+          materialIds: scheduleMaterialIds,
+          materialTitles: scheduledMaterials.map(material => material.title),
+        },
       });
       await refetchTopicSchedule();
       setIsScheduleOpen(false);
@@ -390,7 +450,8 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       event.topicId != null &&
       String(event.topicId) === String(typedCurrentTopic?.id) &&
       event.completed !== true &&
-      event.status !== 'cancelled',
+      event.status !== 'cancelled' &&
+      event.date.getTime() >= Date.now(),
     )
     .sort((first, second) => first.date.getTime() - second.date.getTime())[0];
   const scheduledStudyLabel = nextScheduledStudy
@@ -442,6 +503,16 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         topicId: (m as Material & { topicId?: string | number }).topicId,
       }));
   }, [unitData, typedCurrentTopic]);
+
+  const scheduleSelectedTopic = (unitData?.chapters || [])
+    .find(chapter =>
+      String(chapter.id) === scheduleTopicId ||
+      String(chapter.lessons[0]?.id) === scheduleTopicId,
+    )
+    ?.lessons[0];
+  const scheduleTopicMaterials = scheduleSelectedTopic
+    ? getScheduleMaterialsForTopic(scheduleSelectedTopic)
+    : [];
 
   // ── xAPI tracking ──────────────────────────────────────────────────────
   const { trackAction, XAPI_VERBS } = useXapi();
@@ -779,7 +850,8 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                       event.topicId != null &&
                       String(event.topicId) === String(topic?.id) &&
                       event.completed !== true &&
-                      event.status !== 'cancelled',
+                      event.status !== 'cancelled' &&
+                      event.date.getTime() >= Date.now(),
                     );
 
                     return (
@@ -983,6 +1055,46 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                 required
               />
             </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-foreground">Materials to study</legend>
+              {scheduleTopicMaterials.length > 0 ? (
+                <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-border p-2">
+                  {scheduleTopicMaterials.map(material => {
+                    const materialId = String(material.id);
+                    const isSelected = scheduleMaterialIds.includes(materialId);
+                    return (
+                      <label
+                        key={materialId}
+                        className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm text-foreground hover:bg-muted"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={event => {
+                            setScheduleMaterialIds(current =>
+                              event.target.checked
+                                ? [...new Set([...current, materialId])]
+                                : current.filter(id => id !== materialId),
+                            );
+                          }}
+                          className="h-4 w-4 rounded border-border"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{material.title}</span>
+                          {material.type && (
+                            <span className="block text-xs text-muted-foreground">{material.type}</span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">
+                  No materials are available for this topic.
+                </p>
+              )}
+            </fieldset>
             <div className="space-y-1.5">
               <label htmlFor="topic-study-duration" className="text-sm font-medium text-foreground">
                 Duration

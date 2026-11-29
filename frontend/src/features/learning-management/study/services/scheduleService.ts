@@ -307,6 +307,7 @@ const scheduleService = {
             completed: !!s.completed || !!metadata.completed,
             status: safeString(s.status, 'pending'),
             allDay: !!s.allDay,
+            metadata,
             courseId:
               typeof s.courseId === 'string'
                 ? s.courseId
