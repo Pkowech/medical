@@ -648,7 +648,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
             selectedMaterialId && 'flex h-full w-full max-w-none flex-1 flex-col space-y-0 pb-0',
           )}>
 
-            {!selectedMaterialId && (
+            {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
               <header className="space-y-4 border-b border-border pb-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-2">
@@ -781,7 +781,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
             )}
 
             {/* Admin actions - Add Topic */}
-            {!selectedMaterialId && unitData.canManageTopics && (
+            {!selectedMaterialId && activeCoursePanel !== 'quiz' && unitData.canManageTopics && (
               <div className="flex justify-end mt-4">
                 <Button onClick={() => setIsAddTopicOpen(true)}>Add New Topic</Button>
               </div>

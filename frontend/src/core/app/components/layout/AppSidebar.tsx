@@ -181,7 +181,7 @@ export function Sidebar({
         aria-hidden={!isDesktop && !sidebarOpen}
         inert={!isDesktop && !sidebarOpen}
         className={cn(
-          'fixed inset-x-0 bottom-[calc(4.0625rem+env(safe-area-inset-bottom))] top-[calc(4.0625rem+env(safe-area-inset-top))] z-50 flex w-full max-w-none flex-col border-r border-border bg-card shadow-2xl transition-[transform,width] duration-300 ease-out dark:border-border dark:bg-card sm:top-[calc(4.8125rem+env(safe-area-inset-top))] sm:max-w-sm lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-64 lg:max-w-none lg:translate-x-0 lg:shadow-none',
+          'fixed inset-x-0 bottom-[calc(4.0625rem+env(safe-area-inset-bottom))] top-[calc(4.0625rem+env(safe-area-inset-top))] z-50 flex w-full max-w-none flex-col border-r border-border bg-card shadow-2xl transition-[transform,width] duration-300 ease-out dark:border-border dark:bg-card sm:top-[calc(4.8125rem+env(safe-area-inset-top))] sm:max-w-sm lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-56 lg:max-w-none lg:translate-x-0 lg:shadow-none',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full',
           isDesktop && sidebarCollapsed && 'lg:w-[4.5rem]',
         )}

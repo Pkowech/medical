@@ -11,7 +11,7 @@ import { QuestionFeedbackReview } from '@/features/assessment/components/Questio
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { useXapi } from '@/lib/xapi/useXapi';
 import { URLS } from '@/lib/urls';
-import { AlertCircle, CheckCircle, Clock3, RefreshCw, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock3, RefreshCw } from 'lucide-react';
 import { useCourseStudySession } from '@/features/learning-management/study/components/CourseStudySessionProvider';
 import { v4 as uuidv4 } from 'uuid';
 import { TOPIC_MASTERY_PASSING_SCORE, type GateDecision } from '@/shared/types/mastery.types';
@@ -92,7 +92,7 @@ export const QuizPanel = ({
   const [isQuestionFeedbackLoading, setIsQuestionFeedbackLoading] = useState(false);
   const [questionFeedbackError, setQuestionFeedbackError] = useState<string | null>(null);
   const finalizingRef = useRef(false);
-  const finalizeRef = useRef<(() => Promise<void>) | null>(null);
+  const finalizeRef = useRef<((answers?: Record<string, string[]>) => Promise<void>) | null>(null);
   const [finalResult, setFinalResult] = useState<{
     score?: number;
     passed?: boolean;
@@ -347,7 +347,7 @@ export const QuizPanel = ({
   }, [fetchQuestions]);
 
   const handleOptionSelect = (optionId: string) => {
-    if (isSubmitted || timeRemainingSeconds === 0) return;
+    if (timeRemainingSeconds === 0) return;
     const currentQuestion = questions[currentQuestionIndex];
     if (!currentQuestion) return;
     const nextOptions =
@@ -357,6 +357,7 @@ export const QuizPanel = ({
           : [...selectedOptions, optionId]
         : [optionId];
     setSelectedOptions(nextOptions);
+    setIsSubmitted(false);
     if (attemptId) {
       try {
         window.localStorage.setItem(
@@ -372,12 +373,12 @@ export const QuizPanel = ({
     }
   };
 
-  const handleSubmit = async () => {
-    if (!selectedOptions.length || isSubmitted || isSubmitting) return;
+  const handleSubmit = async (): Promise<Record<string, string[]> | null> => {
+    if (!selectedOptions.length || isSubmitted || isSubmitting) return null;
 
     if (!questions.length) {
       setSubmissionError('No quiz questions are available yet.');
-      return;
+      return null;
     }
 
     const currentQuestion = questions[currentQuestionIndex];
@@ -399,13 +400,14 @@ export const QuizPanel = ({
         ...previous,
         [currentQuestion.id]: selectedOptions,
       }));
+      const updatedAnswers = {
+        ...submittedAnswers,
+        [currentQuestion.id]: selectedOptions,
+      };
       if (scope === 'topic') {
         window.localStorage.setItem(
           `topic-quiz-draft:${lessonId}`,
-          JSON.stringify({
-            ...submittedAnswers,
-            [currentQuestion.id]: selectedOptions,
-          })
+          JSON.stringify(updatedAnswers)
         );
       }
 
@@ -422,14 +424,16 @@ export const QuizPanel = ({
           response: selectedTexts.join(', '),
         }
       );
+      return updatedAnswers;
     } catch (error) {
       setSubmissionError(getQuizErrorMessage(error, 'Answer could not be submitted.'));
+      return null;
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const finalizeQuiz = async () => {
+  const finalizeQuiz = async (answers = submittedAnswers) => {
     if (finalizingRef.current || isSubmitting || quizComplete) return;
     finalizingRef.current = true;
     setIsSubmitting(true);
@@ -461,7 +465,7 @@ export const QuizPanel = ({
           lessonId,
           questions.map(question => ({
             questionId: question.id,
-            selectedAnswers: submittedAnswers[question.id] || [],
+            selectedAnswers: answers[question.id] || [],
           })),
           attemptId
         );
@@ -477,8 +481,8 @@ export const QuizPanel = ({
             questionId: question.id,
             selectedOption:
               question.type === 'multiple_select'
-                ? (submittedAnswers[question.id] ?? [])
-                : (submittedAnswers[question.id]?.[0] ?? null),
+                ? (answers[question.id] ?? [])
+                : (answers[question.id]?.[0] ?? null),
           }))
         );
         result = {
@@ -495,7 +499,7 @@ export const QuizPanel = ({
       setFinalResult(result);
       setQuizComplete(true);
       if (result.resultsAvailable !== false) {
-        void loadQuestionFeedback(questions, submittedAnswers);
+        void loadQuestionFeedback(questions, answers);
       }
       try {
         window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
@@ -581,9 +585,16 @@ export const QuizPanel = ({
   finalizeRef.current = finalizeQuiz;
 
   const handleNext = async () => {
-    if (!questions.length) {
-      setSubmissionError('No quiz questions are available yet.');
+    if (!questions.length || isSubmitting) {
+      if (!questions.length) setSubmissionError('No quiz questions are available yet.');
       return;
+    }
+
+    let answersForSubmission = submittedAnswers;
+    if (!isSubmitted) {
+      const updatedAnswers = await handleSubmit();
+      if (!updatedAnswers) return;
+      answersForSubmission = updatedAnswers;
     }
 
     if (timeRemainingSeconds !== 0 && currentQuestionIndex < questions.length - 1) {
@@ -596,7 +607,24 @@ export const QuizPanel = ({
       return;
     }
 
-    await finalizeQuiz();
+    await finalizeQuiz(answersForSubmission);
+  };
+
+  const handlePrevious = async () => {
+    if (currentQuestionIndex === 0 || isSubmitting) return;
+
+    let answersForNavigation = submittedAnswers;
+    if (!isSubmitted && selectedOptions.length > 0) {
+      const updatedAnswers = await handleSubmit();
+      if (!updatedAnswers) return;
+      answersForNavigation = updatedAnswers;
+    }
+
+    const previousQuestion = questions[currentQuestionIndex - 1];
+    setCurrentQuestionIndex(index => index - 1);
+    setSelectedOptions(answersForNavigation[previousQuestion.id] ?? []);
+    setIsSubmitted(Boolean(answersForNavigation[previousQuestion.id]?.length));
+    setSubmissionError(null);
   };
 
   useEffect(() => {
@@ -923,7 +951,7 @@ export const QuizPanel = ({
                 <button
                   key={option.id}
                   onClick={() => handleOptionSelect(option.id)}
-                  disabled={isSubmitted || timeRemainingSeconds === 0}
+                  disabled={timeRemainingSeconds === 0}
                   aria-pressed={isSelected}
                   className={`w-full min-h-14 flex items-center justify-between p-4 rounded-xl border ${borderClass} ${bgClass} transition-all duration-200 text-left group hover:shadow-md active:scale-[0.99] disabled:cursor-default motion-reduce:transition-none`}
                 >
@@ -945,28 +973,30 @@ export const QuizPanel = ({
         <div
           className={`flex gap-4 ${immersive ? 'sticky bottom-0 -mx-4 mt-3 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-4 dark:from-slate-900 dark:via-slate-900/95 sm:-mx-6 sm:px-6' : ''}`}
         >
-          {!isSubmitted ? (
+          {currentQuestionIndex > 0 && (
             <button
-              onClick={handleSubmit}
-              disabled={!selectedOptions.length || isSubmitting || timeRemainingSeconds === 0}
-              className="min-h-14 flex-1 bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 active:scale-[0.99] motion-reduce:transition-none"
+              type="button"
+              onClick={handlePrevious}
+              disabled={isSubmitting || timeRemainingSeconds === 0}
+              className="min-h-14 rounded-xl border border-border px-6 py-4 font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Send className="w-4 h-4" />
-              {isSubmitting ? 'Saving answer...' : 'Save Answer'}
-            </button>
-          ) : (
-            <button
-              onClick={handleNext}
-              disabled={isSubmitting}
-              className="min-h-14 flex-1 bg-slate-900 dark:bg-blue-600 text-white font-bold py-4 rounded-xl hover:opacity-90 transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.99] motion-reduce:transition-none"
-            >
-              {isSubmitting
-                ? 'Submitting quiz...'
-                : currentQuestionIndex < questions.length - 1
-                  ? 'Next Question'
-                  : 'Submit Quiz'}
+              Previous
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleNext}
+            disabled={(!isSubmitted && !selectedOptions.length) || isSubmitting || timeRemainingSeconds === 0}
+            className="min-h-14 flex-1 bg-slate-900 dark:bg-blue-600 text-white font-bold py-4 rounded-xl hover:opacity-90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 active:scale-[0.99] motion-reduce:transition-none"
+          >
+            {isSubmitting
+              ? isSubmitted || currentQuestionIndex === questions.length - 1
+                ? 'Submitting quiz...'
+                : 'Saving answer...'
+              : currentQuestionIndex < questions.length - 1
+                ? 'Next Question'
+                : 'Submit Quiz'}
+          </button>
         </div>
       </div>
     </div>
