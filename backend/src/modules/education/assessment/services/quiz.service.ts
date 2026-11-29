@@ -1894,6 +1894,30 @@ export class QuizService {
       });
     }
 
+    if (!quiz) {
+      const unit = await this.prisma.unit.findUnique({
+        where: { id: quizOrUnitId },
+        select: { id: true },
+      });
+      if (unit) {
+        const publishedUnitQuiz = await this.prisma.quiz.findFirst({
+          where: {
+            unitId: unit.id,
+            topicId: null,
+            isPublished: true,
+          },
+          select: { id: true },
+        });
+        if (!publishedUnitQuiz) {
+          const generatedQuiz = await this.generateUnitQuiz(unit.id, userId);
+          quiz = await this.prisma.quiz.findUnique({
+            where: { id: generatedQuiz.id },
+            include: quizInclude,
+          });
+        }
+      }
+    }
+
     if (!quiz || !this.isQuizParentPublished(quiz)) {
       throw new NotFoundException('No published quiz is available');
     }
@@ -3852,14 +3876,52 @@ export class QuizService {
       throw new NotFoundException(`Unit with ID ${unitId} not found`);
     }
 
-    const questions = await this.questionBankService.findQuestions({
-      unitId,
-      limit: 10,
+    const topics = await this.prisma.topic.findMany({
+      where: { unitId },
+      select: { id: true },
     });
+    const topicQuestionBuckets = await Promise.all(
+      topics.map((topic) =>
+        this.prisma.question.findMany({
+          where: {
+            ...this.getPublicQuestionWhere(),
+            topicIds: { has: topic.id },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { id: true, points: true },
+        }),
+      ),
+    );
+    const unitQuestionBucket = await this.prisma.question.findMany({
+      where: {
+        ...this.getPublicQuestionWhere(),
+        unitId,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { id: true, points: true },
+    });
+    const questionBuckets = [...topicQuestionBuckets, unitQuestionBucket];
+    const selectedQuestions: Array<{ id: string; points: number }> = [];
+    const selectedQuestionIds = new Set<string>();
+    for (let questionIndex = 0; selectedQuestions.length < 10; questionIndex += 1) {
+      let foundQuestion = false;
+      for (const bucket of questionBuckets) {
+        const question = bucket[questionIndex];
+        if (question && !selectedQuestionIds.has(question.id)) {
+          selectedQuestionIds.add(question.id);
+          selectedQuestions.push(question);
+          foundQuestion = true;
+          if (selectedQuestions.length === 10) break;
+        }
+      }
+      if (!foundQuestion) break;
+    }
 
-    if (questions.questions.length < 5) {
+    if (selectedQuestions.length < 5) {
       throw new BadRequestException(
-        `Not enough questions available for unit ${unitId} (found ${questions.questions.length}, need at least 5)`,
+        `Not enough questions available across this unit's topics (found ${selectedQuestions.length}, need at least 5)`,
       );
     }
 
@@ -3873,16 +3935,16 @@ export class QuizService {
           passingScore: 70,
           isPublished: true,
           createdBy: creatorId,
-          questionCount: questions.questions.length,
+          questionCount: selectedQuestions.length,
         },
       });
 
       await tx.quizQuestion.createMany({
-        data: questions.questions.map((q: any, index: number) => ({
+        data: selectedQuestions.map((question, index) => ({
           quizId: createdQuiz.id,
-          questionId: q.id,
+          questionId: question.id,
           order: index + 1,
-          points: q.points ?? 1,
+          points: question.points ?? 1,
         })),
       });
 
