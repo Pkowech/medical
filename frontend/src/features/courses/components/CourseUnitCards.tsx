@@ -3,7 +3,15 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { CalendarClock, CheckCircle2, FileText, PlayCircle } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  FileText,
+  FolderOpen,
+  PlayCircle,
+} from 'lucide-react';
 import type { Course, CourseUnit } from '@/shared/types/courseInterface';
 import type { Material } from '@/shared/types/materialInterface';
 import type { TopicProgress } from '@/shared/types/progressInterface';
@@ -171,6 +179,7 @@ export function CourseUnitCards({
             return (
               <article
                 key={id}
+                id={`unit-${id}`}
                 className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="space-y-3 p-4">
@@ -233,6 +242,28 @@ export function CourseUnitCards({
                           : unitStarted || activeUnitIds.has(id)
                             ? 'Continue unit'
                             : 'Start unit'}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" asChild>
+                      <Link
+                        href={`/courses/${encodeURIComponent(String(course.id))}/units/${encodeURIComponent(id)}`}
+                      >
+                        <BookOpen aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                        Topics
+                      </Link>
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" asChild>
+                      <Link href={`/quiz/unit/${encodeURIComponent(id)}`}>
+                        <ClipboardCheck aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                        Quiz
+                      </Link>
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" asChild>
+                      <Link
+                        href={`/courses/${encodeURIComponent(String(course.id))}?scope=${encodeURIComponent(scope)}#unit-${id}`}
+                      >
+                        <FolderOpen aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                        Materials
+                      </Link>
                     </Button>
                     {activeUnitIds.has(id) || completedUnitIds.has(id) ? (
                       <Button type="button" variant="ghost" size="sm" asChild>
