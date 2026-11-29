@@ -36,38 +36,37 @@ export class QuizReviewIngestionService {
           );
           continue;
         }
-        const sourceKey = `quiz-review:${attemptId}:${answer.questionId}`;
-        if (await tx.flashcardResult.findUnique({ where: { sourceKey } })) {
-          continue;
-        }
-
-        let flashcard = await tx.flashcard.findFirst({
+        const flashcard = await tx.flashcard.upsert({
           where: { questionId: question.id },
+          update: {},
+          create: {
+            questionId: question.id,
+            front: question.text,
+            back:
+              question.explanation ||
+              question.options
+                .filter((option) => option.isCorrect)
+                .map((option) => option.text)
+                .join('\n'),
+            difficulty: question.difficulty,
+            tags: question.tags,
+            hints: [],
+          },
         });
-        const existingProgress = flashcard
-          ? await tx.userFlashcardProgress.findUnique({
-              where: {
-                userId_flashcardId: { userId, flashcardId: flashcard.id },
-              },
-            })
-          : null;
-        if (answer.isCorrect && !existingProgress) continue;
-
-        if (!flashcard) {
-          const correctAnswers = question.options
-            .filter((option) => option.isCorrect)
-            .map((option) => option.text);
-          flashcard = await tx.flashcard.create({
-            data: {
-              questionId: question.id,
-              front: question.text,
-              back: question.explanation || correctAnswers.join('\n'),
-              difficulty: question.difficulty,
-              tags: question.tags,
-              hints: [],
+        const sourceKey = `quiz-review:${attemptId}:${answer.questionId}`;
+        const resultClaim = await tx.flashcardResult.createMany({
+          data: [
+            {
+              userId,
+              flashcardId: flashcard.id,
+              sourceKey,
+              passed: answer.isCorrect,
+              attemptedAt: now,
             },
-          });
-        }
+          ],
+          skipDuplicates: true,
+        });
+        if (resultClaim.count === 0) continue;
 
         const progress = await tx.userFlashcardProgress.upsert({
           where: {
@@ -108,15 +107,6 @@ export class QuizReviewIngestionService {
           },
         });
 
-        await tx.flashcardResult.create({
-          data: {
-            userId,
-            flashcardId: flashcard.id,
-            sourceKey,
-            passed: answer.isCorrect,
-            attemptedAt: now,
-          },
-        });
         scheduled += 1;
       }
       return scheduled;

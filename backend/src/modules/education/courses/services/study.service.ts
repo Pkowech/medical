@@ -386,37 +386,6 @@ export class StudyService {
       : 0;
 
     const courseId = session.topic?.unit.courseId;
-
-    if (isValid) {
-      const activityTopicIds = Array.from(
-        new Set(
-          activities
-            .map((activity) => activity.metadata?.topicId)
-            .filter(
-              (topicId): topicId is string => typeof topicId === 'string',
-            ),
-        ),
-      );
-      const activityTopics =
-        courseId && activityTopicIds.length
-          ? await this.prisma.topic.findMany({
-              where: {
-                id: { in: activityTopicIds },
-                unit: { courseId },
-              },
-              include: { unit: true },
-            })
-          : [];
-
-      if (activityTopics.length > 0) {
-        for (const topic of activityTopics) {
-          await this.ensureTopicReviewCards(userId, topic.id);
-        }
-      } else if (session.topic) {
-        await this.ensureTopicReviewCards(userId, session.topic.id);
-      }
-    }
-
     const materialsCovered = activities
       .map((activity) => activity.metadata?.materialId)
       .filter((id): id is string => typeof id === 'string');
@@ -574,64 +543,6 @@ export class StudyService {
         });
       }
     }
-  }
-
-  private async ensureTopicReviewCards(
-    userId: string,
-    topicId: string,
-  ): Promise<void> {
-    const questions = await this.prisma.question.findMany({
-      where: { topicIds: { has: topicId }, isActive: true },
-      include: {
-        options: {
-          where: { isCorrect: true },
-          select: { text: true },
-        },
-      },
-      orderBy: { usageCount: 'asc' },
-    });
-    if (!questions.length) return;
-
-    const nextReview = new Date();
-    nextReview.setDate(nextReview.getDate() + 1);
-
-    await this.prisma.$transaction(async (tx) => {
-      for (const question of questions) {
-        let flashcard = await tx.flashcard.findFirst({
-          where: { questionId: question.id },
-        });
-        if (!flashcard) {
-          flashcard = await tx.flashcard.create({
-            data: {
-              questionId: question.id,
-              front: question.text,
-              back:
-                question.explanation ||
-                question.options.map((option) => option.text).join('\n'),
-              difficulty: question.difficulty,
-              tags: question.tags,
-              hints: [],
-            },
-          });
-        }
-
-        await tx.userFlashcardProgress.upsert({
-          where: {
-            userId_flashcardId: { userId, flashcardId: flashcard.id },
-          },
-          update: {},
-          create: {
-            userId,
-            flashcardId: flashcard.id,
-            easeFactor: 2.5,
-            interval: 0,
-            repetitions: 0,
-            correctStreak: 0,
-            nextReview,
-          },
-        });
-      }
-    });
   }
 
   async getScheduleAnalytics(

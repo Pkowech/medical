@@ -62,6 +62,171 @@ const contentUpdate = {
     )
 
 
+def test_topic_quiz_reviews_seed_attempted_questions_once():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { QuizReviewIngestionService } =
+  require('./src/modules/education/assessment/services/quiz-review-ingestion.service.ts');
+const questions = new Map([
+  ['question-1', {
+    id: 'question-1',
+    text: 'Question one?',
+    explanation: 'Answer one',
+    difficulty: 'medium',
+    tags: [],
+    options: [{ isCorrect: true, text: 'Option one' }],
+  }],
+  ['question-2', {
+    id: 'question-2',
+    text: 'Question two?',
+    explanation: 'Answer two',
+    difficulty: 'medium',
+    tags: [],
+    options: [{ isCorrect: true, text: 'Option two' }],
+  }],
+]);
+const cards = new Map();
+const progress = new Map();
+const results = new Set();
+const qualities = [];
+const tx = {
+  question: {
+    findFirst: async ({ where }) => questions.get(where.id) ?? null,
+  },
+  flashcard: {
+    upsert: async ({ where, create }) => {
+      if (!cards.has(where.questionId)) {
+        cards.set(where.questionId, {
+          id: `card-${where.questionId}`,
+          ...create,
+        });
+      }
+      return cards.get(where.questionId);
+    },
+  },
+  flashcardResult: {
+    createMany: async ({ data, skipDuplicates }) => {
+      assert.equal(skipDuplicates, true);
+      let count = 0;
+      for (const result of data) {
+        if (results.has(result.sourceKey)) continue;
+        results.add(result.sourceKey);
+        count += 1;
+      }
+      return { count };
+    },
+  },
+  userFlashcardProgress: {
+    upsert: async ({ where, create }) => {
+      const key = `${where.userId_flashcardId.userId}:${where.userId_flashcardId.flashcardId}`;
+      if (!progress.has(key)) {
+        progress.set(key, { id: `progress-${key}`, ...create });
+      }
+      return progress.get(key);
+    },
+    update: async ({ where, data }) => {
+      const row = [...progress.values()].find(item => item.id === where.id);
+      Object.assign(row, data);
+      return row;
+    },
+  },
+};
+const service = Object.create(QuizReviewIngestionService.prototype);
+service.prisma = { $transaction: async callback => callback(tx) };
+service.redisService = { del: async () => {} };
+service.sm2Algorithm = {
+  reviewCard: (_card, quality) => {
+    qualities.push(quality);
+    return {
+      updated: {
+        easeFactor: 2.5,
+        interval: quality >= 3 ? 1 : 0,
+        repetitions: quality >= 3 ? 1 : 0,
+        correctStreak: quality >= 3 ? 1 : 0,
+        nextReviewDate: new Date(),
+      },
+    };
+  },
+};
+
+(async () => {
+  const answers = [
+    { questionId: 'question-1', isCorrect: true },
+    { questionId: 'question-2', isCorrect: false },
+  ];
+  assert.equal(
+    await service.recordTopicQuizReviews('user-1', 'topic-1', answers, 'attempt-1'),
+    2,
+  );
+  assert.equal(cards.size, 2);
+  assert.equal(progress.size, 2);
+  assert.deepEqual(qualities, [4, 2]);
+
+  assert.equal(
+    await service.recordTopicQuizReviews('user-1', 'topic-1', answers, 'attempt-1'),
+    0,
+  );
+  assert.equal(qualities.length, 2);
+  assert.equal(results.size, 2);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_unit_flashcard_scope_includes_questions_linked_through_topics():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { FlashcardSchedulingService } =
+  require('./src/modules/education/assessment/services/flashcard-scheduling.service.ts');
+const service = Object.create(FlashcardSchedulingService.prototype);
+let capturedWhere;
+service.prisma = {
+  userFlashcardProgress: {
+    findMany: async ({ where }) => {
+      capturedWhere = where;
+      return [];
+    },
+  },
+};
+
+(async () => {
+  await service.getDueCards('user-1', {
+    courseId: 'course-1',
+    unitId: 'unit-1',
+    topicId: 'topic-1',
+  });
+  const scope = capturedWhere.flashcard.question.is.AND;
+  assert.deepEqual(scope[0], { topicIds: { has: 'topic-1' } });
+  assert.deepEqual(scope[1].OR, [
+    { unitId: 'unit-1' },
+    { topicLinks: { some: { topic: { is: { unitId: 'unit-1' } } } } },
+  ]);
+  assert.deepEqual(scope[2].OR, [
+    { courseId: 'course-1' },
+    { unit: { is: { courseId: 'course-1' } } },
+    {
+      topicLinks: {
+        some: {
+          topic: {
+            is: { unit: { is: { courseId: 'course-1' } } },
+          },
+        },
+      },
+    },
+  ]);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
 def test_learning_progress_requires_active_enrollment_and_matching_topic():
     run_typescript(
         r"""

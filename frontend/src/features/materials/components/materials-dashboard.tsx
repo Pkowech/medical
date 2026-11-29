@@ -2,22 +2,18 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import materialService from '@/features/courses/services/materialService';
 import { courseService } from '@/features/courses/services/courseService';
-import { apiService } from '@/features/auth/services/apiClient';
 import scheduleService, {
   getScheduleErrorMessage,
 } from '@/features/learning-management/study/services/scheduleService';
-import { learningPathService } from '@/features/learning-management/services/learningPathService';
 import { Material } from '@/shared/types/materialInterface';
 import type { Course } from '@/shared/types/courseInterface';
-import type { LearningPathProgress } from '@/shared/types/learningInterface';
 import type { DetailedCourseProgress } from '@/shared/types/progressInterface';
-import type { ScheduleEvent } from '@/shared/types/studyInterface';
 import { MaterialListItem } from './MaterialListItem';
 import { MaterialCard } from './MaterialCard';
 import { RecommendationCard } from './RecommendationCard'; // New Component
@@ -26,15 +22,9 @@ import { toast } from 'sonner';
 import { 
   Search, Plus, LayoutGrid, LayoutList, ChevronDown, ChevronRight, CheckCircle2,
   Database, BookOpen, Sparkles, Upload, FolderOpen,
-  ArrowLeft, Clock, Layers, Play, CalendarClock, Target, Route
+  Clock, CalendarClock,
 } from 'lucide-react';
-import { getInstructorDisplayName } from '@/lib/utils';
 import { getTopicCompletionPercentage, getUnitCompletionPercentage } from '@/features/courses/utils/course-progress';
-import {
-  formatDateOnly,
-  getUtcDateKey,
-  shiftUtcDateKey,
-} from '@/shared/utils/date-only';
 import {
   Dialog,
   DialogContent,
@@ -71,38 +61,6 @@ interface MaterialCourseGroup {
   resourceCount: number;
 }
 
-interface RoadmapGoal {
-  id: string;
-  title: string;
-  status: string;
-  targetDate: string;
-  progressPercentage?: number;
-  course?: { id: string; title?: string };
-  learningPath?: { id: string; title?: string };
-  courseId?: string;
-  learningPathId?: string;
-  relatedCourse?: string;
-  relatedLearningPath?: string;
-}
-
-interface RoadmapDeadline {
-  id: string;
-  title: string;
-  dueDate: string;
-  completed?: boolean;
-  courseId?: string;
-  unitId?: string;
-  priority?: string;
-}
-
-interface RoadmapDueItem {
-  id: string;
-  title: string;
-  dueDate: string;
-  progressPercentage?: number;
-  deadlineId?: string;
-}
-
 interface RoadmapTopicSelection {
   id: string;
   unitId: string;
@@ -130,92 +88,20 @@ const localDateTimeValue = (date: Date) => {
   return localDate.toISOString().slice(0, 16);
 };
 
-const getCourseRoadmapEvents = async (courseId: string): Promise<ScheduleEvent[]> => {
-  const now = new Date();
-  const monthAhead = new Date(now);
-  monthAhead.setDate(monthAhead.getDate() + 30);
-  let payload: unknown = await apiService.get<unknown>('/events', {
-    params: { startDate: now.toISOString(), endDate: monthAhead.toISOString() },
-  });
-
-  for (let depth = 0; depth < 3; depth += 1) {
-    if (Array.isArray(payload)) break;
-    if (!payload || typeof payload !== 'object') break;
-    const record = payload as Record<string, unknown>;
-    if (Array.isArray(record.items)) {
-      payload = record.items;
-      break;
-    }
-    if (Array.isArray(record.events)) {
-      payload = record.events;
-      break;
-    }
-    if ('data' in record) {
-      payload = record.data;
-      continue;
-    }
-    break;
-  }
-
-  if (!Array.isArray(payload)) {
-    throw new Error('The schedule events response was invalid.');
-  }
-
-  return payload.flatMap((item): ScheduleEvent[] => {
-    if (!item || typeof item !== 'object') return [];
-    const event = item as Record<string, unknown>;
-    const description = typeof event.description === 'string' ? event.description : '';
-    const descriptionCourseId = description.match(/\[courseId:([^\]]+)\]/)?.[1];
-    const eventCourseId = typeof event.courseId === 'string'
-      ? event.courseId
-      : descriptionCourseId;
-    if (eventCourseId !== courseId) return [];
-    const dateValue = event.date ?? event.startDate;
-    if (
-      typeof dateValue !== 'string'
-      && typeof dateValue !== 'number'
-      && !(dateValue instanceof Date)
-    ) {
-      return [];
-    }
-    const date = new Date(dateValue);
-    if (Number.isNaN(date.getTime())) return [];
-    const endDateValue = event.endDate;
-    const endDate = typeof endDateValue === 'string'
-      || typeof endDateValue === 'number'
-      || endDateValue instanceof Date
-      ? new Date(endDateValue)
-      : date;
-    return [{
-      id: typeof event.id === 'string' ? event.id : `${courseId}-${date.getTime()}`,
-      title: typeof event.title === 'string' ? event.title : 'Course study session',
-      description,
-      date,
-      endDate: Number.isNaN(endDate.getTime()) ? date : endDate,
-      type: typeof event.type === 'string' ? event.type : 'study',
-      courseId: eventCourseId,
-      topicId: typeof event.topicId === 'string' ? event.topicId : null,
-    }];
-  });
-};
-
 interface MaterialsDashboardProps {
   courseId?: string;
   scope?: 'owned' | 'shared' | 'enrolled';
-  embedded?: boolean;
   onOpenUnit?: (unitId: string, topicId?: string) => void;
 }
 
 export default function MaterialsDashboard({
   courseId: embeddedCourseId,
   scope: embeddedScope,
-  embedded = false,
   onOpenUnit,
 }: MaterialsDashboardProps = {}) {
   const { setHeader } = usePageHeader();
   const { user } = useAuth();
   const router = useRouter();
-  const searchParams = useSearchParams();
   
   // View State
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
@@ -226,8 +112,7 @@ export default function MaterialsDashboard({
   const [filterContext, setFilterContext] = useState<'owned' | 'shared' | 'for_you'>(
     embeddedCourseId && embeddedScope !== 'owned' ? 'shared' : 'owned',
   );
-  const [selectedCourseId, setSelectedCourseId] = useState<string | undefined>(embeddedCourseId);
-  const [courseFilterInitialized, setCourseFilterInitialized] = useState(Boolean(embeddedCourseId));
+  const selectedCourseId = embeddedCourseId;
   const [sharingMaterialIds, setSharingMaterialIds] = useState<Set<string>>(new Set());
   const queryClient = useQueryClient();
   const [materialTypeFilter, setMaterialTypeFilter] = useState('all');
@@ -285,28 +170,6 @@ export default function MaterialsDashboard({
     }
   }, [hasRestoredSectionState, sectionOpenState]);
 
-  const requestedCourseId = embeddedCourseId || searchParams.get('courseId') || undefined;
-  const requestedScope = embeddedScope || searchParams.get('scope');
-
-  useEffect(() => {
-    setSelectedCourseId(requestedCourseId);
-    if (requestedScope === 'owned') {
-      setFilterContext('owned');
-    } else if (requestedCourseId || requestedScope === 'enrolled' || requestedScope === 'shared') {
-      setFilterContext('shared');
-    }
-    setCourseFilterInitialized(true);
-  }, [requestedCourseId, requestedScope]);
-
-  useEffect(() => {
-    if (embedded || !requestedCourseId) return;
-    const scope =
-      requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled';
-    router.replace(
-      `/courses/${encodeURIComponent(requestedCourseId)}?scope=${scope}#course-learning-materials`,
-    );
-  }, [embedded, requestedCourseId, requestedScope, router]);
-
   const {
     data: selectedCourse,
     isLoading: isCourseLoading,
@@ -317,7 +180,7 @@ export default function MaterialsDashboard({
   } = useQuery<Course, Error>({
     queryKey: ['course', selectedCourseId],
     queryFn: () => courseService.getCourseById(selectedCourseId!),
-    enabled: courseFilterInitialized && Boolean(selectedCourseId),
+    enabled: Boolean(selectedCourseId),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -348,99 +211,15 @@ export default function MaterialsDashboard({
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
   });
-  const {
-    data: activeGoals = [],
-    isLoading: goalsLoading,
-    isError: goalsError,
-    refetch: refetchGoals,
-  } = useQuery<RoadmapGoal[], Error>({
-    queryKey: ['course-roadmap-goals', user?.id, selectedCourseId],
-    queryFn: async () => {
-      const response = await apiService.get<unknown>('/learning-goals', {
-        params: { status: 'active' },
-      });
-      let payload: unknown = response;
-      for (let depth = 0; depth < 3; depth += 1) {
-        if (Array.isArray(payload)) return payload as RoadmapGoal[];
-        if (!payload || typeof payload !== 'object' || !('data' in payload)) break;
-        payload = payload.data;
-      }
-      if (!Array.isArray(payload)) {
-        throw new Error('The active goals response was invalid.');
-      }
-      return payload as RoadmapGoal[];
-    },
-    enabled: Boolean(user?.id && selectedCourseId && !embedded),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    meta: { persist: Boolean(user?.id) },
-  });
-  const {
-    data: learningPathProgress = [],
-    isLoading: learningPathsLoading,
-    isError: learningPathsError,
-    refetch: refetchLearningPaths,
-  } = useQuery<LearningPathProgress[], Error>({
-    queryKey: ['course-roadmap-learning-paths', user?.id],
-    queryFn: () => learningPathService.getMyProgress(),
-    enabled: Boolean(user?.id && selectedCourseId && !embedded),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    meta: { persist: Boolean(user?.id) },
-  });
-  const {
-    data: courseDeadlines = [],
-    isLoading: deadlinesLoading,
-    isError: deadlinesError,
-    refetch: refetchDeadlines,
-  } = useQuery<RoadmapDeadline[], Error>({
-    queryKey: ['course-roadmap-deadlines', user?.id, selectedCourseId],
-    queryFn: async () => {
-      const response = await apiService.get<unknown>('/deadlines');
-      let payload: unknown = response;
-      for (let depth = 0; depth < 3; depth += 1) {
-        if (Array.isArray(payload)) return payload as RoadmapDeadline[];
-        if (!payload || typeof payload !== 'object' || !('data' in payload)) break;
-        payload = payload.data;
-      }
-      if (!Array.isArray(payload)) {
-        throw new Error('The course deadlines response was invalid.');
-      }
-      return payload as RoadmapDeadline[];
-    },
-    enabled: Boolean(user?.id && selectedCourseId && !embedded),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    meta: { persist: Boolean(user?.id) },
-  });
-  const {
-    data: upcomingStudySessions = [],
-    isLoading: scheduleLoading,
-    isError: scheduleError,
-    refetch: refetchSchedule,
-  } = useQuery({
-    queryKey: ['course-roadmap-schedule', user?.id, selectedCourseId],
-    queryFn: () => {
-      if (!selectedCourseId) {
-        throw new Error('A course is required to load its scheduled sessions.');
-      }
-      return getCourseRoadmapEvents(selectedCourseId);
-    },
-    enabled: Boolean(user?.id && selectedCourseId && !embedded),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    meta: { persist: Boolean(user?.id) },
-  });
-
   useEffect(() => {
-    if (embedded || requestedCourseId) return;
+    if (selectedCourseId) return;
     setHeader({
       title: 'Knowledge Vault',
       description: 'Centralized intelligence for your medical mastery',
       icon: <Database className="h-6 w-6 text-indigo-500" />,
     });
     return () => setHeader(null);
-  }, [embedded, requestedCourseId, setHeader]);
+  }, [selectedCourseId, setHeader]);
 
   // Debounce search
   useEffect(() => {
@@ -468,7 +247,7 @@ export default function MaterialsDashboard({
     queryFn: async ({ pageParam = 1 }) => {
       const page = pageParam as number;
       const scope = selectedCourseId
-        ? requestedScope === 'owned' ? 'owned' : 'enrolled'
+        ? embeddedScope === 'owned' ? 'owned' : 'enrolled'
         : filterContext === 'owned'
           ? 'owned'
           : 'shared';
@@ -485,7 +264,7 @@ export default function MaterialsDashboard({
       });
     },
     initialPageParam: 1,
-    enabled: courseFilterInitialized && filterContext !== 'for_you',
+    enabled: filterContext !== 'for_you',
     // Cache settings to avoid UI flicker when refetching or switching tabs
     gcTime: 10 * 60 * 1000, // 10 minutes
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -703,9 +482,6 @@ export default function MaterialsDashboard({
     </div>
   );
 
-  const courseInstructor = selectedCourse
-    ? getInstructorDisplayName(selectedCourse.instructor ?? selectedCourse.createdBy)
-    : '';
   const courseUnits = selectedCourse?.units ?? [];
   const courseTopicCount = courseUnits.reduce(
     (count, unit) => count + (unit.topics?.length ?? 0),
@@ -741,83 +517,6 @@ export default function MaterialsDashboard({
   const courseLevelMaterials = allMaterials.filter(
     material => !getMaterialUnitId(material),
   );
-  const matchingLearningPaths = learningPathProgress.filter(progress => {
-    if (progress.status === 'completed') return false;
-    const path = progress.learningPath;
-    const courseIsInPath = path.courses.some(course => {
-      if (!course || typeof course !== 'object') return false;
-      const record = course as Record<string, unknown>;
-      return record.id === selectedCourseId || record.courseId === selectedCourseId;
-    });
-    const courseIsInPathModule = path.pathStructure?.phases.some(phase =>
-      phase.modules.some(module =>
-        module.type === 'course' && module.resourceId === selectedCourseId,
-      ),
-    ) ?? false;
-    return courseIsInPath || courseIsInPathModule;
-  });
-  const matchingPathIds = new Set(matchingLearningPaths.map(progress => progress.learningPath.id));
-  const now = new Date();
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const dueSoonLimit = shiftUtcDateKey(todayKey, 7);
-  const overdueLimit = shiftUtcDateKey(todayKey, -7);
-  const dueSoonGoals = activeGoals.filter(goal => {
-    if (goal.status !== 'active') return false;
-    const courseMatches =
-      goal.course?.id === selectedCourseId
-      || goal.courseId === selectedCourseId
-      || goal.relatedCourse === selectedCourseId;
-    const goalPathId = goal.learningPath?.id ?? goal.learningPathId ?? goal.relatedLearningPath;
-    const pathMatches = Boolean(goalPathId && matchingPathIds.has(goalPathId));
-    const dueDateKey = getUtcDateKey(goal.targetDate);
-    return (courseMatches || pathMatches)
-      && dueDateKey !== null
-      && dueDateKey >= overdueLimit
-      && dueDateKey <= dueSoonLimit;
-  }).sort((first, second) =>
-    (getUtcDateKey(first.targetDate) ?? '').localeCompare(
-      getUtcDateKey(second.targetDate) ?? '',
-    ),
-  );
-  const courseUnitIds = new Set(courseUnits.map(unit => String(unit.id)));
-  const dueSoonDeadlines = courseDeadlines.filter(deadline => {
-    const dateKey = getUtcDateKey(deadline.dueDate);
-    const isForCourse = deadline.courseId === selectedCourseId
-      || Boolean(deadline.unitId && courseUnitIds.has(deadline.unitId));
-    return !deadline.completed
-      && isForCourse
-      && dateKey !== null
-      && dateKey >= overdueLimit
-      && dateKey <= dueSoonLimit;
-  }).sort((first, second) =>
-    (getUtcDateKey(first.dueDate) ?? '').localeCompare(
-      getUtcDateKey(second.dueDate) ?? '',
-    ),
-  );
-  const dueSoonItems: RoadmapDueItem[] = [
-    ...dueSoonGoals.map(goal => ({
-      id: `goal:${goal.id}`,
-      title: goal.title,
-      dueDate: goal.targetDate,
-      progressPercentage: goal.progressPercentage,
-    })),
-    ...dueSoonDeadlines.map(deadline => ({
-      id: `deadline:${deadline.id}`,
-      title: deadline.title,
-      dueDate: deadline.dueDate,
-      deadlineId: deadline.id,
-    })),
-  ].sort((first, second) =>
-    (getUtcDateKey(first.dueDate) ?? '').localeCompare(
-      getUtcDateKey(second.dueDate) ?? '',
-    ),
-  );
-  const courseStudySessions = upcomingStudySessions.filter(event =>
-    (event.courseId === selectedCourseId
-      || event.description?.includes(`[courseId:${selectedCourseId}]`))
-    && event.date >= now
-    && event.date <= new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-  ).sort((first, second) => first.date.getTime() - second.date.getTime());
 
   const scheduleTopicStudy = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -842,7 +541,7 @@ export default function MaterialsDashboard({
         topicId: topicToSchedule.id,
       });
       await queryClient.invalidateQueries({
-        queryKey: ['course-roadmap-schedule', user?.id, selectedCourse.id],
+        queryKey: ['course-overview-schedule', user?.id],
       });
       toast.success('Study session added to your schedule.');
       setTopicToSchedule(null);
@@ -873,12 +572,10 @@ export default function MaterialsDashboard({
     setTopicToSchedule({ id, unitId, title, unitTitle });
   };
 
-  if (requestedCourseId && !embedded) return null;
-
   return (
     <div
       className={`mx-auto min-h-full w-full min-w-0 ${
-        embedded ? 'max-w-none space-y-5 pb-0' : 'max-w-screen-2xl space-y-3 pb-20 sm:space-y-6'
+        selectedCourseId ? 'max-w-none space-y-5 pb-0' : 'max-w-screen-2xl space-y-3 pb-20 sm:space-y-6'
       }`}
     >
       {/* Library controls */}
@@ -902,10 +599,6 @@ export default function MaterialsDashboard({
                       aria-pressed={isActive}
                       onClick={() => {
                         setFilterContext(tab.id as 'owned' | 'shared' | 'for_you');
-                        if (tab.id !== 'shared') {
-                          setSelectedCourseId(undefined);
-                          router.replace('/knowledge-vault');
-                        }
                       }}
                       className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-10 sm:gap-2 sm:px-3 sm:text-sm ${
                         isActive
@@ -1082,24 +775,9 @@ export default function MaterialsDashboard({
 
       {selectedCourseId && (
         <section
-          id={embedded ? 'course-learning-materials' : undefined}
+          id="course-learning-materials"
           className="mx-auto w-full max-w-screen-xl space-y-5"
         >
-          {!embedded && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCourseId(undefined);
-                setFilterContext(requestedScope === 'owned' ? 'owned' : 'shared');
-                router.replace('/knowledge-vault');
-              }}
-              className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-blue-700 dark:hover:text-blue-300"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              All materials
-            </button>
-          )}
-
           {isCourseLoading ? (
             <div className="h-48 animate-pulse rounded-2xl bg-muted dark:bg-card" aria-label="Loading course" />
           ) : isCourseError ? (
@@ -1119,286 +797,6 @@ export default function MaterialsDashboard({
             </div>
           ) : selectedCourse ? (
             <>
-              {!embedded && (
-              <section className="overflow-hidden rounded-2xl border border-border bg-card dark:border-border dark:bg-card">
-                <div className="p-5 sm:p-8">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                      {selectedCourse.category?.name || 'Category unavailable'}
-                    </span>
-                    {selectedCourse.code && (
-                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground dark:text-muted-foreground">
-                        {selectedCourse.code}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="min-w-0">
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl dark:text-foreground">
-                        {selectedCourse.title || selectedCourse.name}
-                      </h1>
-                      {selectedCourse.description && (
-                        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground dark:text-muted-foreground">
-                          {selectedCourse.description}
-                        </p>
-                      )}
-                      {courseInstructor && (
-                        <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground">
-                          Instructor · {courseInstructor}
-                        </p>
-                      )}
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={() => router.push(`/courses/${selectedCourse.id}`)}
-                      className="min-h-11 shrink-0 gap-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                    >
-                      <Play className="h-4 w-4" />
-                      Continue learning
-                    </Button>
-                  </div>
-                  <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-4 text-sm text-muted-foreground dark:border-border dark:text-muted-foreground">
-                    <span className="inline-flex items-center gap-2">
-                      <Layers className="h-4 w-4" />
-                      {courseUnits.length} {courseUnits.length === 1 ? 'unit' : 'units'}
-                    </span>
-                    <span className="inline-flex items-center gap-2">
-                      <BookOpen className="h-4 w-4" />
-                      {courseTopicCount} {courseTopicCount === 1 ? 'topic' : 'topics'}
-                    </span>
-                    <span>{totalCount} {totalCount === 1 ? 'resource' : 'resources'}</span>
-                    {selectedCourse.estimatedHours != null && (
-                      <span className="inline-flex items-center gap-2">
-                        <Clock className="h-4 w-4" />
-                        {selectedCourse.estimatedHours} study hours
-                      </span>
-                    )}
-                    {typeof selectedCourse.progressPercentage === 'number' && (
-                      <span>{Math.round(selectedCourse.progressPercentage)}% complete</span>
-                    )}
-                  </div>
-                </div>
-              </section>
-              )}
-
-              <section
-                hidden={embedded}
-                className="grid gap-4 lg:grid-cols-3"
-                aria-label="Course learning connections"
-              >
-                <div className="rounded-xl border border-border bg-card p-4 dark:border-border dark:bg-card">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground dark:text-foreground">
-                      <Target className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                      Due soon
-                    </h2>
-                    <Link href="/study-planner/goals" className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300">
-                      All goals
-                    </Link>
-                  </div>
-                  {(goalsError || deadlinesError) && (
-                    <div
-                      role="alert"
-                      className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-200"
-                    >
-                      <span>
-                        {goalsError && deadlinesError
-                          ? 'Goals and deadlines could not be loaded.'
-                          : goalsError
-                            ? 'Course goals could not be loaded.'
-                            : 'Course deadlines could not be loaded.'}
-                      </span>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1">
-                        {goalsError && (
-                          <button
-                            type="button"
-                            className="font-semibold underline underline-offset-2"
-                            onClick={() => void refetchGoals()}
-                          >
-                            Retry goals
-                          </button>
-                        )}
-                        {deadlinesError && (
-                          <button
-                            type="button"
-                            className="font-semibold underline underline-offset-2"
-                            onClick={() => void refetchDeadlines()}
-                          >
-                            Retry deadlines
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {goalsLoading || deadlinesLoading ? (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground" role="status">
-                      Loading course goals and deadlines…
-                    </p>
-                  ) : dueSoonItems.length > 0 ? (
-                    <ul className="mt-3 space-y-3">
-                      {dueSoonItems.slice(0, 5).map(item => {
-                        const dueDateKey = getUtcDateKey(item.dueDate);
-                        return (
-                          <li key={item.id} className="border-t border-border pt-3 first:border-0 first:pt-0 dark:border-border">
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-medium text-foreground dark:text-foreground">{item.title}</p>
-                                <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">
-                                  {dueDateKey && dueDateKey < todayKey ? 'Overdue since' : 'Due'}{' '}
-                                  {dueDateKey ? formatDateOnly(item.dueDate) : 'Date unavailable'}
-                                  {typeof item.progressPercentage === 'number' && ` · ${Math.round(item.progressPercentage)}% complete`}
-                                </p>
-                              </div>
-                              {item.deadlineId && (
-                                <button
-                                  type="button"
-                                  className="text-xs font-medium text-primary hover:underline"
-                                  onClick={async () => {
-                                    try {
-                                      await apiService.patch(
-                                        `/deadlines/${item.deadlineId}`,
-                                        { completed: true },
-                                      );
-                                      await refetchDeadlines();
-                                      toast.success('Deadline marked complete.');
-                                    } catch {
-                                      toast.error('Could not update this deadline.');
-                                    }
-                                  }}
-                                >
-                                  Mark complete
-                                </button>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : goalsError || deadlinesError ? (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground">
-                      {goalsError && deadlinesError
-                        ? 'Due items will appear when the sources are available again.'
-                        : 'No due items were found in the source that loaded.'}
-                    </p>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground">
-                      No course goals or deadlines are overdue or due in the next 7 days.{' '}
-                      <Link href="/study-planner/goals" className="font-medium text-blue-700 hover:underline dark:text-blue-300">
-                        Set a goal
-                      </Link>
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-border bg-card p-4 dark:border-border dark:bg-card">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground dark:text-foreground">
-                      <Route className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-                      Learning paths
-                    </h2>
-                    <Link href="/learning-paths" className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300">
-                      Browse paths
-                    </Link>
-                  </div>
-                  {learningPathsError ? (
-                    <div className="mt-3 text-sm text-rose-700 dark:text-rose-300" role="alert">
-                      Could not load learning paths.{' '}
-                      <button type="button" className="underline" onClick={() => void refetchLearningPaths()}>
-                        Retry
-                      </button>
-                    </div>
-                  ) : learningPathsLoading ? (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground" role="status">
-                      Loading learning paths…
-                    </p>
-                  ) : matchingLearningPaths.length > 0 ? (
-                    <ul className="mt-3 space-y-3">
-                      {matchingLearningPaths.slice(0, 3).map(progress => {
-                        const path = progress.learningPath;
-                        const currentPhase = path.pathStructure?.phases[progress.currentPhaseIndex];
-                        const currentModule = currentPhase?.modules[progress.currentModuleIndex];
-                        return (
-                          <li key={progress.id} className="border-t border-border pt-3 first:border-0 first:pt-0 dark:border-border">
-                            <Link
-                              href={`/learning-paths/${encodeURIComponent(path.id)}`}
-                              className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
-                            >
-                              {path.title}
-                            </Link>
-                            <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">
-                              {Math.round(progress.overallProgressPercentage)}% complete
-                              {currentModule ? ` · Next: ${currentModule.title}` : currentPhase ? ` · ${currentPhase.title}` : ''}
-                            </p>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground">
-                      No enrolled learning path includes this course yet.{' '}
-                      <Link href="/learning-paths" className="font-medium text-blue-700 hover:underline dark:text-blue-300">
-                        Explore learning paths
-                      </Link>
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-border bg-card p-4 dark:border-border dark:bg-card">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground dark:text-foreground">
-                      <CalendarClock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                      Scheduled study
-                    </h2>
-                    <Link href="/study-planner/schedule" className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300">
-                      Open schedule
-                    </Link>
-                  </div>
-                  {scheduleLoading ? (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground" role="status">
-                      Loading scheduled study…
-                    </p>
-                  ) : courseStudySessions.length > 0 ? (
-                    <ul className="mt-3 space-y-3">
-                      {courseStudySessions.slice(0, 3).map(session => {
-                        const topic = session.topicId
-                          ? selectedCourse?.units
-                              ?.flatMap(unit => (unit.topics || []).map(courseTopic => ({ unit, topic: courseTopic })))
-                              .find(item => String(item.topic.id) === session.topicId)
-                          : undefined;
-                        return (
-                          <li key={session.id} className="border-t border-border pt-3 first:border-0 first:pt-0 dark:border-border">
-                            <p className="text-sm font-medium text-foreground dark:text-foreground">{session.title}</p>
-                            <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">
-                              {session.date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                            </p>
-                            {topic && selectedCourse && (
-                              <Link
-                                href={`/courses/${encodeURIComponent(String(selectedCourse.id))}/units/${encodeURIComponent(String(topic.unit.id))}?topicId=${encodeURIComponent(String(topic.topic.id))}`}
-                                className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
-                              >
-                                Study {topic.topic.title || topic.topic.name}
-                              </Link>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground dark:text-muted-foreground">
-                      No upcoming study sessions for this course. Schedule one from any topic below.
-                    </p>
-                  )}
-                  {scheduleError && (
-                    <p className="mt-2 text-xs text-rose-700 dark:text-rose-300" role="alert">
-                      Could not refresh your schedule.{' '}
-                      <button type="button" className="underline" onClick={() => void refetchSchedule()}>
-                        Retry
-                      </button>
-                    </p>
-                  )}
-                </div>
-              </section>
-
               <section className="space-y-4" aria-labelledby="course-roadmap-heading">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div>
@@ -1857,7 +1255,7 @@ export default function MaterialsDashboard({
       ) : (
         // --- Materials Library View ---
         <div className="min-w-0 space-y-5">
-          {(!courseFilterInitialized || isLoading) && !allMaterials.length ? (
+          {isLoading && !allMaterials.length ? (
             <div className="flex justify-center py-20">
               <div className="animate-spin rounded-full h-12 w-12 border-4 border-border border-t-indigo-500" />
             </div>

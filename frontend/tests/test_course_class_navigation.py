@@ -41,22 +41,22 @@ def test_course_materials_use_the_course_hub_and_preserve_scope():
     assert 'scope={materialScope}' in overview
     assert 'onOpenUnit={openCourseUnit}' in overview
     assert "<Suspense fallback={<LoadingSpinner />}>" in course_route
-    assert "id={embedded ? 'course-learning-materials' : undefined}" in dashboard
-    assert "embeddedCourseId || searchParams.get('courseId')" in dashboard
-    assert "requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled'" in dashboard
+    assert 'id="course-learning-materials"' in dashboard
+    assert "courseId: embeddedCourseId" in dashboard
+    assert "embeddedScope === 'owned' ? 'owned' : 'enrolled'" in dashboard
     assert "`/courses/${encodeURIComponent(course.id)}?scope=" in dashboard
     assert "#course-learning-materials`" in dashboard
     assert "`/courses/${encodeURIComponent(course.id)}?scope=enrolled#course-learning-materials`" in courses
     assert "`/courses/${encodeURIComponent(materialCourseId)}?scope=enrolled#course-learning-materials`" in material_reader
 
 
-def test_legacy_course_filtered_materials_url_redirects_to_the_course_hub():
+def test_materials_dashboard_does_not_support_query_filtered_course_views():
     dashboard = read_frontend("src/features/materials/components/materials-dashboard.tsx")
 
-    assert "if (embedded || !requestedCourseId) return;" in dashboard
-    assert "`/courses/${encodeURIComponent(requestedCourseId)}?scope=${scope}#course-learning-materials`" in dashboard
-    assert "if (requestedCourseId && !embedded) return null;" in dashboard
-    assert "if (embedded || requestedCourseId) return;" in dashboard
+    assert "useSearchParams" not in dashboard
+    assert "searchParams.get('courseId')" not in dashboard
+    assert "requestedCourseId" not in dashboard
+    assert "router.replace(" not in dashboard
 
 
 def test_class_roadmap_shows_unit_statuses_and_resumes_the_next_topic():
@@ -116,11 +116,11 @@ def test_courses_page_shows_a_dash_when_no_quiz_scores_exist():
 
 
 def test_topic_completion_is_based_on_assessment_mastery_not_manual_study_status():
-    overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
+    materials_dashboard = read_frontend("src/features/materials/components/materials-dashboard.tsx")
     unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
     topic_viewer = read_frontend("src/features/courses/components/TopicViewer.tsx")
 
-    assert "return item?.masteryUnlocked === true;" in overview
+    assert "return progress?.masteryUnlocked === true;" in materials_dashboard
     assert "topic?.masteryUnlocked === true" in unit_layout
     assert "Mark topic complete" not in topic_viewer
     assert "progress[`${chapter.id}-${topic.id}`]" not in unit_layout

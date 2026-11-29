@@ -570,7 +570,6 @@ export function CourseOverview() {
           key={courseId}
           courseId={courseId}
           scope={materialScope}
-          embedded
           onOpenUnit={openCourseUnit}
         />
         {user && (

@@ -18,20 +18,49 @@ export class FlashcardSchedulingService {
   }): Prisma.UserFlashcardProgressWhereInput {
     if (!filters.courseId && !filters.unitId && !filters.topicId) return {};
 
+    const questionScope: Prisma.QuestionWhereInput[] = [];
+    if (filters.topicId) {
+      questionScope.push({ topicIds: { has: filters.topicId } });
+    }
+    if (filters.unitId) {
+      questionScope.push({
+        OR: [
+          { unitId: filters.unitId },
+          {
+            topicLinks: {
+              some: {
+                topic: { is: { unitId: filters.unitId } },
+              },
+            },
+          },
+        ],
+      });
+    }
+    if (filters.courseId) {
+      questionScope.push({
+        OR: [
+          { courseId: filters.courseId },
+          { unit: { is: { courseId: filters.courseId } } },
+          {
+            topicLinks: {
+              some: {
+                topic: {
+                  is: {
+                    unit: { is: { courseId: filters.courseId } },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      });
+    }
+
     return {
       flashcard: {
         question: {
           is: {
-            ...(filters.topicId ? { topicIds: { has: filters.topicId } } : {}),
-            ...(filters.unitId ? { unitId: filters.unitId } : {}),
-            ...(filters.courseId
-              ? {
-                  OR: [
-                    { courseId: filters.courseId },
-                    { unit: { is: { courseId: filters.courseId } } },
-                  ],
-                }
-              : {}),
+            AND: questionScope,
           },
         },
       },

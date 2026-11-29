@@ -42,28 +42,24 @@ export class FlashcardsService {
     // Find or create the base Flashcard (content only)
     let flashcard: Flashcard | null;
     if (dto.questionId) {
-      flashcard = await this.prisma.flashcard.findFirst({
-        where: { questionId: dto.questionId },
+      const question = await this.prisma.question.findUnique({
+        where: { id: dto.questionId },
       });
-      if (!flashcard) {
-        const question = await this.prisma.question.findUnique({
-          where: { id: dto.questionId },
-        });
-        if (!question) {
-          throw new QuestionNotFoundException(dto.questionId);
-        }
-        flashcard = await this.prisma.flashcard.create({
-          data: {
-            questionId: dto.questionId,
-            front: dto.front ?? question.text ?? '',
-            back: dto.back ?? question.explanation ?? '',
-            // Other Flashcard properties like tags, difficulty, hints
-            difficulty: question.difficulty,
-            tags: question.tags,
-            hints: [],
-          },
-        });
+      if (!question) {
+        throw new QuestionNotFoundException(dto.questionId);
       }
+      flashcard = await this.prisma.flashcard.upsert({
+        where: { questionId: dto.questionId },
+        update: {},
+        create: {
+          questionId: dto.questionId,
+          front: dto.front ?? question.text ?? '',
+          back: dto.back ?? question.explanation ?? '',
+          difficulty: question.difficulty,
+          tags: question.tags,
+          hints: [],
+        },
+      });
     } else {
       // If no questionId, create a standalone flashcard
       flashcard = await this.prisma.flashcard.create({

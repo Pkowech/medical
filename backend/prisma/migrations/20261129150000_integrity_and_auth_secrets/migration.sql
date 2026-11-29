@@ -7,46 +7,10 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM "topic_progress"
-    WHERE "topic_id" IS NOT NULL AND "material_id" IS NULL
-    GROUP BY "user_id", "topic_id"
+    GROUP BY "user_id", "topic_id", "material_id", "unit_id", "course_id"
     HAVING COUNT(*) > 1
   ) THEN
-    RAISE EXCEPTION 'Duplicate user/topic progress rows must be reconciled before this migration.';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1
-    FROM "topic_progress"
-    WHERE "material_id" IS NOT NULL
-    GROUP BY "user_id", "material_id"
-    HAVING COUNT(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Duplicate user/material progress rows must be reconciled before this migration.';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1
-    FROM "topic_progress"
-    WHERE "unit_id" IS NOT NULL
-      AND "topic_id" IS NULL
-      AND "material_id" IS NULL
-    GROUP BY "user_id", "unit_id"
-    HAVING COUNT(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Duplicate user/unit progress rows must be reconciled before this migration.';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1
-    FROM "topic_progress"
-    WHERE "course_id" IS NOT NULL
-      AND "topic_id" IS NULL
-      AND "material_id" IS NULL
-      AND "unit_id" IS NULL
-    GROUP BY "user_id", "course_id"
-    HAVING COUNT(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Duplicate user/course progress rows must be reconciled before this migration.';
+    RAISE EXCEPTION 'Duplicate progress rows for the same scope must be reconciled before this migration.';
   END IF;
 
   IF EXISTS (
@@ -161,23 +125,13 @@ ALTER TABLE "topic_progress"
     OR "course_id" IS NOT NULL
   );
 
-CREATE UNIQUE INDEX "topic_progress_user_topic_scope_uq"
-  ON "topic_progress" ("user_id", "topic_id")
-  WHERE "topic_id" IS NOT NULL AND "material_id" IS NULL;
-CREATE UNIQUE INDEX "topic_progress_user_material_scope_uq"
-  ON "topic_progress" ("user_id", "material_id")
-  WHERE "material_id" IS NOT NULL;
-CREATE UNIQUE INDEX "topic_progress_user_unit_scope_uq"
-  ON "topic_progress" ("user_id", "unit_id")
-  WHERE "unit_id" IS NOT NULL
-    AND "topic_id" IS NULL
-    AND "material_id" IS NULL;
-CREATE UNIQUE INDEX "topic_progress_user_course_scope_uq"
-  ON "topic_progress" ("user_id", "course_id")
-  WHERE "course_id" IS NOT NULL
-    AND "topic_id" IS NULL
-    AND "material_id" IS NULL
-    AND "unit_id" IS NULL;
+CREATE UNIQUE INDEX "topic_progress_user_scope_nulls_not_distinct_uq"
+  ON "topic_progress" ("user_id", "topic_id", "material_id", "unit_id", "course_id")
+  NULLS NOT DISTINCT
+  WHERE "topic_id" IS NOT NULL
+    OR "material_id" IS NOT NULL
+    OR "unit_id" IS NOT NULL
+    OR "course_id" IS NOT NULL;
 
 ALTER TABLE "questions"
   ADD CONSTRAINT "questions_created_by_fkey"

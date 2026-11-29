@@ -297,7 +297,7 @@ model UserResponse {
 
 model Flashcard {
   id           String                  @id @default(uuid())
-  questionId   String?                 @map("question_id")
+  questionId   String?                 @unique @map("question_id")
   front        String
   back         String
   hints        String[]
@@ -309,7 +309,6 @@ model Flashcard {
   userProgress UserFlashcardProgress[]
   results      FlashcardResult[]
 
-  @@index([questionId])
   @@map("flashcards")
 }
 

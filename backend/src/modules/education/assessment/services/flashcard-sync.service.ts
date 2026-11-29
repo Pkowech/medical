@@ -37,30 +37,27 @@ export class FlashcardSyncService {
       // Find or create the base Flashcard (content only)
       let flashcard: Flashcard | null;
       if (card.questionId) {
-        flashcard = await this.prisma.flashcard.findFirst({
-          where: { questionId: card.questionId },
+        const question = await this.prisma.question.findUnique({
+          where: { id: card.questionId },
         });
-        if (!flashcard) {
-          const question = await this.prisma.question.findUnique({
-            where: { id: card.questionId },
-          });
-          if (!question) {
-            this.logger.warn(
-              `Question with ID ${card.questionId} not found for sync. Skipping.`,
-            );
-            continue;
-          }
-          flashcard = await this.prisma.flashcard.create({
-            data: {
-              questionId: card.questionId,
-              front: card.front ?? question.text ?? '',
-              back: card.back ?? question.explanation ?? '',
-              difficulty: question.difficulty,
-              tags: question.tags,
-              hints: [],
-            },
-          });
+        if (!question) {
+          this.logger.warn(
+            `Question with ID ${card.questionId} not found for sync. Skipping.`,
+          );
+          continue;
         }
+        flashcard = await this.prisma.flashcard.upsert({
+          where: { questionId: card.questionId },
+          update: {},
+          create: {
+            questionId: card.questionId,
+            front: card.front ?? question.text ?? '',
+            back: card.back ?? question.explanation ?? '',
+            difficulty: question.difficulty,
+            tags: question.tags,
+            hints: [],
+          },
+        });
       } else {
         // If no questionId, create a standalone flashcard
         flashcard = await this.prisma.flashcard.create({
