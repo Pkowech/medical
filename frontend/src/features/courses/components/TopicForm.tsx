@@ -495,7 +495,7 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                   Topic assessment and question bank
                 </span>
                 <span className="mt-1 block pl-6 text-sm font-normal text-muted-foreground">
-                  Import questions and associate them with this topic.
+                  Create or import questions and associate them with this topic.
                 </span>
               </summary>
               <div className="mt-4">

@@ -218,7 +218,7 @@ export function CourseOverview() {
 
   useEffect(() => {
     if (!course) return;
-    setHeader({ title: course.title || course.name, presentation: 'compact' });
+    setHeader({ title: course.title || course.name, presentation: 'metadata' });
     return () => setHeader(null);
   }, [course, setHeader]);
 
@@ -449,49 +449,13 @@ export function CourseOverview() {
           )}
         </header>
 
-        <section
-          aria-labelledby="course-study-cycle-heading"
-          className="rounded-xl border border-blue-200 bg-blue-50/60 p-5 dark:border-blue-900 dark:bg-blue-950/20"
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="max-w-3xl">
-              <h2 id="course-study-cycle-heading" className="text-lg font-semibold text-foreground">
-                A study cycle for this course
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Build understanding by moving from reading to retrieval, then revisit material over time.
-              </p>
-              <ol className="mt-4 grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
-                <li><span className="font-semibold text-foreground">1. Read:</span> Work through a unit’s materials one topic at a time.</li>
-                <li><span className="font-semibold text-foreground">2. Recall:</span> Close the material and write key ideas from memory in Notes.</li>
-                <li><span className="font-semibold text-foreground">3. Assess:</span> Take the unit’s self-paced assessment and review the explanations.</li>
-                <li><span className="font-semibold text-foreground">4. Review:</span> Return to saved and missed-question flashcards when they are due.</li>
-              </ol>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <Link
-                href="#course-units"
-                className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
-              >
-                Choose a unit
-              </Link>
-              {user && (
-                <Link
-                  href={`/flashcards/all?courseId=${encodeURIComponent(String(course.id))}`}
-                  className="inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                >
-                  Review due flashcards
-                </Link>
-              )}
-            </div>
-          </div>
-        </section>
-
         <section id="course-units" className="space-y-5" aria-label="Course units">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h2 className="text-xl font-semibold text-foreground dark:text-foreground">Learning roadmap</h2>
-              <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">{units.length} learning units</p>
+              <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
+                {units.length} learning {units.length === 1 ? 'unit' : 'units'}
+              </p>
             </div>
           </div>
           {units.length === 0 ? (
@@ -570,10 +534,6 @@ export function CourseOverview() {
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <BookOpen aria-hidden="true" className="h-4 w-4" />
-                    {topics.length} topics
-                  </span>
                   {estimatedTimeLabel && (
                     <span className="inline-flex items-center gap-1.5">
                       <Clock aria-hidden="true" className="h-4 w-4" />
@@ -624,26 +584,6 @@ export function CourseOverview() {
           )}
         </section>
         {user && (
-          <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Plan this course</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Set a course-specific learning goal or add focused study time to your planner.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => setShowGoalWizard(true)}>
-                <Target aria-hidden="true" className="mr-2 h-4 w-4" />
-                Set course goal
-              </Button>
-              <Button type="button" onClick={openScheduleDialog}>
-                <CalendarClock aria-hidden="true" className="mr-2 h-4 w-4" />
-                Schedule study
-              </Button>
-            </div>
-          </section>
-        )}
-        {user && (
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="rounded-xl border border-border bg-card p-5 shadow-sm" aria-labelledby="course-schedule-heading">
               <div className="flex items-center justify-between gap-3">
@@ -653,9 +593,10 @@ export function CourseOverview() {
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">The next 30 days for this course</p>
                 </div>
-                <Link href="/study-planner/schedule" className="text-sm font-medium text-primary hover:underline">
-                  Open schedule
-                </Link>
+                <Button type="button" variant="outline" onClick={openScheduleDialog}>
+                  <CalendarClock aria-hidden="true" className="mr-2 h-4 w-4" />
+                  Schedule study
+                </Button>
               </div>
               {scheduleLoading ? (
                 <p role="status" className="mt-4 text-sm text-muted-foreground">Loading your schedule…</p>
@@ -687,10 +628,6 @@ export function CourseOverview() {
               ) : (
                 <div className="mt-4 rounded-lg border border-dashed border-border p-4">
                   <p className="text-sm text-muted-foreground">No upcoming study sessions for this course.</p>
-                  <Button type="button" variant="outline" className="mt-3" onClick={openScheduleDialog}>
-                    <CalendarClock aria-hidden="true" className="mr-2 h-4 w-4" />
-                    Schedule your first session
-                  </Button>
                 </div>
               )}
               {scheduleQueryError && (
@@ -757,9 +694,6 @@ export function CourseOverview() {
                   <p className="text-sm text-muted-foreground">
                     No active goals are linked to this course yet.
                   </p>
-                  <Button type="button" variant="outline" className="mt-3" onClick={() => setShowGoalWizard(true)}>
-                    Create a course goal
-                  </Button>
                 </div>
               )}
             </section>

@@ -51,10 +51,15 @@ def test_course_overview_empty_and_error_states_offer_clear_next_steps():
 def test_course_overview_prioritizes_resuming_study_over_planning():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
 
+    assert "setHeader({ title: course.title || course.name, presentation: 'metadata' });" in overview
     assert "Continue studying" in overview
     assert "Start studying" in overview
     assert "nextTopicByUnitId.get(String(continueUnit.id))" in overview
-    assert overview.index('aria-label="Course units"') < overview.index("Plan this course")
+    assert 'aria-label="Course units"' in overview
+    assert "A study cycle for this course" not in overview
+    assert "Plan this course" not in overview
+    assert overview.count("onClick={openScheduleDialog}") == 1
+    assert overview.count("onClick={() => setShowGoalWizard(true)}") == 1
 
 
 def test_topic_completion_is_based_on_assessment_mastery_not_manual_study_status():
