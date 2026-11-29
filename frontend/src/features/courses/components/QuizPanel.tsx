@@ -36,6 +36,22 @@ interface QuizPanelProps {
   immersive?: boolean;
 }
 
+function getQuizErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) return error.message;
+  if (typeof error === 'string' && error.trim()) return error;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const { message } = error;
+    if (typeof message === 'string' && message.trim()) return message;
+    if (Array.isArray(message)) {
+      const messages = message.filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0,
+      );
+      if (messages.length > 0) return messages.join(' ');
+    }
+  }
+  return fallback;
+}
+
 export const QuizPanel = ({
   lessonId,
   lessonTitle,
@@ -297,7 +313,7 @@ export const QuizPanel = ({
           window.localStorage.removeItem(`quiz-attempt-draft:${startedAttempt.attemptId}`);
       }
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Failed to load quiz questions.');
+      setLoadError(getQuizErrorMessage(error, 'Failed to load quiz questions.'));
     } finally {
       setIsLoading(false);
     }
@@ -384,7 +400,7 @@ export const QuizPanel = ({
         }
       );
     } catch (error) {
-      setSubmissionError(error instanceof Error ? error.message : 'Answer could not be submitted.');
+      setSubmissionError(getQuizErrorMessage(error, 'Answer could not be submitted.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -516,7 +532,7 @@ export const QuizPanel = ({
             }
       );
     } catch (error) {
-      setSubmissionError(error instanceof Error ? error.message : 'Could not save quiz results.');
+      setSubmissionError(getQuizErrorMessage(error, 'Could not save quiz results.'));
     } finally {
       finalizingRef.current = false;
       setIsSubmitting(false);

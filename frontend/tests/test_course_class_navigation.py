@@ -30,12 +30,12 @@ def test_open_class_always_opens_the_class_roadmap_instead_of_resume_point():
 def test_course_materials_use_course_owned_units_and_preserve_scope():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
     course_route = read_frontend("src/app/(app)/courses/[courseId]/page.tsx")
-    dashboard = read_frontend("src/features/materials/components/materials-dashboard.tsx")
     courses = read_frontend("src/features/courses/components/courses-dashboard.tsx")
     material_reader = read_frontend("src/app/(app)/study-planner/materials/[id]/page.tsx")
 
     assert 'aria-label="Course sections"' not in overview
     assert "activeTab" not in overview
+    assert "MaterialsDashboard" not in overview
     course_units = read_frontend("src/features/courses/components/CourseUnitCards.tsx")
     assert '<CourseUnitCards' in overview
     assert "scope={materialScope}" in overview
@@ -44,6 +44,7 @@ def test_course_materials_use_course_owned_units_and_preserve_scope():
     assert 'id="course-learning-materials"' in course_units
     assert "courseId: String(course.id)" in course_units
     assert "scope: scope === 'owned' ? 'owned' : 'enrolled'" in course_units
+    assert '`/knowledge-vault/${encodeURIComponent(String(material.id))}`' in course_units
     assert "`/courses/${encodeURIComponent(course.id)}?scope=enrolled#course-learning-materials`" in courses
     assert "`/courses/${encodeURIComponent(materialCourseId)}?scope=enrolled#course-learning-materials`" in material_reader
 

@@ -134,6 +134,14 @@ def test_real_quiz_questions_are_loaded_from_unit_or_topic_endpoint_without_answ
     assert "where: { unitId }" in unit_loader
 
 
+def test_quiz_panel_shows_messages_from_structured_api_errors():
+    quiz_panel = read_frontend("src/features/courses/components/QuizPanel.tsx")
+
+    assert "function getQuizErrorMessage(error: unknown, fallback: string): string" in quiz_panel
+    assert "typeof error === 'object' && 'message' in error" in quiz_panel
+    assert "setLoadError(getQuizErrorMessage(error, 'Failed to load quiz questions.'))" in quiz_panel
+
+
 def test_quiz_submission_accepts_quiz_ids_and_resolves_published_unit_quizzes():
     quiz_service = read_backend(
         "src/modules/education/assessment/services/quiz.service.ts"

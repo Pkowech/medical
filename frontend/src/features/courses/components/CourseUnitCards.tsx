@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { CalendarClock, CheckCircle2, ChevronDown, FileText, PlayCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, FileText, PlayCircle } from 'lucide-react';
 import type { Course, CourseUnit } from '@/shared/types/courseInterface';
 import type { Material } from '@/shared/types/materialInterface';
 import type { TopicProgress } from '@/shared/types/progressInterface';
@@ -171,7 +171,7 @@ export function CourseUnitCards({
             return (
               <article
                 key={id}
-                className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+                className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="space-y-3 p-4">
                   <div className="flex items-start gap-3">
@@ -252,22 +252,23 @@ export function CourseUnitCards({
                 </div>
 
                 {unitResources.length > 0 && (
-                  <details className="border-t border-border">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-foreground marker:hidden">
-                      Unit resources ({unitResources.length})
-                      <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-                    </summary>
+                  <section className="border-t border-border bg-muted/20">
+                    <h4 className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Unit materials <span className="normal-case tracking-normal">({unitResources.length})</span>
+                    </h4>
                     <ResourceList materials={unitResources} />
-                  </details>
+                  </section>
                 )}
 
                 {topics.length > 0 && (
-                  <details className="group/topics border-t border-border">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-foreground marker:hidden">
-                      Topics and learning materials ({topics.length})
-                      <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted-foreground transition-transform group-open/topics:rotate-180" />
-                    </summary>
-                    <ol className="space-y-2 px-3 pb-3">
+                  <section className="border-t border-border">
+                    <h4 className="px-4 py-3 text-sm font-semibold text-foreground">
+                      Topics and learning materials
+                      <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                        ({topics.length})
+                      </span>
+                    </h4>
+                    <ol className="divide-y divide-border border-t border-border">
                       {topics.map((topic, topicIndex) => {
                         const topicId = String(topic.id);
                         const topicMaterials = unitMaterials.filter(
@@ -276,7 +277,7 @@ export function CourseUnitCards({
                         const completed = topicProgress.get(topicId)?.masteryUnlocked === true;
                         const title = topic.title || topic.name || `Topic ${topicIndex + 1}`;
                         return (
-                          <li key={topicId} className="rounded-lg border border-border p-3">
+                          <li key={topicId} className="px-4 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               {completed ? (
                                 <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-600" />
@@ -325,18 +326,18 @@ export function CourseUnitCards({
                               </ul>
                             )}
                             {topicMaterials.length > 0 && (
-                              <details className="mt-2 border-t border-border pt-2">
-                                <summary className="cursor-pointer text-xs font-medium text-blue-700 dark:text-blue-300">
-                                  View resources ({topicMaterials.length})
-                                </summary>
+                              <div className="mt-3 overflow-hidden rounded-lg border border-border bg-muted/20">
+                                <h5 className="px-3 pt-2 text-xs font-medium text-muted-foreground">
+                                  Learning materials
+                                </h5>
                                 <ResourceList materials={topicMaterials} />
-                              </details>
+                              </div>
                             )}
                           </li>
                         );
                       })}
                     </ol>
-                  </details>
+                  </section>
                 )}
               </article>
             );
