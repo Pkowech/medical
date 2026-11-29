@@ -7,7 +7,7 @@ interface CourseStats {
   totalEnrolled: number;
   completed: number;
   inProgress: number;
-  avgScore?: number;
+  avgScore?: number | null;
   hoursSpent?: number;
   streak?: number;
 }

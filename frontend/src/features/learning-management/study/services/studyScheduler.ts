@@ -15,14 +15,20 @@ export class StudyScheduler {
   static generateSchedule(cards: UserFlashcardProgress[], days: number = 7): StudySchedule[] {
     const schedule: StudySchedule[] = [];
     const now = new Date();
+    const safeDays = Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 7;
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    for (let i = 0; i < days; i++) {
-      const date = new Date(now);
-      date.setDate(date.getDate() + i);
+    for (let i = 0; i < safeDays; i++) {
+      const date = new Date(startOfToday);
+      date.setDate(startOfToday.getDate() + i);
+      const endOfDay = new Date(date);
+      endOfDay.setHours(23, 59, 59, 999);
 
       const cardsDue = cards.filter(card => {
         const nextReview = new Date(card.nextReview);
-        return nextReview.toDateString() === date.toDateString();
+        if (Number.isNaN(nextReview.getTime())) return false;
+        if (i === 0) return nextReview <= endOfDay;
+        return nextReview >= date && nextReview <= endOfDay;
       }).length;
 
       if (cardsDue > 0) {
@@ -46,6 +52,7 @@ export class StudyScheduler {
     cardsDue: number;
   } {
     const now = new Date();
+    now.setSeconds(0, 0);
     let bestTime = new Date(now);
     let maxCardsDue = 0;
 
@@ -56,6 +63,7 @@ export class StudyScheduler {
 
       const cardsDue = cards.filter(card => {
         const nextReview = new Date(card.nextReview);
+        if (Number.isNaN(nextReview.getTime())) return false;
         return nextReview <= checkTime;
       }).length;
 
@@ -85,7 +93,10 @@ export class StudyScheduler {
       recommendations.push(`${highPriorityDays} high-priority study sessions in the next 3 days`);
     }
 
-    const totalCardsDue = cards.filter(card => new Date(card.nextReview) <= new Date()).length;
+    const totalCardsDue = cards.filter(card => {
+      const nextReview = new Date(card.nextReview);
+      return !Number.isNaN(nextReview.getTime()) && nextReview <= new Date();
+    }).length;
     if (totalCardsDue > 20) {
       recommendations.push(
         `Consider breaking your study session into smaller chunks (${totalCardsDue} cards due)`

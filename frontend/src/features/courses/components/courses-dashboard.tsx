@@ -914,7 +914,13 @@ const CourseCard = ({
           onClick={openCourse}
           className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
         >
-          {isEnrolled ? 'Continue' : 'View class'}
+          {isEnrolled
+            ? Math.round(progress) >= 100
+              ? 'Review course'
+              : progress > 0
+                ? 'Continue'
+                : 'Start course'
+            : 'View class'}
           <ChevronRight className="h-4 w-4" />
         </button>
         {isEnrolled && (

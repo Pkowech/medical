@@ -273,10 +273,30 @@ export function CourseOverview() {
       : [],
   ));
   const units = course.units || [];
+  const hasUnitStarted = (unit: (typeof units)[number]) => {
+    const enrolledUnit = activeUnits.find(
+      item => String(item.unitId) === String(unit.id),
+    );
+    const hasUnitProgress = typeof enrolledUnit?.progressPercentage === 'number'
+      && enrolledUnit.progressPercentage > 0;
+    const hasTopicProgress = (unit.topics || []).some(topic => {
+      const item = topicProgress.get(String(topic.id));
+      return item?.masteryUnlocked === true
+        || item?.status === 'inProgress'
+        || (typeof item?.progressPercentage === 'number' && item.progressPercentage > 0);
+    });
+    return hasUnitProgress || hasTopicProgress;
+  };
+  const startedUnitIds = new Set(
+    units.filter(hasUnitStarted).map(unit => String(unit.id)),
+  );
   const allUnitsEnrolled = Boolean(
     user && units.length > 0 && units.every(unit => enrolledUnitIds.has(String(unit.id))),
   );
-  const continueUnit = units.find(unit => activeUnitIds.has(String(unit.id)));
+  const continueUnit = units.find(unit => startedUnitIds.has(String(unit.id)));
+  const startUnit = units.find(unit =>
+    enrolledUnitIds.has(String(unit.id)) && !completedUnitIdSet.has(String(unit.id)),
+  );
   const completedUnit = units.find(unit => completedUnitIdSet.has(String(unit.id)));
   const allUnitsCompleted = units.length > 0
     && units.every(unit => completedUnitIdSet.has(String(unit.id)));
@@ -428,9 +448,12 @@ export function CourseOverview() {
                       Review course
                     </Button>
                   ) : (
-                    <Button type="button" onClick={() => setShowEnrollment(true)}>
+                    <Button
+                      type="button"
+                      onClick={() => startUnit ? openUnit(startUnit.id) : setShowEnrollment(true)}
+                    >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
-                      Start studying
+                      {startedUnitIds.size > 0 ? 'Continue course' : 'Start course'}
                     </Button>
                   )}
                   <Button type="button" variant="outline" onClick={() => setShowEnrollment(true)}>
@@ -484,8 +507,8 @@ export function CourseOverview() {
               ? completedTopics === topics.length
               : completedUnitIdSet.has(String(unit.id));
             const isInProgress =
-              (isActive || completedUnitIdSet.has(String(unit.id))) && !isCompleted;
-            const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not enrolled';
+              hasUnitStarted(unit) && !isCompleted;
+            const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not started';
             const StatusIcon = isCompleted ? CircleCheck : isInProgress ? PlayCircle : Circle;
             const isEnrolled = enrolledUnitIds.has(String(unit.id)) || isCompleted;
             const estimatedMinutes = unit.estimatedMinutes;
@@ -567,15 +590,17 @@ export function CourseOverview() {
                   <button
                     type="button"
                     onClick={handleOpenUnit}
-                    className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-primary/40 bg-background px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >
                     {!user
                       ? 'Sign in to access'
                       : isCompleted
                         ? 'Review unit'
-                        : isActive
+                        : isInProgress
                           ? 'Continue unit'
-                          : 'Choose unit'}
+                          : isEnrolled
+                            ? 'Start unit'
+                            : 'Choose unit'}
                     <ChevronRight aria-hidden="true" className="h-4 w-4" />
                   </button>
                 </div>

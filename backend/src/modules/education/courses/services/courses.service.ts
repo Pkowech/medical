@@ -1863,7 +1863,7 @@ export class CoursesService {
     totalEnrolled: number;
     completed: number;
     inProgress: number;
-    avgScore: number;
+    avgScore: number | null;
     hoursSpent: number;
     streak: number;
   }> {
@@ -1916,7 +1916,7 @@ export class CoursesService {
       const quizScores = Array.from(bestQuizScoreByTopic.values());
       const avgScore = quizScores.length > 0
         ? Math.round(quizScores.reduce((sum, score) => sum + score, 0) / quizScores.length)
-        : 0;
+        : null;
 
       const hoursSpent = Math.round(
         ((studyTimeSummary._sum.duration ?? 0) / 60) * 10,

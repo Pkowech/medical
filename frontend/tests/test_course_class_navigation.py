@@ -32,7 +32,9 @@ def test_class_roadmap_shows_unit_statuses_and_resumes_the_next_topic():
 
     assert "Learning roadmap" in overview
     assert "course.units || []" in overview
-    assert "const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not enrolled';" in overview
+    assert "const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'Ongoing' : 'Not started';" in overview
+    assert "const hasUnitProgress = typeof enrolledUnit?.progressPercentage === 'number'" in overview
+    assert "'Start unit'" in overview
     assert "<article" in overview
     assert "router.push(" in overview
     assert "const topicQuery = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';" in overview
@@ -55,13 +57,27 @@ def test_course_overview_prioritizes_resuming_study_over_planning():
     assert "presentation: 'compact'," in overview
     assert "<h1 className=\"mt-2 text-3xl" not in overview
     assert "Continue studying" in overview
-    assert "Start studying" in overview
+    assert "Start course" in overview
     assert "nextTopicByUnitId.get(String(continueUnit.id))" in overview
     assert 'aria-label="Course units"' in overview
     assert "A study cycle for this course" not in overview
     assert "Plan this course" not in overview
     assert overview.count("onClick={openScheduleDialog}") == 1
     assert overview.count("onClick={() => setShowGoalWizard(true)}") == 1
+
+
+def test_courses_page_shows_a_dash_when_no_quiz_scores_exist():
+    dashboard = read_frontend("src/features/courses/components/courses-dashboard.tsx")
+    course_service = read_frontend("src/features/courses/services/courseService.ts")
+    backend_service = (
+        FRONTEND_ROOT.parent
+        / "backend/src/modules/education/courses/services/courses.service.ts"
+    ).read_text(encoding="utf-8")
+
+    assert "avgScore?: number | null;" in course_service
+    assert "typeof value === 'number'" in dashboard
+    assert "avgScore: number | null;" in backend_service
+    assert "        : null;" in backend_service
 
 
 def test_topic_completion_is_based_on_assessment_mastery_not_manual_study_status():

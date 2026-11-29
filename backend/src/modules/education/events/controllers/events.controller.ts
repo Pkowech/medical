@@ -9,6 +9,7 @@ import {
   Delete,
   UseGuards,
   Request,
+  Query,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { EventsService } from '../services/events.service';
@@ -30,8 +31,16 @@ export class EventsController {
 
   @Get()
   @ApiOperation({ summary: 'Get all study events for the current user' })
-  findAll(@Request() req: any) {
-    return this.eventsService.findAll(req.user.id);
+  findAll(
+    @Request() req: any,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.eventsService.findAll(
+      req.user.id,
+      startDate ? new Date(startDate) : undefined,
+      endDate ? new Date(endDate) : undefined,
+    );
   }
 
   @Get(':id')

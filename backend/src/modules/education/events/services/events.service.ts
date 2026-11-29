@@ -25,7 +25,9 @@ export class EventsService {
     const date = new Date(data.date);
     const endDate = new Date(data.endDate);
     if (!isValidEventWindow(date, endDate)) {
-      throw new BadRequestException('The event end time must be after its start time.');
+      throw new BadRequestException(
+        'The event end time must be after its start time.',
+      );
     }
 
     const overlappingEvents = await this.prisma.scheduleEvent.findMany({
@@ -44,6 +46,8 @@ export class EventsService {
         `This session overlaps with "${conflict.title}" scheduled for ${conflict.date.toISOString()}.`,
       );
     }
+    const completed = data.completed ?? false;
+    const status = completed ? 'completed' : (data.status ?? 'pending');
 
     return this.prisma.scheduleEvent.create({
       data: {
@@ -55,10 +59,10 @@ export class EventsService {
         type: data.type,
         location: data.location,
         instructor: data.instructor,
-        completed: data.completed ?? false,
+        completed,
         allDay: data.allDay ?? false,
         priority: data.priority ?? 1,
-        status: data.status ?? 'pending',
+        status,
         category: data.category ?? 'academic',
         color: data.color ?? '#6366F1',
         isRecurring: data.isRecurring ?? false,
@@ -73,13 +77,31 @@ export class EventsService {
     });
   }
 
-  async findAll(userId: string): Promise<ScheduleEvent[]> {
+  async findAll(
+    userId: string,
+    startDate?: Date,
+    endDate?: Date,
+  ): Promise<ScheduleEvent[]> {
+    if (
+      (startDate && Number.isNaN(startDate.getTime())) ||
+      (endDate && Number.isNaN(endDate.getTime()))
+    ) {
+      throw new BadRequestException('A valid event date range is required');
+    }
+    if (startDate && endDate && endDate < startDate) {
+      throw new BadRequestException(
+        'The event range end must be after its start',
+      );
+    }
+
     const events = await this.prisma.scheduleEvent.findMany({
       where: {
         OR: [
           { userId },
           { userId: null }, // Global events
         ],
+        ...(startDate ? { endDate: { gt: startDate } } : {}),
+        ...(endDate ? { date: { lt: endDate } } : {}),
       },
       orderBy: { date: 'asc' },
     });
@@ -186,6 +208,49 @@ export class EventsService {
     }
     if (data.learningPathId !== undefined) {
       updateData.learningPathId = data.learningPathId;
+    }
+
+    const date = data.date !== undefined ? new Date(data.date) : event.date;
+    const endDate =
+      data.endDate !== undefined ? new Date(data.endDate) : event.endDate;
+    if (!isValidEventWindow(date, endDate)) {
+      throw new BadRequestException(
+        'The event end time must be after its start time.',
+      );
+    }
+
+    if (data.completed !== undefined) {
+      updateData.status = data.completed ? 'completed' : 'pending';
+    } else if (data.status !== undefined && data.status === 'completed') {
+      updateData.completed = true;
+    }
+
+    const effectiveCompleted =
+      data.completed ?? (data.status === 'completed' ? true : event.completed);
+    const effectiveStatus =
+      data.status ?? (effectiveCompleted ? 'completed' : event.status);
+    if (
+      !effectiveCompleted &&
+      effectiveStatus !== 'completed' &&
+      effectiveStatus !== 'cancelled'
+    ) {
+      const overlappingEvents = await this.prisma.scheduleEvent.findMany({
+        where: {
+          id: { not: id },
+          OR: [{ userId }, { userId: null }],
+          date: { lt: endDate },
+          endDate: { gt: date },
+          completed: false,
+          status: { notIn: ['completed', 'cancelled'] },
+        },
+        select: { title: true, date: true, endDate: true },
+      });
+      const conflict = findOverlappingEvent(overlappingEvents, date, endDate);
+      if (conflict) {
+        throw new BadRequestException(
+          `This session overlaps with "${conflict.title}" scheduled for ${conflict.date.toISOString()}.`,
+        );
+      }
     }
 
     return this.prisma.scheduleEvent.update({

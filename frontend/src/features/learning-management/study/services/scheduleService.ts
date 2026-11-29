@@ -27,7 +27,9 @@ function serializeError(err: unknown): Record<string, unknown> {
     if (e?.details) out.details = e.details;
     if (e?.rawResponse) out.rawResponse = e.rawResponse;
     // include enumerable keys for debugging
-    try { out.keys = Object.keys(e || {}); } catch {}
+    try {
+      out.keys = Object.keys(e || {});
+    } catch {}
   } catch {
     out.message = String(err);
   }
@@ -64,8 +66,19 @@ const safeString = (val: unknown, fallback = ''): string => {
 };
 
 const scheduleService = {
-  async getSessions(userId?: string, _startDate?: Date, _endDate?: Date): Promise<ScheduleFetchResult> {
-    const sourceNames = ['schedule events', 'study sessions', 'goals', 'study groups', 'deadlines', 'reviews'];
+  async getSessions(
+    userId?: string,
+    _startDate?: Date,
+    _endDate?: Date
+  ): Promise<ScheduleFetchResult> {
+    const sourceNames = [
+      'schedule events',
+      'study sessions',
+      'goals',
+      'study groups',
+      'deadlines',
+      'reviews',
+    ];
     const results = await Promise.allSettled([
       this.getRawEvents(_startDate, _endDate),
       this.getStudySessions(userId, _startDate, _endDate),
@@ -80,12 +93,9 @@ const scheduleService = {
       console.error(`Error fetching ${sourceNames[index]}:`, result.reason);
       return [`${sourceNames[index]} could not be loaded.`];
     });
-    const goalEvents =
-      results[2].status === 'fulfilled' ? results[2].value : [];
+    const goalEvents = results[2].status === 'fulfilled' ? results[2].value : [];
     const goalEventKeys = new Set(
-      goalEvents.map(
-        event => `${event.title}:${event.date.toISOString().slice(0, 10)}`,
-      ),
+      goalEvents.map(event => `${event.title}:${event.date.toISOString().slice(0, 10)}`)
     );
     const allEvents = results.flatMap((result, index) => {
       if (result.status !== 'fulfilled') return [];
@@ -111,43 +121,56 @@ const scheduleService = {
   async getScheduledReviews(
     userId?: string,
     startDate?: Date,
-    endDate?: Date,
+    endDate?: Date
   ): Promise<ScheduleEvent[]> {
     if (!userId || !startDate || !endDate) return [];
 
     try {
       const reviews = await flashcardApi.getScheduledReviews(userId, startDate, endDate);
-      return reviews.map(review => {
-        const date = new Date(`${review.date}T00:00:00`);
-        return {
-          id: `review:${review.date}:${review.courseId ?? 'general'}:${review.topicId ?? 'general'}`,
-          title: review.title,
-          description: review.description,
-          date,
-          endDate: date,
-          type: 'review',
-          category: 'academic',
-          location: review.courseId ? 'Course review' : 'Spaced repetition',
-          allDay: true,
-          courseId: review.courseId,
-          unitId: review.unitId,
-          topicId: review.topicId,
-          completed: false,
-        };
-      }).filter(review => !Number.isNaN(review.date.getTime()));
+      return reviews
+        .map(review => {
+          const date = new Date(`${review.date}T00:00:00`);
+          return {
+            id: `review:${review.date}:${review.courseId ?? 'general'}:${review.topicId ?? 'general'}`,
+            title: review.title,
+            description: review.description,
+            date,
+            endDate: date,
+            type: 'review',
+            category: 'academic',
+            location: review.courseId ? 'Course review' : 'Spaced repetition',
+            allDay: true,
+            courseId: review.courseId,
+            unitId: review.unitId,
+            topicId: review.topicId,
+            completed: false,
+          };
+        })
+        .filter(review => !Number.isNaN(review.date.getTime()));
     } catch (error) {
       console.error('Error fetching scheduled course reviews:', serializeError(error));
       throw error;
     }
   },
 
-  async getDeadlines(userId?: string, _startDate?: Date, _endDate?: Date): Promise<ScheduleEvent[]> {
+  async getDeadlines(
+    userId?: string,
+    _startDate?: Date,
+    _endDate?: Date
+  ): Promise<ScheduleEvent[]> {
     try {
       const endpoint = '/deadlines';
       const response = await apiService.get(endpoint);
       const raw = response as unknown;
-      const maybeData = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw) ? (raw as unknown[]) : Array.isArray(maybeData) ? (maybeData as unknown[]) : maybeData ? [maybeData] as unknown[] : [];
+      const maybeData =
+        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
+      const data = Array.isArray(raw)
+        ? (raw as unknown[])
+        : Array.isArray(maybeData)
+          ? (maybeData as unknown[])
+          : maybeData
+            ? ([maybeData] as unknown[])
+            : [];
 
       return data
         .map((deadline: unknown) => {
@@ -184,8 +207,15 @@ const scheduleService = {
       }
       const response = await apiService.get(url);
       const raw = response as unknown;
-      const maybeData = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw) ? (raw as unknown[]) : Array.isArray(maybeData) ? (maybeData as unknown[]) : maybeData ? [maybeData] as unknown[] : [];
+      const maybeData =
+        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
+      const data = Array.isArray(raw)
+        ? (raw as unknown[])
+        : Array.isArray(maybeData)
+          ? (maybeData as unknown[])
+          : maybeData
+            ? ([maybeData] as unknown[])
+            : [];
 
       return data
         .map((session: unknown) => {
@@ -196,9 +226,7 @@ const scheduleService = {
           if (!parsedDate) return null;
 
           const metadata =
-            s.metadata &&
-            typeof s.metadata === 'object' &&
-            !Array.isArray(s.metadata)
+            s.metadata && typeof s.metadata === 'object' && !Array.isArray(s.metadata)
               ? (s.metadata as Record<string, unknown>)
               : {};
 
@@ -210,25 +238,28 @@ const scheduleService = {
             endDate: parseDate(endDateRaw) ?? new Date(parsedDate.getTime() + 3600000),
             type: safeString(s.type, 'study'),
             location: safeString(s.location, ''),
-            instructor: (typeof s.instructor === 'string' ? s.instructor : null),
+            instructor: typeof s.instructor === 'string' ? s.instructor : null,
             completed: !!s.completed || !!metadata.completed,
             status: safeString(s.status, 'pending'),
             allDay: !!s.allDay,
-            courseId: typeof s.courseId === 'string'
-              ? s.courseId
-              : typeof metadata.courseId === 'string'
-                ? metadata.courseId
-                : null,
-            topicId: typeof s.topicId === 'string'
-              ? s.topicId
-              : typeof metadata.topicId === 'string'
-                ? metadata.topicId
-                : null,
-            learningPathId: typeof s.learningPathId === 'string'
-              ? s.learningPathId
-              : typeof metadata.learningPathId === 'string'
-                ? metadata.learningPathId
-                : null,
+            courseId:
+              typeof s.courseId === 'string'
+                ? s.courseId
+                : typeof metadata.courseId === 'string'
+                  ? metadata.courseId
+                  : null,
+            topicId:
+              typeof s.topicId === 'string'
+                ? s.topicId
+                : typeof metadata.topicId === 'string'
+                  ? metadata.topicId
+                  : null,
+            learningPathId:
+              typeof s.learningPathId === 'string'
+                ? s.learningPathId
+                : typeof metadata.learningPathId === 'string'
+                  ? metadata.learningPathId
+                  : null,
             goalId: typeof metadata.goalId === 'string' ? metadata.goalId : undefined,
           } as ScheduleEvent;
         })
@@ -239,7 +270,11 @@ const scheduleService = {
     }
   },
 
-  async getStudySessions(userId?: string, _startDate?: Date, _endDate?: Date): Promise<ScheduleEvent[]> {
+  async getStudySessions(
+    userId?: string,
+    _startDate?: Date,
+    _endDate?: Date
+  ): Promise<ScheduleEvent[]> {
     try {
       let url = '/study/sessions';
       if (_startDate && _endDate) {
@@ -247,8 +282,15 @@ const scheduleService = {
       }
       const response = await apiService.get(url);
       const raw = response as unknown;
-      const maybeData = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw) ? (raw as unknown[]) : Array.isArray(maybeData) ? (maybeData as unknown[]) : maybeData ? [maybeData] as unknown[] : [];
+      const maybeData =
+        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
+      const data = Array.isArray(raw)
+        ? (raw as unknown[])
+        : Array.isArray(maybeData)
+          ? (maybeData as unknown[])
+          : maybeData
+            ? ([maybeData] as unknown[])
+            : [];
 
       return data
         .map((session: unknown) => {
@@ -258,7 +300,10 @@ const scheduleService = {
 
           const duration = typeof s.duration === 'number' ? s.duration : Number(s.duration ?? 60);
 
-          const topicTitle = (s.topic && typeof s.topic === 'object') ? (s.topic as { title?: unknown }).title : undefined;
+          const topicTitle =
+            s.topic && typeof s.topic === 'object'
+              ? (s.topic as { title?: unknown }).title
+              : undefined;
           return {
             id: safeString(s.id),
             title: safeString(topicTitle ?? 'Study Session'),
@@ -283,8 +328,15 @@ const scheduleService = {
     try {
       const response = await apiService.get('/learning-goals');
       const raw = response as unknown;
-      const maybeData = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw) ? (raw as unknown[]) : Array.isArray(maybeData) ? (maybeData as unknown[]) : maybeData ? [maybeData] as unknown[] : [];
+      const maybeData =
+        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
+      const data = Array.isArray(raw)
+        ? (raw as unknown[])
+        : Array.isArray(maybeData)
+          ? (maybeData as unknown[])
+          : maybeData
+            ? ([maybeData] as unknown[])
+            : [];
 
       return data
         .map((goal: unknown) => {
@@ -322,8 +374,15 @@ const scheduleService = {
     try {
       const response = await apiService.get('/study-groups/my-groups');
       const raw = response as unknown;
-      const maybeData = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw) ? (raw as unknown[]) : Array.isArray(maybeData) ? (maybeData as unknown[]) : maybeData ? [maybeData] as unknown[] : [];
+      const maybeData =
+        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
+      const data = Array.isArray(raw)
+        ? (raw as unknown[])
+        : Array.isArray(maybeData)
+          ? (maybeData as unknown[])
+          : maybeData
+            ? ([maybeData] as unknown[])
+            : [];
 
       return data
         .map((group: unknown) => {
@@ -356,7 +415,10 @@ const scheduleService = {
     try {
       const response = await apiService.get(`/events/${id}`);
       const raw = response as unknown;
-      const data = (raw && typeof raw === 'object' && 'data' in (raw as object)) ? (raw as { data?: unknown }).data ?? raw : raw;
+      const data =
+        raw && typeof raw === 'object' && 'data' in (raw as object)
+          ? ((raw as { data?: unknown }).data ?? raw)
+          : raw;
 
       const d = data as { [k: string]: unknown };
       return {
@@ -367,7 +429,7 @@ const scheduleService = {
         endDate: new Date(safeString(d.endDate, String(Date.now()))),
         type: safeString(d.type),
         location: safeString(d.location),
-        instructor: (typeof d.instructor === 'string' ? d.instructor : null),
+        instructor: typeof d.instructor === 'string' ? d.instructor : null,
         courseId: typeof d.courseId === 'string' ? d.courseId : null,
         topicId: typeof d.topicId === 'string' ? d.topicId : null,
         learningPathId: typeof d.learningPathId === 'string' ? d.learningPathId : null,
@@ -397,7 +459,14 @@ const scheduleService = {
         category: event.category,
         color: event.color,
         isRecurring: event.isRecurring,
-        recurrencePattern: event.recurrencePattern,
+        recurrencePattern: event.recurrencePattern
+          ? {
+              ...event.recurrencePattern,
+              endDate: event.recurrencePattern.endDate
+                ? event.recurrencePattern.endDate.toISOString()
+                : undefined,
+            }
+          : undefined,
         reminders: event.reminders,
         attendees: event.attendees,
         metadata: event.metadata,
@@ -411,7 +480,10 @@ const scheduleService = {
 
       const response = await apiService.post('/events', payload);
       const raw = response as unknown;
-      const data = (raw && typeof raw === 'object' && 'data' in (raw as object)) ? (raw as { data?: unknown }).data ?? raw : raw;
+      const data =
+        raw && typeof raw === 'object' && 'data' in (raw as object)
+          ? ((raw as { data?: unknown }).data ?? raw)
+          : raw;
 
       const d = data as { [k: string]: unknown };
       const dateRaw = d.date ?? d.startDate;
@@ -426,7 +498,14 @@ const scheduleService = {
         title: safeString(d.title, 'Untitled ScheduleEvent'),
         description: safeString(d.description ?? d.notes ?? ''),
         date: new Date(safeString(dateRaw ?? event.date, String(event.date))),
-        endDate: new Date(safeString(endDateRaw ?? event.endDate ?? (new Date(safeString(dateRaw ?? event.date, String(event.date))).getTime() + 3600000), String(event.endDate))),
+        endDate: new Date(
+          safeString(
+            endDateRaw ??
+              event.endDate ??
+              new Date(safeString(dateRaw ?? event.date, String(event.date))).getTime() + 3600000,
+            String(event.endDate)
+          )
+        ),
         type: safeString(d.type, 'study'),
         location: safeString(d.location, ''),
         instructor: typeof d.instructor === 'string' ? d.instructor : null,
@@ -457,20 +536,47 @@ const scheduleService = {
       const payload = { ...event } as { [k: string]: unknown };
       if (event.date) payload.date = (event.date as Date).toISOString();
       if (event.endDate) payload.endDate = (event.endDate as Date).toISOString();
+      if (event.recurrencePattern) {
+        payload.recurrencePattern = {
+          ...event.recurrencePattern,
+          endDate: event.recurrencePattern.endDate
+            ? event.recurrencePattern.endDate.toISOString()
+            : undefined,
+        };
+      }
 
       const response = await apiService.patch(`/events/${id}`, payload);
       const raw = response as unknown;
-      const data = (raw && typeof raw === 'object' && 'data' in (raw as object)) ? (raw as { data?: unknown }).data ?? raw : raw;
+      const data =
+        raw && typeof raw === 'object' && 'data' in (raw as object)
+          ? ((raw as { data?: unknown }).data ?? raw)
+          : raw;
 
       const d = data as { [k: string]: unknown };
       return {
         id: safeString(d.id),
-        title: safeString(d.title, ''),
-        description: safeString(d.description, ''),
-        date: new Date(safeString(d.date ?? event.date ?? Date.now(), String(Date.now()))),
-        endDate: new Date(safeString(d.endDate ?? event.endDate ?? Date.now(), String(Date.now()))),
-        type: safeString(d.type, ''),
-        location: safeString(d.location, ''),
+        title: safeString(d.title, event.title ?? ''),
+        description: safeString(d.description, event.description ?? ''),
+        date: parseDate(d.date) ?? (event.date as Date),
+        endDate: parseDate(d.endDate) ?? (event.endDate as Date),
+        type: safeString(d.type, event.type ?? 'study'),
+        location: safeString(d.location, event.location ?? ''),
+        instructor: typeof d.instructor === 'string' ? d.instructor : (event.instructor ?? null),
+        completed: d.completed === undefined ? event.completed : Boolean(d.completed),
+        allDay: d.allDay === undefined ? event.allDay : Boolean(d.allDay),
+        priority: typeof d.priority === 'number' ? d.priority : event.priority,
+        status: safeString(d.status, event.status ?? 'pending'),
+        category: safeString(d.category, event.category ?? 'academic'),
+        color: typeof d.color === 'string' ? d.color : event.color,
+        courseId: typeof d.courseId === 'string' ? d.courseId : (event.courseId ?? null),
+        unitId: typeof d.unitId === 'string' ? d.unitId : (event.unitId ?? null),
+        topicId: typeof d.topicId === 'string' ? d.topicId : (event.topicId ?? null),
+        learningPathId:
+          typeof d.learningPathId === 'string' ? d.learningPathId : (event.learningPathId ?? null),
+        metadata:
+          d.metadata && typeof d.metadata === 'object'
+            ? (d.metadata as Record<string, unknown>)
+            : event.metadata,
       } as ScheduleEvent;
     } catch (error) {
       console.error('Error updating event:', error);
