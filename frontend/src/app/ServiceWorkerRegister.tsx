@@ -5,7 +5,10 @@ import { requestPersistentStorage } from '@/lib/core/offline/requestPersistentSt
 
 export function ServiceWorkerRegister() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
   const activatingUpdate = useRef(false);
+  const autoActivationStarted = useRef(false);
+  const reloadFallbackTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
@@ -17,8 +20,31 @@ export function ServiceWorkerRegister() {
       const waiting = registration?.waiting;
       if (!disposed && waiting) {
         setWaitingWorker(waiting);
+        if (!autoActivationStarted.current) {
+          autoActivationStarted.current = true;
+          activatingUpdate.current = true;
+          reloadFallbackTimer.current = window.setTimeout(() => {
+            waiting.postMessage({ type: 'SKIP_WAITING' });
+            reloadFallbackTimer.current = window.setTimeout(() => {
+              window.location.reload();
+            }, 1500);
+          }, 300);
+        }
       }
     };
+
+    const checkForUpdates = () => {
+      if (!disposed) {
+        void registration?.update().catch(error => {
+          console.warn('[PWA] Could not check for service worker updates:', error);
+        });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') checkForUpdates();
+    };
+    const onWindowFocus = () => checkForUpdates();
 
     const register = async () => {
       try {
@@ -33,9 +59,10 @@ export function ServiceWorkerRegister() {
           });
         });
         // Check for updates in the background without blocking PWA startup
-        void registration.update().catch(error => {
-          console.warn('[PWA] Could not check for service worker updates:', error);
-        });
+        checkForUpdates();
+
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('focus', onWindowFocus);
 
         // Best-effort persist without a gesture; InstallAppButton also requests on click.
         void requestPersistentStorage().catch(error => {
@@ -62,6 +89,11 @@ export function ServiceWorkerRegister() {
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
+      if (reloadFallbackTimer.current !== null) {
+        window.clearTimeout(reloadFallbackTimer.current);
+      }
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
       navigator.serviceWorker.removeEventListener('message', onServiceWorkerMessage);
     };
@@ -78,14 +110,19 @@ export function ServiceWorkerRegister() {
       <span>A new version is ready.</span>
       <button
         type="button"
-        className="rounded bg-card px-3 py-1 font-semibold text-foreground hover:bg-muted"
+        disabled={isUpdating}
+        className="min-h-8 min-w-16 cursor-pointer rounded bg-card px-3 py-1.5 font-semibold text-foreground hover:bg-muted disabled:cursor-wait disabled:opacity-70"
         onClick={() => {
           if (!waitingWorker) return;
+          setIsUpdating(true);
           activatingUpdate.current = true;
           waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+          reloadFallbackTimer.current = window.setTimeout(() => {
+            window.location.reload();
+          }, 1500);
         }}
       >
-        Update
+        {isUpdating ? 'Updating...' : 'Update'}
       </button>
     </div>
   );

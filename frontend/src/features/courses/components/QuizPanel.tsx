@@ -52,6 +52,12 @@ function getQuizErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function isQuizAttemptConflict(error: unknown): boolean {
+  return /attempt ID is already associated|already associated with another/i.test(
+    getQuizErrorMessage(error, ''),
+  );
+}
+
 export const QuizPanel = ({
   lessonId,
   lessonTitle,
