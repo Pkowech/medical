@@ -7,7 +7,6 @@ export function ServiceWorkerRegister() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const activatingUpdate = useRef(false);
-  const autoActivationStarted = useRef(false);
   const reloadFallbackTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -20,16 +19,6 @@ export function ServiceWorkerRegister() {
       const waiting = registration?.waiting;
       if (!disposed && waiting) {
         setWaitingWorker(waiting);
-        if (!autoActivationStarted.current) {
-          autoActivationStarted.current = true;
-          activatingUpdate.current = true;
-          reloadFallbackTimer.current = window.setTimeout(() => {
-            waiting.postMessage({ type: 'SKIP_WAITING' });
-            reloadFallbackTimer.current = window.setTimeout(() => {
-              window.location.reload();
-            }, 1500);
-          }, 300);
-        }
       }
     };
 
@@ -74,7 +63,11 @@ export function ServiceWorkerRegister() {
     };
 
     const onControllerChange = () => {
-      if (activatingUpdate.current) window.location.reload();
+      if (!activatingUpdate.current) return;
+      if (reloadFallbackTimer.current !== null) {
+        window.clearTimeout(reloadFallbackTimer.current);
+      }
+      window.location.reload();
     };
 
     const onServiceWorkerMessage = (event: MessageEvent) => {
