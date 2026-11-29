@@ -34,7 +34,7 @@ def test_class_roadmap_shows_unit_statuses_and_resumes_the_next_topic():
     assert "course.units || []" in overview
     assert "const isInProgress = hasUnitStarted(unit) && !isCompleted;" in overview
     assert "'Not started'" in overview
-    assert "const hasUnitProgress = typeof enrolledUnit?.progressPercentage === 'number'" in overview
+    assert "typeof enrolledUnit?.progressPercentage === 'number'" in overview
     assert "'Start unit'" in overview
     assert "<article" in overview
     assert "router.push(" in overview

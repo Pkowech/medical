@@ -7,7 +7,7 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
-  extensions = [pg_trgm]
+  extensions = [pg_trgm, pgcrypto]
 }
 
 model Question {
@@ -44,11 +44,13 @@ model Question {
   options                Option[]
   course                 Course?                 @relation(fields: [courseId], references: [id])
   unit                   Unit?                   @relation(fields: [unitId], references: [id])
+  creator                User?                   @relation("QuestionCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   quizQuestions          QuizQuestion[]
   userResponses          UserResponse[]
 
   @@index([courseId])
   @@index([unitId])
+  @@index([topicIds], type: Gin)
   @@index([category])
   @@index([type])
   @@index([difficulty])
@@ -95,7 +97,7 @@ model OfflinePracticeAttempt {
   validatedAt DateTime @default(now()) @map("validated_at")
   createdAt   DateTime @default(now()) @map("created_at")
   topic       Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([topicId])
@@ -406,6 +408,7 @@ model User {
   predictionAudits                PredictionAudit[]
   predictionValidations           PredictionValidation[]
   questionFlags                   QuestionFlag[]
+  questionsCreated                Question[]                      @relation("QuestionCreator")
   questionModerationCasesAssigned QuestionModerationCase[]        @relation("QuestionModerationAssignee")
   questionModerationEvents        QuestionModerationEvent[]       @relation("QuestionModerationActor")
   quizAttempts                    QuizAttempt[]
@@ -431,14 +434,13 @@ model User {
   analytics                       UserLearningAnalytics?
   UserResponse                    UserResponse[]
   userRoles                       UserRole[]
+  rolesAssigned                   UserRole[]                      @relation("RoleAssigner")
   securitySettings                UserSecuritySettings?
   sessions                        UserSession[]
   userSkillStates                 UserSkillState[]
   weeklyDigests                   WeeklyDigest[]
   xapiStatements                  XapiStatement[]
 
-  @@index([email])
-  @@index([username])
   @@index([createdAt])
   @@index([fts], type: Gin)
   @@map("users")
@@ -497,7 +499,6 @@ model Role {
   permissions    RolePermission[]
   userRoles      UserRole[]
 
-  @@index([name])
   @@index([isSystem])
   @@map("roles")
 }
@@ -514,7 +515,6 @@ model Permission {
   updatedAt   DateTime         @updatedAt @map("updated_at")
   roles       RolePermission[]
 
-  @@index([name])
   @@index([resource, action])
   @@map("permissions")
 }
@@ -530,7 +530,6 @@ model RolePermission {
   role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permissionId])
-  @@index([roleId, permissionId])
   @@map("role_permissions")
 }
 
@@ -544,9 +543,9 @@ model UserRole {
   updatedAt  DateTime @updatedAt @map("updated_at")
   role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assigner   User?    @relation("RoleAssigner", fields: [assignedBy], references: [id], onDelete: SetNull)
 
   @@unique([userId, roleId])
-  @@index([userId, roleId])
   @@index([userId])
   @@index([roleId])
   @@map("user_roles")
@@ -594,12 +593,11 @@ model UserSecuritySettings {
 model EmailVerificationToken {
   id        String   @id @default(uuid())
   userId    String   @unique @map("user_id")
-  token     String   @unique
+  tokenHash String   @unique @map("token_hash")
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([token])
   @@index([userId])
   @@map("email_verification_tokens")
 }
@@ -619,7 +617,7 @@ model PasswordResetToken {
 model UserSession {
   id           String    @id @default(uuid())
   userId       String    @map("user_id")
-  token        String    @unique
+  tokenHash    String    @unique @map("token_hash")
   deviceId     String?
   ipAddress    String?   @map("ip_address")
   userAgent    String?   @map("user_agent")
@@ -631,14 +629,13 @@ model UserSession {
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([token])
   @@index([expiresAt])
   @@map("user_sessions")
 }
 
 model SecurityEvent {
   id          String   @id @default(uuid())
-  userId      String   @map("user_id")
+  userId      String?  @map("user_id")
   eventType   String   @map("event_type") @db.VarChar(100)
   description String
   details     Json?    @map("eventData")
@@ -671,7 +668,7 @@ model SecurityAudit {
   role        String?
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
-  User        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  User        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([action])
@@ -725,7 +722,6 @@ model CourseCategory {
   learningPaths LearningPath[]
   quizzes       Quiz[]
 
-  @@index([slug])
   @@index([parentId])
   @@map("course_categories")
 }
@@ -834,12 +830,10 @@ model Course {
   learningPathModules LearningPathModule[]
   curriculumCourses   CurriculumCourse[]
 
-  @@index([code])
   @@index([categoryId])
   @@index([status])
   @@index([fts], type: Gin)
   @@index([difficulty])
-  @@index([name])
   @@index([title])
   @@map("courses")
 }
@@ -914,10 +908,13 @@ model Unit {
   sourceOfRecommendations Recommendation[]         @relation("SourceUnit")
   studentInteractions     StudentInteraction[]
   progress                Progress[]
+  predictionValidations   PredictionValidation[]
+  scheduleEvents          ScheduleEvent[]
   topics                  Topic[]
   accesses                UnitAccess[]
   unitCompletions         UnitCompletion[]
   learningPathModules     LearningPathModule[]
+  scheduleEvents          ScheduleEvent[]
   sourceUnitRelations     UnitRelation[]           @relation("SourceUnitRelations")
   targetUnitRelations     UnitRelation[]           @relation("TargetUnitRelations")
   course                  Course                   @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -926,6 +923,7 @@ model Unit {
   @@unique([courseId, slug])
   @@index([courseId])
   @@index([fts], type: Gin)
+  @@index([name])
   @@index([title])
   @@index([name])
   @@map("units")
@@ -1357,6 +1355,7 @@ model LearningPath {
   learningGoals          LearningGoal[]
   milestones             LearningPathMilestone[]
   phases                 LearningPathPhase[]
+  scheduleEvents         ScheduleEvent[]
   progress               LearningPathProgress[]
   category               CourseCategory?         @relation(fields: [categoryId], references: [id])
 
@@ -1553,6 +1552,7 @@ model LearningGoal {
   topicId                 String?                @map("topic_id")
   learningPathId          String?                @map("learning_path_id")
   LearningGoalProgress    LearningGoalProgress[]
+  scheduleEvents          ScheduleEvent[]
   course                  Course?                @relation(fields: [courseId], references: [id])
   dependsOn               LearningGoal?          @relation("GoalDependencies", fields: [dependsOnGoalId], references: [id])
   dependencies            LearningGoal[]         @relation("GoalDependencies")
@@ -1682,9 +1682,15 @@ model ScheduleEvent {
   courseId          String?  @map("course_id")
   learningPathId    String?  @map("learning_path_id")
   course            Course?  @relation(fields: [courseId], references: [id])
+  unit              Unit?    @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  topic             Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  goal              LearningGoal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  studySession      StudySession? @relation(fields: [studySessionId], references: [id], onDelete: SetNull)
+  learningPath      LearningPath? @relation(fields: [learningPathId], references: [id], onDelete: SetNull)
   user              User?    @relation(fields: [userId], references: [id])
 
   @@index([userId])
+  @@index([userId, date])
   @@index([date, endDate])
   @@index([status])
   @@index([priority])
@@ -1791,6 +1797,7 @@ model StudySession {
   material       Material? @relation(fields: [materialId], references: [id])
   topic          Topic?    @relation(fields: [topicId], references: [id])
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduleEvents ScheduleEvent[]
 
   @@index([userId])
   @@index([topicId])
@@ -2105,7 +2112,6 @@ model UserLearningAnalytics {
   updatedAt            DateTime @updatedAt
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
   @@map("user_learning_analytics")
 }
 
@@ -2245,6 +2251,7 @@ model PredictionAudit {
   explanation    Json?
   createdAt      DateTime @default(now()) @map("created_at")
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic          Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, createdAt])
@@ -2399,7 +2406,6 @@ model MedicalSynonym {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  @@index([term])
   @@map("medical_synonyms")
 }
 

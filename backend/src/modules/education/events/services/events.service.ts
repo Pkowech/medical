@@ -76,6 +76,9 @@ export class EventsService {
         unitId: data.unitId,
         goalId: data.goalId,
         studySessionId: data.studySessionId,
+        unitId: data.unitId,
+        goalId: data.goalId,
+        studySessionId: data.studySessionId,
       },
     });
   }

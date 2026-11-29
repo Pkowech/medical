@@ -29,6 +29,27 @@ export class TokenBlacklistService {
     });
   }
 
+  async blacklistHashedToken(
+    tokenHash: string,
+    expires = this.defaultTtl,
+  ): Promise<void> {
+    if (!/^[a-f0-9]{64}$/i.test(tokenHash)) {
+      throw new Error('A SHA-256 token hash is required for session revocation.');
+    }
+    await this.redisService.set(
+      `${this.blacklistPrefix}${tokenHash.toLowerCase()}`,
+      '1',
+      expires,
+    );
+    this.eventEmitter.emit('security.audit', {
+      eventType: securityEventTypes.tokenRevoked,
+      userId: 'unknown',
+      ipAddress: 'unknown',
+      userAgent: 'unknown',
+      eventData: { success: true, expires },
+    });
+  }
+
   async blacklistToken(token: string): Promise<void> {
     try {
       const decoded = this.jwtService.decode(token);

@@ -7,6 +7,7 @@ import { RefreshTokenService } from './refresh-token.service';
 import type { SessionInfo } from '#common/dto/security.dto';
 import { Role } from '#modules/auth/constants/role.constants';
 import { securityEventTypes } from '#common/dto/security.dto';
+import { hashOpaqueToken } from './auth-secret-crypto';
 
 @Injectable()
 export class SessionTrackingService {
@@ -36,7 +37,7 @@ export class SessionTrackingService {
     const maxAllowed = this.maxSessions[sessionInfo.role as Role] || 1;
     const existing = await this.prisma.userSession.findUnique({
       where: { id: sessionId },
-      select: { userId: true, token: true, revokedAt: true },
+      select: { userId: true, tokenHash: true, revokedAt: true },
     });
 
     if (existing && existing.userId !== sessionInfo.userId) {
@@ -47,7 +48,9 @@ export class SessionTrackingService {
     }
 
     if (existing) {
-      await this.tokenBlacklistService.blacklistToken(existing.token);
+      await this.tokenBlacklistService.blacklistHashedToken(
+        existing.tokenHash,
+      );
     } else {
       const activeSessions = await this.prisma.userSession.findMany({
         where: {
@@ -72,7 +75,7 @@ export class SessionTrackingService {
         await transaction.userSession.update({
           where: { id: sessionId },
           data: {
-            token: sessionInfo.token,
+            tokenHash: hashOpaqueToken(sessionInfo.token),
             deviceId: sessionInfo.deviceId,
             ipAddress: sessionInfo.ipAddress,
             userAgent: sessionInfo.userAgent,
@@ -86,7 +89,7 @@ export class SessionTrackingService {
           data: {
             id: sessionId,
             userId: sessionInfo.userId,
-            token: sessionInfo.token,
+            tokenHash: hashOpaqueToken(sessionInfo.token),
             deviceId: sessionInfo.deviceId,
             ipAddress: sessionInfo.ipAddress,
             userAgent: sessionInfo.userAgent,
@@ -153,10 +156,12 @@ export class SessionTrackingService {
   async removeSession(sessionId: string, userId: string): Promise<void> {
     const session = await this.prisma.userSession.findFirst({
       where: { id: sessionId, userId, revokedAt: null },
-      select: { token: true },
+      select: { tokenHash: true },
     });
     if (session) {
-      await this.tokenBlacklistService.blacklistToken(session.token);
+      await this.tokenBlacklistService.blacklistHashedToken(
+        session.tokenHash,
+      );
     }
 
     await this.prisma.$transaction(async (transaction) => {
@@ -185,7 +190,7 @@ export class SessionTrackingService {
 
   async endSessionByToken(userId: string, token: string): Promise<boolean> {
     const session = await this.prisma.userSession.findFirst({
-      where: { userId, token, revokedAt: null },
+      where: { userId, tokenHash: hashOpaqueToken(token), revokedAt: null },
     });
 
     if (session) {

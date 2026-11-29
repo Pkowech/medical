@@ -8,9 +8,13 @@ import {
   UserActivityType,
   GoalCategory,
   ProgressEntryType,
+  GoalCategory,
+  ProgressEntryType,
 } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common/exceptions/bad-request.exception';
 import { ProgressService } from '../services/progress.service';
+import { LearningGoalsService } from './learning-goals.service';
+import { getGoalTargetCriteria } from '../utils/learning-goal-progress';
 import { LearningGoalsService } from './learning-goals.service';
 import { getGoalTargetCriteria } from '../utils/learning-goal-progress';
 import { StudyAnalyticsService } from '#modules/ai-analytics/services/study-analytics.service';
@@ -33,6 +37,7 @@ export class StudyService {
     private readonly progressService: ProgressService,
     private readonly studyAnalyticsService: StudyAnalyticsService,
     private readonly learningAnalyticsService: LearningAnalyticsService,
+    private readonly learningGoalsService: LearningGoalsService,
     private readonly learningGoalsService: LearningGoalsService,
   ) {}
 

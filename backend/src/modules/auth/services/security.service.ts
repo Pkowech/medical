@@ -30,6 +30,12 @@ import {
 import { TokenBlacklistService } from './token-blacklist.service';
 import type { SecurityEventData } from '#common/dto/security.dto';
 import { AdminSettingsService } from '#modules/admin/services/admin-settings.service';
+import {
+  decryptTwoFactorSecret,
+  encryptTwoFactorSecret,
+  getTwoFactorEncryptionKey,
+  hashOpaqueToken,
+} from './auth-secret-crypto';
 
 @Injectable()
 export class SecurityService {
@@ -63,6 +69,30 @@ export class SecurityService {
       .digest('hex');
   }
 
+  private getTwoFactorKey(): Buffer | null {
+    return getTwoFactorEncryptionKey(
+      this.configService?.get<string>('TWO_FACTOR_ENCRYPTION_KEY'),
+    );
+  }
+
+  private async migrateLegacyTwoFactorSecret(
+    userId: string,
+    storedSecret: string,
+    plaintextSecret: string,
+  ): Promise<void> {
+    const key = this.getTwoFactorKey();
+    if (!key) {
+      this.logger.warn(
+        'Legacy two-factor secret remains unencrypted because TWO_FACTOR_ENCRYPTION_KEY is not configured.',
+      );
+      return;
+    }
+    await this.prisma.userSecuritySettings.updateMany({
+      where: { userId, twoFactorSecret: storedSecret },
+      data: { twoFactorSecret: encryptTwoFactorSecret(plaintextSecret, key) },
+    });
+  }
+
   async setupTwoFactor(
     userId: string,
   ): Promise<{ secret: string; qrCode: string }> {
@@ -75,13 +105,19 @@ export class SecurityService {
       name: `MedicalApp:${user.email}`,
       issuer: 'MedicalApp',
     });
+    const encryptionKey = this.getTwoFactorKey();
+    if (!encryptionKey) {
+      throw new ServiceUnavailableException(
+        'Two-factor setup requires TWO_FACTOR_ENCRYPTION_KEY to be configured.',
+      );
+    }
 
     let settings = await this.prisma.userSecuritySettings.findUnique({
       where: { userId },
     });
     const settingsData = {
       userId,
-      twoFactorSecret: secret.base32,
+      twoFactorSecret: encryptTwoFactorSecret(secret.base32, encryptionKey),
       backupCodes: [],
     };
 
@@ -125,8 +161,13 @@ export class SecurityService {
       throw new BadRequestException('2FA not set up');
     }
 
+    const storedSecret = settings.twoFactorSecret;
+    const { secret, isLegacyPlaintext } = decryptTwoFactorSecret(
+      storedSecret,
+      this.getTwoFactorKey(),
+    );
     const isValid = speakeasy.totp.verify({
-      secret: settings.twoFactorSecret,
+      secret,
       encoding: 'base32',
       token,
     });
@@ -151,9 +192,15 @@ export class SecurityService {
           backupCodes: backupCodes.filter((code) => code !== matchingCode),
         },
       });
+      if (result.count > 0 && isLegacyPlaintext) {
+        await this.migrateLegacyTwoFactorSecret(userId, storedSecret, secret);
+      }
       return result.count > 0;
     }
 
+    if (isLegacyPlaintext) {
+      await this.migrateLegacyTwoFactorSecret(userId, storedSecret, secret);
+    }
     if (!settings.twoFactorEnabled) {
       await this.prisma.userSecuritySettings.update({
         where: { userId },
@@ -177,8 +224,12 @@ export class SecurityService {
       throw new BadRequestException('Two-factor authentication is not enabled');
     }
 
+    const { secret } = decryptTwoFactorSecret(
+      settings.twoFactorSecret,
+      this.getTwoFactorKey(),
+    );
     const isValid = speakeasy.totp.verify({
-      secret: settings.twoFactorSecret,
+      secret,
       encoding: 'base32',
       token,
     });
@@ -263,10 +314,24 @@ export class SecurityService {
     );
   }
 
-  async getActiveSessions(userId: string): Promise<UserSession[]> {
+  async getActiveSessions(
+    userId: string,
+  ): Promise<Omit<UserSession, 'tokenHash'>[]> {
     return this.prisma.userSession.findMany({
       where: { userId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        userId: true,
+        deviceId: true,
+        ipAddress: true,
+        userAgent: true,
+        expiresAt: true,
+        createdAt: true,
+        revokedAt: true,
+        isActive: true,
+        lastAccessed: true,
+      },
     });
   }
 
@@ -284,9 +349,9 @@ export class SecurityService {
       data: { revokedAt: new Date() },
     });
 
-    if (session.token) {
-      await this.tokenBlacklistService.addToBlacklist(
-        session.token,
+    if (session.tokenHash) {
+      await this.tokenBlacklistService.blacklistHashedToken(
+        session.tokenHash,
         7 * 24 * 60 * 60,
       );
     }
@@ -326,11 +391,11 @@ export class SecurityService {
       where: { userId: user.id },
       create: {
         userId: user.id,
-        token: verificationToken,
+        tokenHash: hashOpaqueToken(verificationToken),
         expiresAt,
       },
       update: {
-        token: verificationToken,
+        tokenHash: hashOpaqueToken(verificationToken),
         expiresAt,
         createdAt: new Date(),
       },
@@ -362,7 +427,10 @@ export class SecurityService {
       });
     } catch (error) {
       await this.prisma.emailVerificationToken.deleteMany({
-        where: { userId: user.id, token: verificationToken },
+        where: {
+          userId: user.id,
+          tokenHash: hashOpaqueToken(verificationToken),
+        },
       });
       this.logger.error(
         'Email verification delivery failed.',
@@ -378,7 +446,7 @@ export class SecurityService {
 
   async verifyEmail(token: string): Promise<void> {
     const emailToken = await this.prisma.emailVerificationToken.findUnique({
-      where: { token },
+      where: { tokenHash: hashOpaqueToken(token) },
       include: { user: true },
     });
 
@@ -613,7 +681,7 @@ export class SecurityService {
         revokedAt: null,
         expiresAt: { gt: now },
       },
-      select: { token: true },
+      select: { tokenHash: true },
     });
 
     await this.prisma.$transaction(async transaction => {
@@ -650,8 +718,8 @@ export class SecurityService {
     });
 
     await Promise.all(
-      activeSessions.map(({ token: sessionToken }) =>
-        this.tokenBlacklistService.blacklistToken(sessionToken),
+      activeSessions.map(({ tokenHash }) =>
+        this.tokenBlacklistService.blacklistHashedToken(tokenHash),
       ),
     );
   }
