@@ -74,6 +74,32 @@ export const StudyDashboard: React.FC = () => {
     staleTime: 60 * 1000,
     meta: { persist: Boolean(userId) },
   });
+  const { data: scheduleAnalytics } = useQuery({
+    queryKey: ['schedule-analytics', userId, todayKey],
+    queryFn: async () => {
+      const monthStart = new Date();
+      monthStart.setDate(monthStart.getDate() - 30);
+      monthStart.setHours(0, 0, 0, 0);
+      const response = await apiService.get<{
+        scheduledSessions: number;
+        completedSessions: number;
+        missedSessions: number;
+        completionRate: number;
+        plannedMinutes: number;
+        actualMinutes: number;
+        goalLinkedSessions: number;
+      }>('/study/schedule-analytics', {
+        params: {
+          startDate: monthStart.toISOString(),
+          endDate: new Date().toISOString(),
+        },
+      });
+      return response.data;
+    },
+    enabled: Boolean(userId),
+    staleTime: 60 * 1000,
+    meta: { persist: Boolean(userId) },
+  });
   const {
     data: dashboard,
     isLoading,
@@ -296,6 +322,22 @@ export const StudyDashboard: React.FC = () => {
           </p>
         )}
       </section>
+
+      {scheduleAnalytics && (
+        <section aria-label="Schedule analytics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            ['Completion', `${scheduleAnalytics.completionRate}%`],
+            ['Missed', String(scheduleAnalytics.missedSessions)],
+            ['Goal-linked', String(scheduleAnalytics.goalLinkedSessions)],
+            ['Actual / planned', `${scheduleAnalytics.actualMinutes}m / ${scheduleAnalytics.plannedMinutes}m`],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-border bg-card p-4">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section aria-labelledby="study-connections" className="space-y-3">
         <div>

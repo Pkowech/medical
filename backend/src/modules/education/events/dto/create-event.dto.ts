@@ -129,6 +129,21 @@ export class CreateEventDto {
   @IsString()
   @IsOptional()
   learningPathId?: string;
+
+  @ApiPropertyOptional({ description: 'Related unit ID (ID-Reference)' })
+  @IsString()
+  @IsOptional()
+  unitId?: string;
+
+  @ApiPropertyOptional({ description: 'Related learning goal ID (ID-Reference)' })
+  @IsString()
+  @IsOptional()
+  goalId?: string;
+
+  @ApiPropertyOptional({ description: 'Related study session ID (ID-Reference)' })
+  @IsString()
+  @IsOptional()
+  studySessionId?: string;
 }
 
 export class UpdateEventDto {

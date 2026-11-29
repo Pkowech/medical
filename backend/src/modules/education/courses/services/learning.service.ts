@@ -26,6 +26,7 @@ import { getErrorMessage, getErrorStack } from '#common/utils/error.utils';
 import { LearningAnalyticsService } from '../../../ai-analytics/services/learning-analytics.service';
 import { StudyAnalyticsService } from '../../../ai-analytics/services/study-analytics.service';
 import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
+import { LearningPathIntegrationService } from './learning-path-integration.service';
 
 @Injectable()
 export class LearningService {
@@ -38,6 +39,7 @@ export class LearningService {
     private readonly learningPathProgressService: LearningPathProgressService,
     private readonly learningAnalyticsService: LearningAnalyticsService,
     private readonly studyAnalyticsService: StudyAnalyticsService,
+    private readonly learningPathIntegrationService: LearningPathIntegrationService,
   ) {}
 
   async enrollInCourse(userId: string, courseId: string): Promise<void> {
@@ -199,6 +201,11 @@ export class LearningService {
           );
 
         if (courseProgress) {
+          await this.learningPathIntegrationService.syncCourseProgress(
+            userId,
+            courseId,
+            progressData,
+          );
           result = {
             type: 'course',
             currentValue: courseProgress.progressPercentage,

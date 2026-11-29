@@ -47,12 +47,14 @@ export class StudyController {
     body: {
       topicId?: string;
       context?: { type: 'course' | 'unit' | 'topic' | 'material'; id: string };
+      scheduledEventId?: string;
     },
   ) {
     return this.studyService.startStudySession(
       user.id,
       body.context,
       body.topicId,
+      body.scheduledEventId,
     );
   }
 
@@ -97,6 +99,19 @@ export class StudyController {
   @Roles(Role.student)
   async getStudyStats(@CurrentUser() user: User) {
     return this.studyService.getStudyStats(user.id);
+  }
+  @Get('schedule-analytics')
+  @Roles(Role.student)
+  async getScheduleAnalytics(
+    @CurrentUser() user: User,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.studyService.getScheduleAnalytics(
+      user.id,
+      startDate ? new Date(startDate) : undefined,
+      endDate ? new Date(endDate) : undefined,
+    );
   }
   @Get('reviews/due')
   @Roles(Role.student)

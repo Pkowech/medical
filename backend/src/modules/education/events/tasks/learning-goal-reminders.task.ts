@@ -97,7 +97,7 @@ export class LearningGoalRemindersTask {
           {
             goalId: goal.id,
             type: 'goal_reminder',
-            actionUrl: `/goals?goalId=${encodeURIComponent(goal.id)}`,
+            actionUrl: `/study-planner/goals?goalId=${encodeURIComponent(goal.id)}`,
           },
           NotificationPriority.medium,
           true,

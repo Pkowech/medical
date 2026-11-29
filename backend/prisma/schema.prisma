@@ -1673,6 +1673,9 @@ model ScheduleEvent {
   reminders         Int[]    @default([15, 1440])
   attendees         String[] @default([])
   metadata          Json?
+  goalId            String?  @map("goal_id")
+  studySessionId    String?  @map("study_session_id")
+  unitId            String?  @map("unit_id")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
   topicId           String?  @map("topic_id")
@@ -1688,6 +1691,9 @@ model ScheduleEvent {
   @@index([topicId])
   @@index([courseId])
   @@index([learningPathId])
+  @@index([goalId])
+  @@index([studySessionId])
+  @@index([unitId])
   @@map("schedule_events")
 }
 

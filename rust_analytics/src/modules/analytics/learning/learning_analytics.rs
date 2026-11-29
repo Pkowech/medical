@@ -248,6 +248,45 @@ pub struct CourseStatsResult {
     pub average_course_progress: f32,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleAnalytics {
+    pub scheduled_sessions: i32,
+    pub completed_sessions: i32,
+    pub missed_sessions: i32,
+    pub completion_rate: f32,
+    pub planned_minutes: i32,
+    pub actual_minutes: i32,
+    pub goal_linked_sessions: i32,
+}
+
+impl ScheduleAnalytics {
+    pub fn calculate(
+        scheduled_sessions: i32,
+        completed_sessions: i32,
+        missed_sessions: i32,
+        planned_minutes: i32,
+        actual_minutes: i32,
+        goal_linked_sessions: i32,
+    ) -> Self {
+        let scheduled_sessions = scheduled_sessions.max(0);
+        let completed_sessions = completed_sessions.clamp(0, scheduled_sessions);
+        let completion_rate = if scheduled_sessions == 0 {
+            0.0
+        } else {
+            (completed_sessions as f32 / scheduled_sessions as f32) * 100.0
+        };
+        Self {
+            scheduled_sessions,
+            completed_sessions,
+            missed_sessions: missed_sessions.max(0),
+            completion_rate,
+            planned_minutes: planned_minutes.max(0),
+            actual_minutes: actual_minutes.max(0),
+            goal_linked_sessions: goal_linked_sessions.max(0),
+        }
+    }
+}
+
 // ============================================================================
 // Learning Path Progress Types
 // ============================================================================

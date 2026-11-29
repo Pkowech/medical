@@ -73,6 +73,9 @@ export class EventsService {
         topicId: data.topicId,
         courseId: data.courseId,
         learningPathId: data.learningPathId,
+        unitId: data.unitId,
+        goalId: data.goalId,
+        studySessionId: data.studySessionId,
       },
     });
   }
@@ -208,6 +211,15 @@ export class EventsService {
     }
     if (data.learningPathId !== undefined) {
       updateData.learningPathId = data.learningPathId;
+    }
+    if (data.unitId !== undefined) {
+      updateData.unitId = data.unitId;
+    }
+    if (data.goalId !== undefined) {
+      updateData.goalId = data.goalId;
+    }
+    if (data.studySessionId !== undefined) {
+      updateData.studySessionId = data.studySessionId;
     }
 
     const date = data.date !== undefined ? new Date(data.date) : event.date;

@@ -43,7 +43,8 @@ export const useStudy = () => {
 
   const startSession = useCallback(async (
     context?: StudySessionContext | string,
-    contextType: StudySessionContext['type'] = 'topic'
+    contextType: StudySessionContext['type'] = 'topic',
+    scheduledEventId?: string,
   ): Promise<StudySessionInternal | null> => {
     if (!user?.id) return null;
     
@@ -51,7 +52,10 @@ export const useStudy = () => {
       const sessionContext = typeof context === 'string'
         ? { type: contextType, id: context }
         : context;
-      const payload = sessionContext ? { context: sessionContext } : {};
+      const payload = {
+        ...(sessionContext ? { context: sessionContext } : {}),
+        ...(scheduledEventId ? { scheduledEventId } : {}),
+      };
 
       const response = await apiService.post<StudySession>('/study/session/start', payload);
       const session = response.data;
@@ -122,6 +126,10 @@ export const useStudy = () => {
             queryClient.invalidateQueries({ queryKey: ['studyResume', user.id] }),
             queryClient.invalidateQueries({ queryKey: ['courses'] }),
             queryClient.invalidateQueries({ queryKey: ['unit'] }),
+            queryClient.invalidateQueries({ queryKey: ['course-overview-schedule', user.id] }),
+            queryClient.invalidateQueries({ queryKey: ['course-overview-goals', user.id] }),
+            queryClient.invalidateQueries({ queryKey: ['course-roadmap-schedule', user.id] }),
+            queryClient.invalidateQueries({ queryKey: ['course-roadmap-goals', user.id] }),
           ]);
         }
         return endedSession;

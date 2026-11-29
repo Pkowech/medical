@@ -82,7 +82,7 @@ export class ScheduleEventRemindersTask {
           {
             eventId: event.id,
             reminderMinutes,
-            actionUrl: '/schedule',
+            actionUrl: '/study-planner/schedule',
           },
           event.priority >= 3
             ? NotificationPriority.high

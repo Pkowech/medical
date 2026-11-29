@@ -67,6 +67,7 @@ export function CourseOverview() {
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleDuration, setScheduleDuration] = useState(45);
   const [scheduleTopicId, setScheduleTopicId] = useState('');
+  const [scheduleGoalId, setScheduleGoalId] = useState('');
   const [scheduleError, setScheduleError] = useState('');
   const [scheduledStart, setScheduledStart] = useState(getNextStudyStart);
 
@@ -282,7 +283,6 @@ export function CourseOverview() {
     const hasTopicProgress = (unit.topics || []).some(topic => {
       const item = topicProgress.get(String(topic.id));
       return item?.masteryUnlocked === true
-        || item?.status === 'inProgress'
         || (typeof item?.progressPercentage === 'number' && item.progressPercentage > 0);
     });
     return hasUnitProgress || hasTopicProgress;
@@ -347,6 +347,7 @@ export function CourseOverview() {
         ? continueTopicId || ''
         : '',
     );
+    setScheduleGoalId('');
     setScheduleDuration(45);
     setScheduleError('');
     setShowScheduleDialog(true);
@@ -389,6 +390,8 @@ export function CourseOverview() {
         location: 'Study Planner',
         courseId: String(course.id),
         topicId: selectedTopic?.id,
+        unitId: selectedTopic?.unitId,
+        goalId: scheduleGoalId || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: ['course-overview-schedule', user?.id] });
       await queryClient.invalidateQueries({ queryKey: ['course-roadmap-schedule', user?.id, course.id] });
@@ -796,6 +799,24 @@ export function CourseOverview() {
                 ))}
               </select>
             </div>
+            {courseGoals.length > 0 && (
+              <div>
+                <label htmlFor="course-study-goal" className="mb-1 block text-sm font-medium text-foreground">
+                  Link to goal
+                </label>
+                <select
+                  id="course-study-goal"
+                  value={scheduleGoalId}
+                  onChange={event => setScheduleGoalId(event.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="">No goal</option>
+                  {courseGoals.map(goal => (
+                    <option key={goal.id} value={goal.id}>{goal.title}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="course-study-start" className="mb-1 block text-sm font-medium text-foreground">

@@ -43,7 +43,12 @@ interface ActiveCourseSessionSummary {
 interface CourseStudySessionContextValue {
   activeSession: ActiveCourseSessionSummary | null;
   isEnding: boolean;
-  ensureCourseSession: (courseId: string, topicId: string, topicTitle: string) => Promise<void>;
+  ensureCourseSession: (
+    courseId: string,
+    topicId: string,
+    topicTitle: string,
+    scheduledEventId?: string,
+  ) => Promise<void>;
   updateSessionNotes: (notes: string) => void;
   recordCourseActivity: (
     type: StudySessionActivity['type'],
@@ -65,6 +70,7 @@ interface PendingCourseSession {
   courseId: string;
   topicId: string;
   topicTitle: string;
+  scheduledEventId?: string;
 }
 
 function isMeaningfulStudyActivity(type: StudySessionActivity['type']): boolean {
@@ -227,7 +233,11 @@ function CourseStudySessionStateProvider({
     if (isStartingRef.current) return;
     isStartingRef.current = true;
     try {
-      const session = await startSession({ type: 'topic', id: pending.topicId });
+      const session = await startSession(
+        { type: 'topic', id: pending.topicId },
+        'topic',
+        pending.scheduledEventId,
+      );
       if (!session) {
         toast.error('Could not start a study session for this topic.');
         return;
@@ -593,10 +603,11 @@ function CourseStudySessionStateProvider({
     courseId: string,
     topicId: string,
     topicTitle: string,
+    scheduledEventId?: string,
   ) => {
     if (!userId || sessionReadyUserId !== userId) return;
 
-    const pending = { courseId, topicId, topicTitle };
+    const pending = { courseId, topicId, topicTitle, scheduledEventId };
     pendingCourseSessionRef.current = pending;
     const currentSession = activeSessionRef.current;
     if (currentSession?.courseId === courseId) {

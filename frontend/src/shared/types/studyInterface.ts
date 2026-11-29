@@ -100,6 +100,7 @@ export interface ScheduleEvent {
   topicId?: string | null;
   learningPathId?: string | null;
   goalId?: string;
+  studySessionId?: string;
   metadata?: Record<string, unknown>;
   
   // Recurring events

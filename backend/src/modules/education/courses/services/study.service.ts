@@ -6,9 +6,13 @@ import {
   User,
   Progress,
   UserActivityType,
+  GoalCategory,
+  ProgressEntryType,
 } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common/exceptions/bad-request.exception';
 import { ProgressService } from '../services/progress.service';
+import { LearningGoalsService } from './learning-goals.service';
+import { getGoalTargetCriteria } from '../utils/learning-goal-progress';
 import { StudyAnalyticsService } from '#modules/ai-analytics/services/study-analytics.service';
 import { LearningAnalyticsService } from '#modules/ai-analytics/services/learning-analytics.service';
 import { LearningRecommendation, StudyActivity, StudyStats } from '#common/dto';
@@ -29,6 +33,7 @@ export class StudyService {
     private readonly progressService: ProgressService,
     private readonly studyAnalyticsService: StudyAnalyticsService,
     private readonly learningAnalyticsService: LearningAnalyticsService,
+    private readonly learningGoalsService: LearningGoalsService,
   ) {}
 
   async getTopicsByCategory(category: string): Promise<Topic[]> {
@@ -63,6 +68,7 @@ export class StudyService {
     userId: string,
     context?: { type: 'course' | 'unit' | 'topic' | 'material'; id: string },
     topicId?: string, // Legacy support
+    scheduledEventId?: string,
   ): Promise<StudySession> {
     if (!userId) {
       throw new BadRequestException('User ID is required');
@@ -109,7 +115,28 @@ export class StudyService {
       if (!topic) throw new NotFoundException('Topic not found');
     }
 
-    return this.prisma.studySession.create({
+    if (scheduledEventId) {
+      const scheduledEvent = await this.prisma.scheduleEvent.findFirst({
+        where: {
+          id: scheduledEventId,
+          OR: [{ userId }, { userId: null }],
+          type: 'study',
+          completed: false,
+          status: { notIn: ['completed', 'cancelled'] },
+        },
+      });
+      if (!scheduledEvent) {
+        throw new BadRequestException('Scheduled study event not found');
+      }
+      if (scheduledEvent.studySessionId) {
+        throw new BadRequestException('This scheduled study event is already in progress');
+      }
+      metadata.scheduledEventId = scheduledEvent.id;
+      metadata.goalId = scheduledEvent.goalId;
+      metadata.courseId = scheduledEvent.courseId;
+    }
+
+    const createdSession = await this.prisma.studySession.create({
       data: {
         userId,
         topicId: resolvedTopicId,
@@ -121,6 +148,13 @@ export class StudyService {
         metadata,
       },
     });
+    if (scheduledEventId) {
+      await this.prisma.scheduleEvent.update({
+        where: { id: scheduledEventId },
+        data: { studySessionId: createdSession.id },
+      });
+    }
+    return createdSession;
   }
 
   private async getNextTopicForUnit(
@@ -466,8 +500,88 @@ export class StudyService {
       }
       return currentSession;
     }
+    await this.syncScheduledStudySession(
+      userId,
+      session,
+      endedSession,
+      courseId,
+      duration,
+      isValid,
+    );
     await this.progressService.invalidateUserProgressCache(userId);
     return endedSession;
+  }
+
+  private async syncScheduledStudySession(
+    userId: string,
+    session: StudySession,
+    endedSession: StudySession,
+    courseId: string | undefined,
+    durationMinutes: number,
+    isValid: boolean,
+  ): Promise<void> {
+    const sessionMetadata =
+      session.metadata && typeof session.metadata === 'object'
+        ? (session.metadata as Record<string, unknown>)
+        : {};
+    const scheduledEventId =
+      typeof sessionMetadata.scheduledEventId === 'string'
+        ? sessionMetadata.scheduledEventId
+        : undefined;
+
+    const scheduledEvent = await this.prisma.scheduleEvent.findFirst({
+      where: {
+        OR: [
+          ...(scheduledEventId ? [{ id: scheduledEventId }] : []),
+          { studySessionId: session.id },
+        ],
+        userId,
+      },
+    });
+    if (!scheduledEvent) return;
+
+    await this.prisma.scheduleEvent.update({
+      where: { id: scheduledEvent.id },
+      data: {
+        studySessionId: session.id,
+        completed: isValid,
+        status: isValid ? 'completed' : 'pending',
+      },
+    });
+
+    if (!isValid || durationMinutes <= 0) return;
+    const goalId =
+      scheduledEvent.goalId ??
+      (typeof sessionMetadata.goalId === 'string'
+        ? sessionMetadata.goalId
+        : undefined);
+    if (goalId) {
+      const goal = await this.prisma.learningGoal.findFirst({
+        where: { id: goalId, userId },
+      });
+      if (
+        goal &&
+        goal.category === GoalCategory.study_time
+      ) {
+        const currentValue =
+          Number(getGoalTargetCriteria(goal.metadata).currentValue) || 0;
+        await this.learningGoalsService.addProgressEntry(
+          goal.id,
+          userId,
+          {
+            entryType: ProgressEntryType.automatic,
+            progressValue: currentValue + durationMinutes,
+            notes: `Scheduled study session completed: ${endedSession.id}`,
+            metadata: {
+              source: 'scheduled_study_session',
+              courseId,
+              studySessionId: endedSession.id,
+              scheduledEventId: scheduledEvent.id,
+            },
+          },
+        );
+      }
+    }
   }
 
   private async ensureTopicReviewCards(
@@ -526,6 +640,97 @@ export class StudyService {
         });
       }
     });
+  }
+
+  async getScheduleAnalytics(
+    userId: string,
+    startDate?: Date,
+    endDate?: Date,
+  ): Promise<{
+    scheduledSessions: number;
+    completedSessions: number;
+    missedSessions: number;
+    completionRate: number;
+    plannedMinutes: number;
+    actualMinutes: number;
+    goalLinkedSessions: number;
+  }> {
+    if (
+      (startDate && Number.isNaN(startDate.getTime())) ||
+      (endDate && Number.isNaN(endDate.getTime())) ||
+      (startDate && endDate && endDate < startDate)
+    ) {
+      throw new BadRequestException('A valid schedule analytics range is required');
+    }
+    const now = new Date();
+    const rangeStart = startDate ?? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const rangeEnd = endDate ?? now;
+
+    const [events, sessions] = await Promise.all([
+      this.prisma.scheduleEvent.findMany({
+        where: {
+          userId,
+          type: 'study',
+          date: { gte: rangeStart, lte: rangeEnd },
+        },
+        select: {
+          id: true,
+          date: true,
+          endDate: true,
+          completed: true,
+          status: true,
+          goalId: true,
+        },
+      }),
+      this.prisma.studySession.findMany({
+        where: {
+          userId,
+          isValid: true,
+          endTime: { not: null, gte: rangeStart, lte: rangeEnd },
+        },
+        select: { duration: true },
+      }),
+    ]);
+
+    const scheduledSessions = events.length;
+    const completedSessions = events.filter(
+      event => event.completed || event.status === 'completed',
+    ).length;
+    const missedSessions = events.filter(
+      event =>
+        !event.completed &&
+        event.status !== 'cancelled' &&
+        event.status !== 'completed' &&
+        event.endDate < now,
+    ).length;
+    const plannedMinutes = events.reduce(
+      (total, event) =>
+        total +
+        Math.max(
+          0,
+          Math.round((event.endDate.getTime() - event.date.getTime()) / 60000),
+        ),
+      0,
+    );
+    const actualMinutes = sessions.reduce(
+      (total, session) => total + Math.max(0, session.duration ?? 0),
+      0,
+    );
+    const goalLinkedSessions = events.filter(event => !!event.goalId).length;
+    const completionRate =
+      scheduledSessions > 0
+        ? Math.round((completedSessions / scheduledSessions) * 100)
+        : 0;
+
+    return {
+      scheduledSessions,
+      completedSessions,
+      missedSessions,
+      completionRate,
+      plannedMinutes,
+      actualMinutes,
+      goalLinkedSessions,
+    };
   }
 
   async getStudyStats(userId: string): Promise<StudyStats> {

@@ -65,6 +65,57 @@ const safeString = (val: unknown, fallback = ''): string => {
   }
 };
 
+const expandRecurringEvents = (
+  events: ScheduleEvent[],
+  startDate?: Date,
+  endDate?: Date,
+): ScheduleEvent[] => {
+  const rangeStart = startDate ?? new Date();
+  const rangeEnd =
+    endDate ?? new Date(rangeStart.getTime() + 365 * 24 * 60 * 60 * 1000);
+
+  return events.flatMap(event => {
+    if (!event.isRecurring || !event.recurrencePattern) return [event];
+    const pattern = event.recurrencePattern;
+    const instances: ScheduleEvent[] = [];
+    const duration = Math.max(0, event.endDate.getTime() - event.date.getTime());
+    const limit = pattern.endDate
+      ? new Date(Math.min(pattern.endDate.getTime(), rangeEnd.getTime()))
+      : rangeEnd;
+    const cursor = new Date(event.date);
+
+    while (cursor <= limit) {
+      if (cursor >= rangeStart && cursor <= rangeEnd) {
+        const start = new Date(cursor);
+        instances.push({
+          ...event,
+          id: `${event.id}:${start.toISOString()}`,
+          date: start,
+          endDate: new Date(start.getTime() + duration),
+        });
+      }
+      if (pattern.frequency === 'daily') {
+        cursor.setDate(cursor.getDate() + 1);
+      } else if (pattern.frequency === 'weekly') {
+        const days = pattern.daysOfWeek?.length
+          ? pattern.daysOfWeek
+          : [cursor.getDay()];
+        const currentIndex = cursor.getDay();
+        const nextDay = days
+          .map(day => (day - currentIndex + 7) % 7 || 7)
+          .sort((a, b) => a - b)[0];
+        cursor.setDate(cursor.getDate() + nextDay);
+      } else if (pattern.frequency === 'monthly') {
+        cursor.setMonth(cursor.getMonth() + 1);
+      } else {
+        cursor.setFullYear(cursor.getFullYear() + 1);
+      }
+    }
+
+    return instances;
+  });
+};
+
 const scheduleService = {
   async getSessions(
     userId?: string,
@@ -107,8 +158,9 @@ const scheduleService = {
       });
     });
 
+    const expandedEvents = expandRecurringEvents(allEvents, _startDate, _endDate);
     const seen = new Set<string>();
-    const events = allEvents.filter(event => {
+    const events = expandedEvents.filter(event => {
       if (!event.id) return true;
       if (seen.has(event.id)) return false;
       seen.add(event.id);
@@ -260,7 +312,33 @@ const scheduleService = {
                 : typeof metadata.learningPathId === 'string'
                   ? metadata.learningPathId
                   : null,
-            goalId: typeof metadata.goalId === 'string' ? metadata.goalId : undefined,
+            goalId:
+              typeof s.goalId === 'string'
+                ? s.goalId
+                : typeof metadata.goalId === 'string'
+                  ? metadata.goalId
+                  : undefined,
+            unitId: typeof s.unitId === 'string'
+              ? s.unitId
+              : typeof metadata.unitId === 'string'
+                ? metadata.unitId
+                : null,
+            studySessionId: typeof s.studySessionId === 'string'
+              ? s.studySessionId
+              : typeof metadata.studySessionId === 'string'
+                ? metadata.studySessionId
+                : undefined,
+            isRecurring: !!s.isRecurring,
+            recurrencePattern:
+              s.recurrencePattern && typeof s.recurrencePattern === 'object'
+                ? {
+                    ...(s.recurrencePattern as ScheduleEvent['recurrencePattern']),
+                    endDate:
+                      (s.recurrencePattern as { endDate?: unknown }).endDate
+                        ? parseDate((s.recurrencePattern as { endDate: unknown }).endDate) ?? undefined
+                        : undefined,
+                  }
+                : undefined,
           } as ScheduleEvent;
         })
         .filter(Boolean) as ScheduleEvent[];
@@ -433,6 +511,14 @@ const scheduleService = {
         courseId: typeof d.courseId === 'string' ? d.courseId : null,
         topicId: typeof d.topicId === 'string' ? d.topicId : null,
         learningPathId: typeof d.learningPathId === 'string' ? d.learningPathId : null,
+        unitId: typeof d.unitId === 'string' ? d.unitId : null,
+        goalId: typeof d.goalId === 'string' ? d.goalId : undefined,
+        studySessionId: typeof d.studySessionId === 'string' ? d.studySessionId : undefined,
+        unitId: typeof d.unitId === 'string' ? d.unitId : event.unitId ?? null,
+        goalId: typeof d.goalId === 'string' ? d.goalId : event.goalId,
+        studySessionId: typeof d.studySessionId === 'string'
+          ? d.studySessionId
+          : event.studySessionId,
         status: safeString(d.status, 'pending'),
         completed: Boolean(d.completed),
       } as ScheduleEvent;
@@ -473,6 +559,9 @@ const scheduleService = {
         courseId: event.courseId,
         topicId: event.topicId,
         learningPathId: event.learningPathId,
+        unitId: event.unitId,
+        goalId: event.goalId,
+        studySessionId: event.studySessionId,
       };
 
       // Debug: log payload before sending to help diagnose server 500s
@@ -573,6 +662,11 @@ const scheduleService = {
         topicId: typeof d.topicId === 'string' ? d.topicId : (event.topicId ?? null),
         learningPathId:
           typeof d.learningPathId === 'string' ? d.learningPathId : (event.learningPathId ?? null),
+        goalId: typeof d.goalId === 'string' ? d.goalId : event.goalId,
+        studySessionId:
+          typeof d.studySessionId === 'string'
+            ? d.studySessionId
+            : event.studySessionId,
         metadata:
           d.metadata && typeof d.metadata === 'object'
             ? (d.metadata as Record<string, unknown>)
