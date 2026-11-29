@@ -110,6 +110,7 @@ export interface ScheduleEvent {
     endDate?: Date;
     daysOfWeek?: number[]; // 0=Sunday, 1=Monday, etc.
   };
+  /** Frontend-only source details for an expanded recurring occurrence. */
   recurrenceInstance?: {
     eventId: string;
     baseDate: Date;

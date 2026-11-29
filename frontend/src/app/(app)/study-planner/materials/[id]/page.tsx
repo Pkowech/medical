@@ -76,7 +76,7 @@ export default function MaterialViewPage() {
   const materialBookmarkKey = `material:${materialId}`;
   const isBookmarked = bookmarks.includes(materialBookmarkKey);
   const materialsReturnUrl = materialCourseId
-    ? `/courses/${encodeURIComponent(materialCourseId)}?tab=materials&scope=enrolled`
+    ? `/courses/${encodeURIComponent(materialCourseId)}?scope=enrolled#course-learning-materials`
     : '/knowledge-vault';
 
   const loadMaterialNotes = useCallback(async () => {

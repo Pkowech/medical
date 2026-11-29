@@ -43,6 +43,13 @@ export function EventCard({
   
   const isOverdue = isEventOverdue(event);
   const categoryStyle = getCategoryStyle(event.category);
+  const completionLabel = event.isRecurring
+    ? event.completed
+      ? 'Mark entire series as incomplete'
+      : 'Mark entire series as complete'
+    : event.completed
+      ? 'Mark as incomplete'
+      : 'Mark as complete';
 
   return (
     <div
@@ -99,17 +106,11 @@ export function EventCard({
         {/* Completion Button */}
         {onToggleCompletion && event.status !== 'cancelled' && (
           <button
+            type="button"
             onClick={() => onToggleCompletion(event)}
             className="ml-2 p-1 hover:bg-muted rounded"
-            title={
-              event.isRecurring
-                ? event.completed
-                  ? 'Mark entire series as incomplete'
-                  : 'Mark entire series as complete'
-                : event.completed
-                  ? 'Mark as incomplete'
-                  : 'Mark as complete'
-            }
+            aria-label={completionLabel}
+            title={completionLabel}
           >
             {event.completed ? (
               <CheckCircle className="w-5 h-5 text-green-600" />

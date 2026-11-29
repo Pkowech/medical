@@ -34,46 +34,53 @@ def test_course_materials_use_the_course_hub_and_preserve_scope():
     courses = read_frontend("src/features/courses/components/courses-dashboard.tsx")
     material_reader = read_frontend("src/app/(app)/study-planner/materials/[id]/page.tsx")
 
-    assert 'aria-label="Course sections"' in overview
+    assert 'aria-label="Course sections"' not in overview
+    assert "activeTab" not in overview
     assert '<MaterialsDashboard' in overview
+    assert overview.count('<MaterialsDashboard') == 1
     assert 'scope={materialScope}' in overview
+    assert 'onOpenUnit={openCourseUnit}' in overview
     assert "<Suspense fallback={<LoadingSpinner />}>" in course_route
+    assert "id={embedded ? 'course-learning-materials' : undefined}" in dashboard
     assert "embeddedCourseId || searchParams.get('courseId')" in dashboard
     assert "requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled'" in dashboard
-    assert "`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=" in dashboard
-    assert "`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=enrolled`" in courses
-    assert "`/courses/${encodeURIComponent(materialCourseId)}?tab=materials&scope=enrolled`" in material_reader
+    assert "`/courses/${encodeURIComponent(course.id)}?scope=" in dashboard
+    assert "#course-learning-materials`" in dashboard
+    assert "`/courses/${encodeURIComponent(course.id)}?scope=enrolled#course-learning-materials`" in courses
+    assert "`/courses/${encodeURIComponent(materialCourseId)}?scope=enrolled#course-learning-materials`" in material_reader
 
 
 def test_legacy_course_filtered_materials_url_redirects_to_the_course_hub():
     dashboard = read_frontend("src/features/materials/components/materials-dashboard.tsx")
 
     assert "if (embedded || !requestedCourseId) return;" in dashboard
-    assert "`/courses/${encodeURIComponent(requestedCourseId)}?tab=materials&scope=${scope}`" in dashboard
+    assert "`/courses/${encodeURIComponent(requestedCourseId)}?scope=${scope}#course-learning-materials`" in dashboard
     assert "if (requestedCourseId && !embedded) return null;" in dashboard
     assert "if (embedded || requestedCourseId) return;" in dashboard
 
 
 def test_class_roadmap_shows_unit_statuses_and_resumes_the_next_topic():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
+    materials = read_frontend("src/features/materials/components/materials-dashboard.tsx")
 
-    assert "Learning roadmap" in overview
     assert "course.units || []" in overview
-    assert "const isInProgress = hasUnitStarted(unit) && !isCompleted;" in overview
-    assert "'Not started'" in overview
     assert "typeof enrolledUnit?.progressPercentage === 'number'" in overview
-    assert "'Start unit'" in overview
-    assert "<article" in overview
+    assert "unitProgressPercentage > 0" in materials
+    assert "const unitStatus = unitIsComplete" in materials
+    assert "'Not started'" in materials
+    assert "progress?.masteryUnlocked === true" in materials
+    assert "if (!enrolledUnitIds.has(unitId))" in overview
+    assert "onOpenUnit(unitId, topicId)" in materials
     assert "router.push(" in overview
     assert "const topicQuery = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';" in overview
-    assert "isActive ? nextTopicByUnitId.get(String(unit.id)) : undefined" in overview
+    assert "topicId ?? (activeUnitIds.has(unitId) ? nextTopicByUnitId.get(unitId) : undefined)" in overview
 
 
 def test_course_overview_empty_and_error_states_offer_clear_next_steps():
     overview = read_frontend("src/features/courses/components/CourseOverview.tsx")
+    materials = read_frontend("src/features/materials/components/materials-dashboard.tsx")
 
-    assert "No learning units available" in overview
-    assert "Browse courses" in overview
+    assert "No units in this course yet" in materials
     assert "refetch: refetchCourse" in overview
     assert "Unable to load this course." in overview
 
@@ -87,7 +94,7 @@ def test_course_overview_prioritizes_resuming_study_over_planning():
     assert "Continue studying" in overview
     assert "Start course" in overview
     assert "nextTopicByUnitId.get(String(continueUnit.id))" in overview
-    assert 'aria-labelledby="course-units-heading"' in overview
+    assert 'id="course-overview-heading"' in overview
     assert "A study cycle for this course" not in overview
     assert "Plan this course" not in overview
     assert overview.count("onClick={openScheduleDialog}") == 1

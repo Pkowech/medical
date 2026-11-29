@@ -9,9 +9,6 @@ import {
   BookOpen,
   CalendarClock,
   ChevronRight,
-  Circle,
-  CircleCheck,
-  Clock,
   PlayCircle,
   Plus,
   Sparkles,
@@ -22,7 +19,6 @@ import { toast } from 'sonner';
 import { courseService } from '@/features/courses/services/courseService';
 import {
   getTopicCompletionPercentage,
-  getUnitCompletionPercentage,
 } from '@/features/courses/utils/course-progress';
 import scheduleService, {
   getScheduleErrorMessage,
@@ -83,17 +79,11 @@ export function CourseOverview() {
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const { setHeader } = usePageHeader();
-  const activeTab = searchParams.get('tab') === 'materials' ? 'materials' : 'overview';
   const requestedScope = searchParams.get('scope');
   const materialScope =
     requestedScope === 'owned' || requestedScope === 'shared' || requestedScope === 'enrolled'
       ? requestedScope
       : 'enrolled';
-  const coursePath = `/courses/${encodeURIComponent(courseId)}`;
-  const overviewPath = requestedScope
-    ? `${coursePath}?scope=${encodeURIComponent(materialScope)}`
-    : coursePath;
-  const materialsPath = `${coursePath}?tab=materials&scope=${encodeURIComponent(materialScope)}`;
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showGoalWizard, setShowGoalWizard] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
@@ -156,7 +146,7 @@ export function CourseOverview() {
         pathType?: string;
       }>;
     },
-    enabled: Boolean(courseId && activeTab === 'overview'),
+    enabled: Boolean(courseId),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -165,7 +155,7 @@ export function CourseOverview() {
   const { data: activeUnits = [] } = useQuery<Array<Record<string, unknown>>>({
     queryKey: ['course-overview-active-units', courseId, user?.id],
     queryFn: () => courseService.getEnrolledUnits(),
-    enabled: Boolean(courseId && user?.id && activeTab === 'overview'),
+    enabled: Boolean(courseId && user?.id),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -178,7 +168,7 @@ export function CourseOverview() {
   } = useQuery<ScheduleFetchResult>({
     queryKey: ['course-overview-schedule', user?.id],
     queryFn: () => scheduleService.getSessions(user?.id),
-    enabled: Boolean(user?.id && activeTab === 'overview'),
+    enabled: Boolean(user?.id),
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -228,7 +218,7 @@ export function CourseOverview() {
       }
       throw new Error('The active goals response was invalid.');
     },
-    enabled: Boolean(courseId && user?.id && activeTab === 'overview'),
+    enabled: Boolean(courseId && user?.id),
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -424,6 +414,21 @@ export function CourseOverview() {
       `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}${topicQuery}`
     );
   };
+  const openCourseUnit = (unitId: string, topicId?: string) => {
+    if (!user) {
+      router.push(`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`);
+      return;
+    }
+
+    if (!enrolledUnitIds.has(unitId)) {
+      setShowEnrollment(true);
+      return;
+    }
+
+    const topicToOpen =
+      topicId ?? (activeUnitIds.has(unitId) ? nextTopicByUnitId.get(unitId) : undefined);
+    openUnit(unitId, topicToOpen);
+  };
   const scheduleCourseStudy = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const startDate = new Date(scheduledStart);
@@ -473,47 +478,11 @@ export function CourseOverview() {
   return (
     <main className="min-h-full bg-[#f5f7fa] px-4 py-4 dark:bg-background md:px-8 md:py-6">
       <div className="mx-auto max-w-7xl space-y-6">
-        <nav
-          aria-label="Course sections"
-          className="flex gap-5 border-b border-border text-sm font-medium"
-        >
-          <Link
-            href={overviewPath}
-            aria-current={activeTab === 'overview' ? 'page' : undefined}
-            className={`border-b-2 px-1 pb-3 transition-colors ${
-              activeTab === 'overview'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Overview
-          </Link>
-          <Link
-            href={materialsPath}
-            aria-current={activeTab === 'materials' ? 'page' : undefined}
-            className={`border-b-2 px-1 pb-3 transition-colors ${
-              activeTab === 'materials'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Learning materials
-          </Link>
-        </nav>
-        {activeTab === 'materials' ? (
-          <MaterialsDashboard
-            key={courseId}
-            courseId={courseId}
-            scope={materialScope}
-            embedded
-          />
-        ) : (
-          <>
         <header className="flex flex-col gap-3 border-b border-border pb-4 dark:border-border sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 space-y-2">
             <div>
-              <h2 id="course-units-heading" className="text-xl font-semibold text-foreground dark:text-foreground">
-                Learning roadmap
+              <h2 id="course-overview-heading" className="text-xl font-semibold text-foreground dark:text-foreground">
+                Course overview
               </h2>
               <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
                 {units.length} learning {units.length === 1 ? 'unit' : 'units'}
@@ -597,161 +566,13 @@ export function CourseOverview() {
           )}
         </header>
 
-        <section id="course-units" className="space-y-5" aria-labelledby="course-units-heading">
-          {units.length === 0 ? (
-            <div
-              role="status"
-              className="rounded-xl border border-dashed border-border bg-card px-5 py-10 text-center dark:border-border dark:bg-card"
-            >
-              <h3 className="font-semibold text-foreground">No learning units available</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                There are no learning units in this course yet. Check back later or browse other
-                courses.
-              </p>
-              <Link
-                href="/courses"
-                className="mt-4 inline-block text-sm font-medium text-blue-700 hover:underline dark:text-blue-300"
-              >
-                Browse courses
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {units.map((unit, index) => {
-                const topics = unit.topics || [];
-                const completedTopics = topics.filter(topic => {
-                  const item = topicProgress.get(String(topic.id));
-                  return item?.masteryUnlocked === true;
-                }).length;
-                const percentage = getUnitCompletionPercentage(
-                  topics.map(topic => topicProgress.get(String(topic.id))),
-                  topics.length === 0 &&
-                    completedUnitIdSet.has(String(unit.id)),
-                );
-                const isActive = activeUnitIds.has(String(unit.id));
-                const isCompleted =
-                  topics.length > 0
-                    ? completedTopics === topics.length
-                    : completedUnitIdSet.has(String(unit.id));
-                const isInProgress = hasUnitStarted(unit) && !isCompleted;
-                const statusLabel = isCompleted
-                  ? 'Completed'
-                  : isInProgress
-                    ? 'Ongoing'
-                    : 'Not started';
-                const StatusIcon = isCompleted ? CircleCheck : isInProgress ? PlayCircle : Circle;
-                const isEnrolled = enrolledUnitIds.has(String(unit.id)) || isCompleted;
-                const estimatedMinutes = unit.estimatedMinutes;
-                const estimatedTimeLabel =
-                  estimatedMinutes == null || estimatedMinutes <= 0
-                    ? null
-                    : estimatedMinutes >= 60
-                      ? `${Number((estimatedMinutes / 60).toFixed(1))} hrs`
-                      : `${estimatedMinutes} min`;
-
-                const handleOpenUnit = () => {
-                  if (!user) {
-                    router.push(`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`);
-                  } else if (isEnrolled) {
-                    openUnit(
-                      unit.id,
-                      isActive ? nextTopicByUnitId.get(String(unit.id)) : undefined
-                    );
-                  } else {
-                    setShowEnrollment(true);
-                  }
-                };
-
-                return (
-                  <article
-                    key={unit.id}
-                    className="flex min-h-72 flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/40 hover:shadow-md"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Unit {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                          isCompleted
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : isInProgress
-                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                              : 'bg-muted text-muted-foreground'
-                        }`}
-                        aria-label={`Unit status: ${statusLabel}`}
-                      >
-                        <StatusIcon aria-hidden="true" className="h-3.5 w-3.5" />
-                        {statusLabel}
-                      </span>
-                    </div>
-                    <h3 className="mt-4 text-lg font-semibold leading-6 text-foreground">
-                      {unit.title || unit.name}
-                    </h3>
-                    <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">
-                      {unit.description ||
-                        'Continue through the topics and resources in this unit.'}
-                    </p>
-
-                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-                      {estimatedTimeLabel && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock aria-hidden="true" className="h-4 w-4" />
-                          {estimatedTimeLabel}
-                        </span>
-                      )}
-                      {course.difficulty && (
-                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-foreground">
-                          {course.difficulty}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-auto pt-6">
-                      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-                        <span>
-                          {user
-                            ? `${completedTopics} of ${topics.length} topics completed`
-                            : `${topics.length} topics`}
-                        </span>
-                        <span className="font-semibold text-foreground">{percentage}%</span>
-                      </div>
-                      <div
-                        className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
-                        role="progressbar"
-                        aria-label={`${unit.title || unit.name} progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={percentage}
-                      >
-                        <div
-                          className="h-full rounded-full bg-primary transition-[width]"
-                          style={{ width: `${percentage}%` }}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleOpenUnit}
-                        className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-primary/40 bg-background px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                      >
-                        {!user
-                          ? 'Sign in to access'
-                          : isCompleted
-                            ? 'Review unit'
-                            : isInProgress
-                              ? 'Continue unit'
-                              : isEnrolled
-                                ? 'Start unit'
-                                : 'Choose unit'}
-                        <ChevronRight aria-hidden="true" className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <MaterialsDashboard
+          key={courseId}
+          courseId={courseId}
+          scope={materialScope}
+          embedded
+          onOpenUnit={openCourseUnit}
+        />
         {user && (
           <div className="grid gap-5 lg:grid-cols-2">
             <section
@@ -911,8 +732,6 @@ export function CourseOverview() {
               )}
             </section>
           </div>
-        )}
-          </>
         )}
       </div>
       {showEnrollment && (

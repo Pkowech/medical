@@ -928,7 +928,7 @@ const CourseCard = ({
             type="button"
             aria-label={`Open materials for ${courseName}`}
             title="Course materials"
-            onClick={() => router.push(`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=enrolled`)}
+            onClick={() => router.push(`/courses/${encodeURIComponent(course.id)}?scope=enrolled#course-learning-materials`)}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:text-muted-foreground dark:hover:bg-card dark:hover:text-foreground"
           >
             <Layers className="h-4 w-4" />

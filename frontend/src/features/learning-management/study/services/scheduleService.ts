@@ -630,6 +630,7 @@ const scheduleService = {
   async updateEvent(id: string, event: Partial<Omit<ScheduleEvent, 'id'>>): Promise<ScheduleEvent> {
     try {
       const payload = { ...event } as { [k: string]: unknown };
+      delete payload.id;
       delete payload.recurrenceInstance;
       if (event.date) payload.date = (event.date as Date).toISOString();
       if (event.endDate) payload.endDate = (event.endDate as Date).toISOString();

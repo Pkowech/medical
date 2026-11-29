@@ -303,13 +303,6 @@ const MedicalEducationDashboard = () => {
       onClick: handlePracticeQuiz,
     },
     {
-      label: 'Flashcards',
-      description: 'Review your study cards.',
-      action: 'Review flashcards',
-      icon: BookMarked,
-      onClick: () => router.push('/flashcards'),
-    },
-    {
       label: 'Study planner',
       description: 'Organize your next study session.',
       action: 'Open planner',
@@ -493,7 +486,7 @@ const MedicalEducationDashboard = () => {
             </h2>
             <p className="text-sm text-muted-foreground">Jump back into a study activity or plan what comes next.</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-2">
             {quickActions.map(({ label, description, action, icon: Icon, onClick }) => (
               <button
                 key={label}
@@ -524,11 +517,6 @@ const MedicalEducationDashboard = () => {
                     <BookMarked className="h-5 w-5 text-indigo-500" />
                     <h3 className="font-semibold text-foreground dark:text-foreground">Daily flashcards</h3>
                   </div>
-                  {(data.flashcards?.due || 0) > 0 && (
-                    <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
-                      {data.flashcards?.due} due
-                    </span>
-                  )}
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-border rounded-xl bg-muted py-4 text-center">
                   <div>
@@ -544,6 +532,16 @@ const MedicalEducationDashboard = () => {
                     <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">In progress</p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push((data.flashcards?.due || 0) > 0 ? '/flashcards/all' : '/flashcards')
+                  }
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                >
+                  {(data.flashcards?.due || 0) > 0 ? 'Review due cards' : 'Open flashcards'}
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}

@@ -29,6 +29,7 @@ import {
   ArrowLeft, Clock, Layers, Play, CalendarClock, Target, Route
 } from 'lucide-react';
 import { getInstructorDisplayName } from '@/lib/utils';
+import { getTopicCompletionPercentage, getUnitCompletionPercentage } from '@/features/courses/utils/course-progress';
 import {
   formatDateOnly,
   getUtcDateKey,
@@ -202,12 +203,14 @@ interface MaterialsDashboardProps {
   courseId?: string;
   scope?: 'owned' | 'shared' | 'enrolled';
   embedded?: boolean;
+  onOpenUnit?: (unitId: string, topicId?: string) => void;
 }
 
 export default function MaterialsDashboard({
   courseId: embeddedCourseId,
   scope: embeddedScope,
   embedded = false,
+  onOpenUnit,
 }: MaterialsDashboardProps = {}) {
   const { setHeader } = usePageHeader();
   const { user } = useAuth();
@@ -300,7 +303,7 @@ export default function MaterialsDashboard({
     const scope =
       requestedScope === 'owned' || requestedScope === 'shared' ? requestedScope : 'enrolled';
     router.replace(
-      `/courses/${encodeURIComponent(requestedCourseId)}?tab=materials&scope=${scope}`,
+      `/courses/${encodeURIComponent(requestedCourseId)}?scope=${scope}#course-learning-materials`,
     );
   }, [embedded, requestedCourseId, requestedScope, router]);
 
@@ -367,7 +370,7 @@ export default function MaterialsDashboard({
       }
       return payload as RoadmapGoal[];
     },
-    enabled: Boolean(user?.id && selectedCourseId),
+    enabled: Boolean(user?.id && selectedCourseId && !embedded),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -380,7 +383,7 @@ export default function MaterialsDashboard({
   } = useQuery<LearningPathProgress[], Error>({
     queryKey: ['course-roadmap-learning-paths', user?.id],
     queryFn: () => learningPathService.getMyProgress(),
-    enabled: Boolean(user?.id && selectedCourseId),
+    enabled: Boolean(user?.id && selectedCourseId && !embedded),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -405,7 +408,7 @@ export default function MaterialsDashboard({
       }
       return payload as RoadmapDeadline[];
     },
-    enabled: Boolean(user?.id && selectedCourseId),
+    enabled: Boolean(user?.id && selectedCourseId && !embedded),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -423,7 +426,7 @@ export default function MaterialsDashboard({
       }
       return getCourseRoadmapEvents(selectedCourseId);
     },
-    enabled: Boolean(user?.id && selectedCourseId),
+    enabled: Boolean(user?.id && selectedCourseId && !embedded),
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
@@ -723,7 +726,7 @@ export default function MaterialsDashboard({
   const completedRoadmapTopics = courseUnits.reduce(
     (count, unit) => count + (unit.topics ?? []).filter(topic => {
       const progress = topicProgressById.get(String(topic.id));
-      return progress?.isCompleted ?? topic.isCompleted ?? false;
+      return progress?.masteryUnlocked === true;
     }).length,
     0,
   );
@@ -1078,7 +1081,10 @@ export default function MaterialsDashboard({
       )}
 
       {selectedCourseId && (
-        <section className="mx-auto w-full max-w-screen-xl space-y-5">
+        <section
+          id={embedded ? 'course-learning-materials' : undefined}
+          className="mx-auto w-full max-w-screen-xl space-y-5"
+        >
           {!embedded && (
             <button
               type="button"
@@ -1175,7 +1181,11 @@ export default function MaterialsDashboard({
               </section>
               )}
 
-              <section className="grid gap-4 lg:grid-cols-3" aria-label="Course learning connections">
+              <section
+                hidden={embedded}
+                className="grid gap-4 lg:grid-cols-3"
+                aria-label="Course learning connections"
+              >
                 <div className="rounded-xl border border-border bg-card p-4 dark:border-border dark:bg-card">
                   <div className="flex items-center justify-between gap-3">
                     <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground dark:text-foreground">
@@ -1503,18 +1513,45 @@ export default function MaterialsDashboard({
                       const unitProgress = unitProgressById.get(unitId);
                       const completedUnitTopics = topics.filter(topic => {
                         const progress = topicProgressById.get(String(topic.id));
-                        return progress?.isCompleted ?? topic.isCompleted ?? false;
+                        return progress?.masteryUnlocked === true;
                       }).length;
-                      const unitProgressPercentage = topics.length > 0
-                        ? Math.round((completedUnitTopics / topics.length) * 100)
-                        : Math.min(100, Math.max(0, unitProgress?.progressPercentage ?? 0));
+                      const unitIsComplete =
+                        topics.length > 0
+                          ? completedUnitTopics === topics.length
+                          : unitProgress?.completed === true ||
+                            (unitProgress?.progressPercentage ?? 0) >= 100;
+                      const unitProgressPercentage =
+                        topics.length > 0
+                          ? getUnitCompletionPercentage(
+                              topics.map(topic => topicProgressById.get(String(topic.id))),
+                            )
+                          : unitIsComplete
+                            ? 100
+                            : Math.min(
+                                100,
+                                Math.max(0, Math.round(unitProgress?.progressPercentage ?? 0)),
+                              );
+                      const unitIsInProgress =
+                        !unitIsComplete &&
+                        (unitProgressPercentage > 0 ||
+                          topics.some(
+                            topic =>
+                              getTopicCompletionPercentage(
+                                topicProgressById.get(String(topic.id)),
+                              ) > 0,
+                          ));
+                      const unitStatus = unitIsComplete
+                        ? 'Completed'
+                        : unitIsInProgress
+                          ? 'Ongoing'
+                          : 'Not started';
 
                       return (
                         <details
                           key={unitId}
                           className="overflow-hidden rounded-xl border border-border bg-card dark:bg-card"
                         >
-                          <summary                           className="group/roadmap flex cursor-pointer list-none items-center gap-3 px-4 py-4 marker:hidden hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-secondary/50 sm:px-5">
+                          <summary className="group/roadmap flex cursor-pointer list-none items-center gap-3 px-4 py-4 marker:hidden hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-secondary/50 sm:px-5">
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                               {String(unitIndex + 1).padStart(2, '0')}
                             </span>
@@ -1527,6 +1564,18 @@ export default function MaterialsDashboard({
                                 {unitResourceCount > 0 && ` · ${unitResourceCount} ${unitResourceCount === 1 ? 'resource' : 'resources'}`}
                                 {` · ${unitProgressPercentage}% complete`}
                               </span>
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+                                unitIsComplete
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                  : unitIsInProgress
+                                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                                    : 'bg-muted text-muted-foreground'
+                              }`}
+                              aria-label={`Unit status: ${unitStatus}`}
+                            >
+                              {unitStatus}
                             </span>
                             <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open/roadmap:rotate-180" />
                           </summary>
@@ -1556,7 +1605,13 @@ export default function MaterialsDashboard({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => router.push(`/courses/${selectedCourse.id}/units/${encodeURIComponent(unitId)}`)}
+                                onClick={() =>
+                                  onOpenUnit
+                                    ? onOpenUnit(unitId)
+                                    : router.push(
+                                        `/courses/${selectedCourse.id}/units/${encodeURIComponent(unitId)}`,
+                                      )
+                                }
                                 className="rounded-lg"
                               >
                                 Open unit
@@ -1576,7 +1631,7 @@ export default function MaterialsDashboard({
                                 {topics.map((topic, topicIndex) => {
                                   const topicId = String(topic.id);
                                   const topicProgress = topicProgressById.get(topicId);
-                                  const isTopicCompleted = topicProgress?.isCompleted ?? topic.isCompleted ?? false;
+                                  const isTopicCompleted = topicProgress?.masteryUnlocked === true;
                                   const topicMaterials = unitMaterials.filter(
                                     material => String(getMaterialTopicId(material) ?? '') === topicId,
                                   );
@@ -1617,7 +1672,13 @@ export default function MaterialsDashboard({
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => router.push(`/courses/${selectedCourse.id}/units/${encodeURIComponent(unitId)}?topicId=${encodeURIComponent(topicId)}`)}
+                                            onClick={() =>
+                                              onOpenUnit
+                                                ? onOpenUnit(unitId, topicId)
+                                                : router.push(
+                                                    `/courses/${selectedCourse.id}/units/${encodeURIComponent(unitId)}?topicId=${encodeURIComponent(topicId)}`,
+                                                  )
+                                            }
                                             className="shrink-0 rounded-lg px-2"
                                           >
                                             {topic.quizQuestionCount ? 'Study & quiz' : 'Study'}
@@ -1905,7 +1966,7 @@ export default function MaterialsDashboard({
                   >
                     <div className="flex items-center gap-3 px-3 py-3.5 transition-colors hover:bg-background dark:hover:bg-card/60 sm:gap-4 sm:px-5">
                       <Link
-                        href={`/courses/${encodeURIComponent(course.id)}?tab=materials&scope=${filterContext === 'owned' ? 'owned' : 'enrolled'}`}
+                        href={`/courses/${encodeURIComponent(course.id)}?scope=${filterContext === 'owned' ? 'owned' : 'enrolled'}#course-learning-materials`}
                         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                         aria-label={`Open ${course.title} roadmap`}
                       >

@@ -945,12 +945,6 @@ export class CoursesService {
         );
       }
 
-      if (existingCourse.status === CourseStatus.published) {
-        throw new BadRequestException(
-          'Published courses cannot be hard-deleted. Archive the course first.',
-        );
-      }
-
       if (updateCourseDto.categoryId) {
         const category = await this.prisma.courseCategory.findUnique({
           where: { id: updateCourseDto.categoryId },
@@ -1057,6 +1051,12 @@ export class CoursesService {
         });
         throw new ForbiddenException(
           'Only an assigned course instructor or an admin can delete this course',
+        );
+      }
+
+      if (existingCourse.status === CourseStatus.published) {
+        throw new BadRequestException(
+          'Published courses cannot be hard-deleted. Archive the course first.',
         );
       }
 

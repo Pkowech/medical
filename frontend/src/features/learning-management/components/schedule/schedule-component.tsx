@@ -209,6 +209,7 @@ export default function ScheduleComponent() {
       setIsSubmitting(true);
       const updatePayload: Partial<Event> = { ...eventData };
       const recurrenceInstance = selectedEvent.recurrenceInstance;
+      delete updatePayload.id;
       delete updatePayload.recurrenceInstance;
 
       if (recurrenceInstance) {
