@@ -47,21 +47,7 @@ export const UnitSelectionModal = ({
     setActivatingUnitId(unitId);
     setError(null);
     try {
-      try {
-        const enrollments = await courseService.getEnrolledCourses({
-          status: 'active',
-          page: 1,
-          limit: 100,
-        });
-        const isCourseEnrolled = (enrollments.items || []).some(
-          enrollment => enrollment.courseId === courseId,
-        );
-        if (!isCourseEnrolled) await courseService.enrollInCourse(courseId);
-      } catch (enrollmentError) {
-        const errorMessage = enrollmentError instanceof Error ? enrollmentError.message : String(enrollmentError);
-        if (!errorMessage.toLowerCase().includes('already enrolled')) throw enrollmentError;
-      }
-
+      await courseService.ensureCourseEnrollment(courseId);
       const result = await courseService.activateUnit(unitId);
       if (!result.success) throw new Error(result.message || 'Could not activate this unit.');
       onComplete('activated');

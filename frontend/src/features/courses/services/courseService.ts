@@ -307,6 +307,22 @@ class CourseService {
     return parseResponse<CourseEnrollment>(response.data);
   }
 
+  async ensureCourseEnrollment(courseId: string): Promise<void> {
+    const enrollments = await this.getEnrolledCourses({
+      status: 'active',
+      page: 1,
+      limit: 100,
+    });
+    if ((enrollments.items || []).some(enrollment => enrollment.courseId === courseId)) return;
+
+    try {
+      await this.enrollInCourse(courseId);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!errorMessage.toLowerCase().includes('already enrolled')) throw error;
+    }
+  }
+
   /**
    * Unenrolls the current user from a course.
    */

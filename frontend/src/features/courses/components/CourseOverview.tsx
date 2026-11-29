@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { apiService } from '@/features/auth/services/apiClient';
 import { toast } from 'sonner';
-import { courseService } from '@/features/courses/services/courseService';
+import { courseService, MAX_ACTIVE_UNITS } from '@/features/courses/services/courseService';
 import {
   getTopicCompletionPercentage,
 } from '@/features/courses/utils/course-progress';
@@ -33,7 +33,7 @@ import { useAuth } from '@/features/auth/hooks/useAuth';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import { Button } from '@/shared/components/ui/button';
 import { getInstructorDisplayName } from '@/lib/utils/instructor';
-import MaterialsDashboard from '@/features/materials/components/materials-dashboard';
+import { CourseUnitCards } from './CourseUnitCards';
 import {
   Dialog,
   DialogContent,
@@ -87,6 +87,7 @@ export function CourseOverview() {
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showGoalWizard, setShowGoalWizard] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
+  const [activatingUnitId, setActivatingUnitId] = useState<string | null>(null);
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleDuration, setScheduleDuration] = useState(45);
   const [scheduleTopicId, setScheduleTopicId] = useState('');
@@ -310,6 +311,14 @@ export function CourseOverview() {
         : []
     )
   );
+  const unitProgressById = new Map(
+    activeUnits.flatMap(unit =>
+      (typeof unit.unitId === 'string' || typeof unit.unitId === 'number') &&
+      typeof unit.progressPercentage === 'number'
+        ? [[String(unit.unitId), unit.progressPercentage] as const]
+        : []
+    )
+  );
   const completedUnitIds = activeUnits.flatMap(unit =>
     (typeof unit.unitId === 'string' || typeof unit.unitId === 'number') &&
     unit.isCompleted === true
@@ -400,6 +409,14 @@ export function CourseOverview() {
     setScheduleError('');
     setShowScheduleDialog(true);
   };
+  const scheduleTopic = (topicId: string) => {
+    setScheduledStart(getNextStudyStart());
+    setScheduleTopicId(topicId);
+    setScheduleGoalId('');
+    setScheduleDuration(45);
+    setScheduleError('');
+    setShowScheduleDialog(true);
+  };
   const scheduleConflict = scheduledEvents.find(
     event =>
       !event.completed &&
@@ -414,15 +431,47 @@ export function CourseOverview() {
       `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}${topicQuery}`
     );
   };
-  const openCourseUnit = (unitId: string, topicId?: string) => {
+  const refreshUnitEnrollment = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['course-overview-active-units', courseId],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['course-overview-progress', courseId, user?.id],
+      }),
+      queryClient.invalidateQueries({ queryKey: ['active-units'] }),
+      queryClient.invalidateQueries({ queryKey: ['course-progress-dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['courseStatistics', user?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['courses'] }),
+    ]);
+  };
+  const openCourseUnit = async (unitId: string, topicId?: string) => {
     if (!user) {
       router.push(`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`);
       return;
     }
 
     if (!enrolledUnitIds.has(unitId)) {
-      setShowEnrollment(true);
-      return;
+      if (activeUnitIds.size >= MAX_ACTIVE_UNITS) {
+        setShowEnrollment(true);
+        toast.error(`You can have up to ${MAX_ACTIVE_UNITS} active units. Remove one to start another.`);
+        return;
+      }
+
+      setActivatingUnitId(unitId);
+      try {
+        await courseService.ensureCourseEnrollment(String(course.id));
+        const result = await courseService.activateUnit(unitId);
+        if (!result.success) throw new Error(result.message || 'Could not activate this unit.');
+        await refreshUnitEnrollment();
+        toast.success('Unit added to your active units.');
+      } catch (error) {
+        console.error('Could not activate course unit:', error);
+        toast.error(error instanceof Error ? error.message : 'Could not activate this unit.');
+        return;
+      } finally {
+        setActivatingUnitId(null);
+      }
     }
 
     const topicToOpen =
@@ -480,11 +529,11 @@ export function CourseOverview() {
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-col gap-3 border-b border-border pb-4 dark:border-border sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 space-y-2">
-            <div>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h2 id="course-overview-heading" className="text-xl font-semibold text-foreground dark:text-foreground">
                 Course overview
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
+              <p className="text-sm text-muted-foreground dark:text-muted-foreground">
                 {units.length} learning {units.length === 1 ? 'unit' : 'units'}
                 {course.estimatedHours != null && ` · ${course.estimatedHours} study hours`}
                 {instructorName && ` · Instructor: ${instructorName}`}
@@ -529,20 +578,29 @@ export function CourseOverview() {
                   {continueUnit ? (
                     <Button
                       type="button"
-                      onClick={() => openUnit(continueUnit.id, continueTopicId)}
+                      onClick={() => void openCourseUnit(String(continueUnit.id), continueTopicId)}
                     >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                       Continue studying
                     </Button>
                   ) : allUnitsCompleted && completedUnit ? (
-                    <Button type="button" onClick={() => openUnit(completedUnit.id)}>
+                    <Button type="button" onClick={() => void openCourseUnit(String(completedUnit.id))}>
                       <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />
                       Review course
                     </Button>
                   ) : (
                     <Button
                       type="button"
-                      onClick={() => (startUnit ? openUnit(startUnit.id) : setShowEnrollment(true))}
+                      onClick={() => {
+                        const nextUnit =
+                          startUnit ??
+                          units.find(unit => !completedUnitIdSet.has(String(unit.id)));
+                        if (nextUnit) {
+                          void openCourseUnit(String(nextUnit.id));
+                        } else {
+                          setShowEnrollment(true);
+                        }
+                      }}
                     >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                       {startedUnitIds.size > 0 ? 'Continue course' : 'Start course'}
@@ -566,11 +624,17 @@ export function CourseOverview() {
           )}
         </header>
 
-        <MaterialsDashboard
-          key={courseId}
-          courseId={courseId}
+        <CourseUnitCards
+          course={course}
           scope={materialScope}
+          userId={user?.id}
+          topicProgress={topicProgress}
+          activeUnitIds={activeUnitIds}
+          completedUnitIds={completedUnitIdSet}
+          unitProgressById={unitProgressById}
+          activatingUnitId={activatingUnitId}
           onOpenUnit={openCourseUnit}
+          onScheduleTopic={scheduleTopic}
         />
         {user && (
           <div className="grid gap-5 lg:grid-cols-2">
@@ -741,15 +805,7 @@ export function CourseOverview() {
           onClose={() => setShowEnrollment(false)}
           onComplete={action => {
             setShowEnrollment(false);
-            void Promise.all([
-              queryClient.invalidateQueries({
-                queryKey: ['course-overview-active-units', courseId],
-              }),
-              queryClient.invalidateQueries({ queryKey: ['active-units'] }),
-              queryClient.invalidateQueries({ queryKey: ['course-progress-dashboard'] }),
-              queryClient.invalidateQueries({ queryKey: ['courseStatistics', user?.id] }),
-              queryClient.invalidateQueries({ queryKey: ['courses'] }),
-            ]);
+            void refreshUnitEnrollment();
             toast.success(
               action === 'activated'
                 ? 'Unit added to your active units.'

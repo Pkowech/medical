@@ -39,6 +39,7 @@ export interface Course extends BaseEntity {
   nextTopicId?: string;
   modules?: CourseModule[];
   units?: CourseUnit[];
+  materials?: Material[];
   prerequisites?: Course[];
   prerequisiteCourseIds?: string[];
   createdBy?: string | {

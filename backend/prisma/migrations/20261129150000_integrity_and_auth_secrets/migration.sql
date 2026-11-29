@@ -188,9 +188,8 @@ ALTER TABLE "email_verification_tokens"
   RENAME COLUMN "token" TO "token_hash";
 UPDATE "email_verification_tokens"
 SET "token_hash" = encode(digest(convert_to("token_hash", 'UTF8'), 'sha256'), 'hex');
-ALTER TABLE "email_verification_tokens"
-  RENAME CONSTRAINT "email_verification_tokens_token_key"
-  TO "email_verification_tokens_token_hash_key";
+ALTER INDEX "email_verification_tokens_token_key"
+  RENAME TO "email_verification_tokens_token_hash_key";
 DROP INDEX IF EXISTS "email_verification_tokens_token_idx";
 DROP INDEX IF EXISTS "email_verification_tokens_user_id_idx";
 
@@ -198,9 +197,8 @@ ALTER TABLE "user_sessions"
   RENAME COLUMN "token" TO "token_hash";
 UPDATE "user_sessions"
 SET "token_hash" = encode(digest(convert_to("token_hash", 'UTF8'), 'sha256'), 'hex');
-ALTER TABLE "user_sessions"
-  RENAME CONSTRAINT "user_sessions_token_key"
-  TO "user_sessions_token_hash_key";
+ALTER INDEX "user_sessions_token_key"
+  RENAME TO "user_sessions_token_hash_key";
 DROP INDEX IF EXISTS "user_sessions_token_idx";
 
 DROP INDEX IF EXISTS "users_email_idx";
