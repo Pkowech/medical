@@ -91,6 +91,7 @@ export interface Material extends MaterialBase {
     sourceProvider?: 'google-drive' | 'r2' | 'local';
     driveFileId?: string;
     driveFileName?: string;
+    driveWebViewLink?: string;
     driveId?: string;
     driveMimeType?: string;
     driveAuthUserId?: string;

@@ -50,6 +50,9 @@ interface MaterialPreviewModalProps {
   fallbackMaterial?: Material;
 }
 
+const MATERIAL_METADATA_TIMEOUT_MS = 20_000;
+const MATERIAL_CONTENT_TIMEOUT_MS = 120_000;
+
 export const MaterialPreviewModal = ({
   materialId,
   isOpen,
@@ -161,10 +164,14 @@ export const MaterialPreviewModal = ({
     let isActive = true;
     let temporaryDriveUrl: string | null = null;
     let didTimeout = false;
-    const timeoutId = window.setTimeout(() => {
+    const abortOnTimeout = () => {
       didTimeout = true;
       controller.abort();
-    }, 20_000);
+    };
+    let timeoutId = window.setTimeout(
+      abortOnTimeout,
+      MATERIAL_METADATA_TIMEOUT_MS,
+    );
 
     const fetchMaterial = async () => {
       setIsLoading(true);
@@ -212,6 +219,11 @@ export const MaterialPreviewModal = ({
         const data = await materialService.getMaterialWithFileUrl(materialId, controller.signal);
         if (!isActive) return;
         setMaterial(data);
+        window.clearTimeout(timeoutId);
+        timeoutId = window.setTimeout(
+          abortOnTimeout,
+          MATERIAL_CONTENT_TIMEOUT_MS,
+        );
         const driveMimeType = data.metadata?.driveMimeType || '';
         const isDriveOfficeDocument = [
           'application/msword',
@@ -227,7 +239,7 @@ export const MaterialPreviewModal = ({
           driveMimeType === 'application/pdf' ||
           driveMimeType.startsWith('application/vnd.google-apps.') ||
           isDriveOfficeDocument;
-        if (isPdf) {
+        if (isPdf && !data.metadata?.driveWebViewLink) {
           const content = await materialService.getMaterialPreviewContent(materialId, controller.signal);
           if (isActive) setPdfContent(content);
         } else if (
@@ -487,6 +499,32 @@ export const MaterialPreviewModal = ({
         url?.split('?')[0].toLowerCase().endsWith('.pdf')
       );
 
+    if (material.metadata?.driveWebViewLink && !isVideo) {
+      return (
+        <div className="flex h-full min-h-[16rem] items-center justify-center p-6">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileText className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-semibold text-foreground">{material.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Open this PDF in Google Drive to view it.
+            </p>
+            <Button asChild className="mt-5 w-full">
+              <a
+                href={material.metadata.driveWebViewLink}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink className="mr-2 h-4 w-4" />
+                Open in Google Drive
+              </a>
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     if (isPdfRenderable && previewError) {
       return renderPreviewError();
     }
@@ -598,7 +636,9 @@ export const MaterialPreviewModal = ({
         {!isLoading && material && (
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t bg-background p-3 text-xs text-muted-foreground dark:border-border dark:bg-card/30">
             <span>
-              {material.type?.toLowerCase() === 'pdf' && pdfNumPages
+              {material.metadata?.driveWebViewLink
+                ? 'Opened in Google Drive; mark complete here when finished.'
+                : material.type?.toLowerCase() === 'pdf' && pdfNumPages
                 ? `Page ${pdfCurrentPage} of ${pdfNumPages} · progress saves automatically`
                 : isVideo
                   ? 'Progress saves automatically; finishing the video marks it complete.'

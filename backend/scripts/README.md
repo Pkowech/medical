@@ -1,7 +1,31 @@
 PDF Extraction Script
 ======================
-
 This script extracts unit/topic headings from a PDF and writes a skeleton JSON file you can use to generate seeds.
+
+PPA 511 course seed
+-------------------
+Run from `backend` after the Aaron Rono user seed and R2/database environment are configured:
+
+```bash
+pnpm seed:ppa511
+```
+
+Upload only the non-student-submission PDFs to R2 without writing to the database:
+
+```bash
+pnpm seed:ppa511:upload
+```
+
+Check for an existing course/instructor before seeding. To publish the seeded course for a real-use simulation and verify the resulting records:
+
+```bash
+pnpm seed:ppa511:preflight
+pnpm seed:ppa511:publish-simulation
+pnpm seed:ppa511:link-drive-viewers
+pnpm seed:ppa511:verify
+```
+
+The seed uploads the eight non-student-submission PDFs from `C:\Users\user\PHARMACY\LEVEL 5\LEVEL.51\PPA 511`, then registers the draft course, unit, topics, quizzes, questions, and flashcards. The publish-simulation command removes user-facing test labels and publishes this content, but keeps instructor review pending; it is not academic or production clearance. `seed:ppa511:link-drive-viewers` adds direct links for those eight individual PDFs so learners can open them in Drive; it does not link the folder. The seed deliberately excludes `PPA511 CAT 1.pdf` because the submitted assignment contains student-identifying information. Remove the course records and R2 objects before production launch; this cleanup is not automatic.
 
 Usage
 -----
