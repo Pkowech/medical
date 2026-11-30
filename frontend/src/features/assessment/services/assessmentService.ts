@@ -39,13 +39,14 @@ export interface AssessmentHistory {
     id: string;
     quizId: string;
     quizTitle: string;
-    score: number;
-    totalQuestions: number;
-    correctAnswers: number;
-    timeSpent: number;
+    score?: number;
+    totalQuestions?: number;
+    correctAnswers?: number;
+    timeSpent?: number;
     completedAt: string;
-    unitId: string;
-    unitTitle: string;
+    unitId?: string;
+    unitTitle?: string;
+    resultsAvailable?: boolean;
   }>;
 }
 

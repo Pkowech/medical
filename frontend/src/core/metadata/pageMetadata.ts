@@ -259,11 +259,6 @@ export const pageMetadata: RouteMetadata[] = [
     description: 'Track your course progress, study activity, and goals.',
   },
   {
-    path: '/quiz/history',
-    title: 'Quiz History',
-    description: 'Review your previous quiz attempts and results.',
-  },
-  {
     path: '/quiz/results',
     title: 'Quiz Results',
     description: 'Review your quiz performance and recent results.',

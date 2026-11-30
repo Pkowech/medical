@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Brain,
@@ -17,8 +18,8 @@ import {
   GraduationCap,
   Award,
   Layers,
-  ChevronRight,
   BarChart3,
+  Calendar,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
@@ -80,6 +81,7 @@ const getPathAssessmentIds = (path: LearningPathProgress): string[] => {
 
 export function AssessmentDashboard() {
   const { data: session } = useSession();
+  const searchParams = useSearchParams();
   const {
     assessments,
     assessmentError,
@@ -209,6 +211,25 @@ export function AssessmentDashboard() {
     ? summary.totalAttempts
     : 0;
   const totalAttempts = Math.max(summaryAttempts, history.length);
+  const availableScores = history
+    .map(item => item.score)
+    .filter((score): score is number => typeof score === 'number' && Number.isFinite(score));
+  const averageHistoryScore = availableScores.length
+    ? availableScores.reduce((total, score) => total + score, 0) / availableScores.length
+    : null;
+  const bestHistoryScore = availableScores.length ? Math.max(...availableScores) : null;
+  const totalHistoryTime = history.reduce(
+    (total, item) => total + (typeof item.timeSpent === 'number' ? item.timeSpent : 0),
+    0,
+  );
+  const formatAttemptTime = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    return hours > 0 ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
+  };
+  const initialTab = ['assessments', 'analytics', 'history'].includes(searchParams.get('tab') ?? '')
+    ? searchParams.get('tab')!
+    : 'assessments';
 
   if (isAdaptiveActive) {
     return (
@@ -307,7 +328,7 @@ export function AssessmentDashboard() {
       </Card>
 
       {/* Main Tabs */}
-      <Tabs defaultValue="assessments" className="min-w-0 space-y-5">
+      <Tabs defaultValue={initialTab} className="min-w-0 space-y-5">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1">
           <TabsTrigger value="assessments" className="gap-2">
             <BookOpen className="h-4 w-4" />
@@ -533,23 +554,39 @@ export function AssessmentDashboard() {
 
         {/* Tab 3: History & Retakes */}
         <TabsContent value="history" className="space-y-4">
+          <section aria-label="Quiz history summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: 'Total attempts', value: history.length.toString(), icon: Target },
+              { label: 'Average score', value: averageHistoryScore === null ? '—' : `${averageHistoryScore.toFixed(1)}%`, icon: BarChart3 },
+              { label: 'Best score', value: bestHistoryScore === null ? '—' : `${bestHistoryScore.toFixed(1)}%`, icon: Award },
+              { label: 'Study time', value: formatAttemptTime(totalHistoryTime), icon: Clock },
+            ].map(metric => (
+              <Card key={metric.label}>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <metric.icon aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{metric.label}</p>
+                    <p className="text-lg font-bold text-foreground">{metric.value}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader>
               <div>
-                <CardTitle className="text-lg">Recent Assessment Attempts</CardTitle>
-                <CardDescription>Review score reports, question breakdowns, and retake assessments.</CardDescription>
+                <CardTitle className="text-lg">Quiz history & retakes</CardTitle>
+                <CardDescription>Review past attempts, inspect results, or retake a unit quiz.</CardDescription>
               </div>
-              <Button variant="outline" size="sm" asChild>
-                <Link href="/quiz/history">
-                  Detailed Quiz Log <ChevronRight className="h-4 w-4 ml-1" />
-                </Link>
-              </Button>
             </CardHeader>
             <CardContent>
               {historyError ? (
-                <p className="py-4 text-sm text-muted-foreground" role="status">
-                  Assessment history couldn’t be loaded. Try refreshing the page.
-                </p>
+                <div className="py-4 text-sm text-muted-foreground" role="status">
+                  <p>Assessment history couldn’t be loaded.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void refreshAssessments()}>
+                    Try again
+                  </Button>
+                </div>
               ) : history.length === 0 ? (
                 <p className="py-4 text-sm text-muted-foreground">
                   No completed assessment attempts yet.
@@ -557,32 +594,61 @@ export function AssessmentDashboard() {
               ) : (
                 <div className="divide-y divide-border">
                   {history.map(item => (
-                    <div key={item.id} className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
+                    <div key={item.id} className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{item.quizTitle}</span>
+                        <span className="truncate text-sm font-semibold text-foreground">{item.quizTitle}</span>
                         <Badge variant="secondary" className="text-xs">Quiz</Badge>
                       </div>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(item.completedAt).toLocaleString()}
-                      </span>
+                      <p className="text-xs text-muted-foreground">
+                        {item.unitTitle || 'Independent quiz'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
+                          {new Date(item.completedAt).toLocaleString()}
+                        </span>
+                        {typeof item.timeSpent === 'number' && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+                            {formatAttemptTime(item.timeSpent)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <div className="text-sm font-bold">
-                          {Number.isFinite(item.score) ? `${item.score.toFixed(1)}%` : '—'}
+                    <div className="flex flex-col gap-3 sm:shrink-0 sm:items-end">
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                        <div className="text-left sm:text-right">
+                          <div className="text-sm font-bold">
+                            {typeof item.score === 'number' && Number.isFinite(item.score) ? `${item.score.toFixed(1)}%` : '—'}
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {item.correctAnswers ?? 0}/{item.totalQuestions ?? 0} correct
+                          </span>
                         </div>
-                        <span className="text-xs text-muted-foreground">
-                          {item.correctAnswers}/{item.totalQuestions} correct
-                        </span>
                       </div>
-
-                      <Button variant="ghost" size="sm" asChild>
-                        <Link href={`/assessment/${item.quizId}`}>
-                          Review
-                        </Link>
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        {item.unitId && item.resultsAvailable !== false && (
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/quiz/results?unitId=${encodeURIComponent(item.unitId)}`}>
+                              View results
+                            </Link>
+                          </Button>
+                        )}
+                        {item.unitId ? (
+                          <Button size="sm" asChild>
+                            <Link href={`/quiz/unit/${encodeURIComponent(item.unitId)}`}>
+                              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                              Retake quiz
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/assessment/${encodeURIComponent(item.quizId)}`}>Open quiz</Link>
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   ))}

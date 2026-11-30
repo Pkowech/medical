@@ -456,7 +456,7 @@ const MedicalEducationDashboard = () => {
                   ? 'Unavailable'
                   : `${performanceSummary?.totalAttempts === 1 ? 'Attempt' : 'Attempts'} completed`}
                 colorClass="bg-blue-600"
-                onClick={() => router.push('/quiz/history')}
+                onClick={() => router.push('/assessment?tab=history')}
               />
               <StatCard
                 icon={Target}

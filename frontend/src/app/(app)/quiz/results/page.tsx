@@ -127,7 +127,7 @@ export default function QuizResultsPage() {
             <p className="mt-2 text-sm text-muted-foreground dark:text-muted-foreground">
               Choose a quiz from your history to review results for its unit.
             </p>
-            <Button className="mt-5" onClick={() => router.push('/quiz/history')}>
+            <Button className="mt-5" onClick={() => router.push('/assessment?tab=history')}>
               View quiz history
             </Button>
           </Card>
@@ -155,7 +155,7 @@ export default function QuizResultsPage() {
             </p>
             <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
               <Button onClick={() => setReloadKey(key => key + 1)}>Try again</Button>
-              <Button variant="outline" onClick={() => router.push('/quiz/history')}>
+              <Button variant="outline" onClick={() => router.push('/assessment?tab=history')}>
                 View quiz history
               </Button>
             </div>
@@ -180,7 +180,7 @@ export default function QuizResultsPage() {
               Your recent attempts for this unit.
             </p>
           </div>
-          <Button variant="outline" onClick={() => router.push('/quiz/history')}>
+          <Button variant="outline" onClick={() => router.push('/assessment?tab=history')}>
             View quiz history
           </Button>
         </div>

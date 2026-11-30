@@ -12,7 +12,6 @@ import {
   Search,
   Shield,
   MessageSquare,
-  Clock,
   HardDriveDownload,
   Trophy,
 } from 'lucide-react';
@@ -54,14 +53,6 @@ const navigationConfig: NavigationItem[] = [
         label: 'Quizzes & Assessments',
         href: '/assessment',
         icon: Target,
-        children: [
-          {
-            id: 'quiz-history',
-            label: 'Quiz History',
-            href: '/quiz/history',
-            icon: Clock,
-          },
-        ],
       },
       {
         id: 'flashcards',
