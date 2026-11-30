@@ -97,6 +97,7 @@ export interface Material extends MaterialBase {
     driveAuthUserId?: string;
     drivePreviewFileId?: string;
     driveManagedByApp?: boolean;
+    deliveryMode?: 'drive-embed' | 'app-pdf';
     learningObjectives?: string[];
     prerequisites?: string[];
     estimatedTime?: number;

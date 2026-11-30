@@ -10,17 +10,12 @@ import {
   Prisma,
 } from '@prisma/client';
 import {
+  DeleteObjectCommand,
   HeadObjectCommand,
-  PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
-import path from 'node:path';
 import { createSeedPrisma } from './seed-db';
 
-const COURSE_MATERIALS_DIR =
-  'C:\\Users\\user\\PHARMACY\\LEVEL 5\\LEVEL.51\\PPA 511';
 const COURSE_ID = '897cb9f8-b928-446c-8f2c-4356890ea6a5';
 const COURSE_CODE = 'PPA-511';
 const UNIT_SLUG = 'ppa-511';
@@ -147,7 +142,7 @@ const TOPICS = [
 const MATERIALS = [
   {
     id: 'ppa511-material-cleanroom-design',
-    fileId: 'ppa511-file-cleanroom-design',
+    legacyFileId: 'ppa511-file-cleanroom-design',
     driveFileId: '1t115ytna79KUYlS88YuX45JZYNFL0QpX',
     filename: '1. KU lec 1 CLEANROOMS - DESIGN AND USE DESIGN FEATURES (1).pdf',
     title: 'Lecture 1 - Cleanroom Design and Use',
@@ -159,7 +154,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-cleanroom-personnel',
-    fileId: 'ppa511-file-cleanroom-personnel',
+    legacyFileId: 'ppa511-file-cleanroom-personnel',
     driveFileId: '1392WrCOMqfxuVoJUaIFESGMEGBLv1tEk',
     filename: '2. KU Lec 2 Introduction to Cleanrooms ( People Aspect) (1).pdf',
     title: 'Lecture 2 - Cleanroom People Aspect',
@@ -171,7 +166,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-preservation',
-    fileId: 'ppa511-file-preservation',
+    legacyFileId: 'ppa511-file-preservation',
     driveFileId: '1r5J78dwAFaIs9nrReaw4GLbESAWQkp_a',
     filename: '3. KU LEC PRESERVATION-OF-PHARMACEUTICAL-PRODUCTS-.pdf',
     title: 'Lecture 3 - Preservation of Pharmaceutical Products',
@@ -183,7 +178,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-sterile-products',
-    fileId: 'ppa511-file-sterile-products',
+    legacyFileId: 'ppa511-file-sterile-products',
     driveFileId: '1pcsZaq_9-1Xawm92D-0PxTtt0EwjfDo2',
     filename: '4. ASTERILE PRODUCTS  SD aa1.pdf',
     title: 'Lecture 4 - Aseptic Products',
@@ -194,7 +189,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-implants',
-    fileId: 'ppa511-file-implants',
+    legacyFileId: 'ppa511-file-implants',
     driveFileId: '14oArxQQcQ9f2tdxSnkKFs443Wyvc4pgo',
     filename: '5. IMPLANTS.pdf',
     title: 'Lecture 5 - Implants',
@@ -205,7 +200,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-ophthalmic',
-    fileId: 'ppa511-file-ophthalmic',
+    legacyFileId: 'ppa511-file-ophthalmic',
     driveFileId: '1vku8jBSxENfeOJcMHOaWj__JT4DfHex_',
     filename: '6. OPTHALMIC PRODUCTS.pdf',
     title: 'Lecture 6 - Ophthalmic Products',
@@ -216,7 +211,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-outline',
-    fileId: 'ppa511-file-outline',
+    legacyFileId: 'ppa511-file-outline',
     driveFileId: '1lSyKD9_s-6vDgBAf7jnjuG998IIDozre',
     filename: 'Course Outline PPA 511 FORMULATION OF STERILE PREPARATIONS.pdf',
     title: 'PPA 511 Course Outline',
@@ -227,7 +222,7 @@ const MATERIALS = [
   },
   {
     id: 'ppa511-material-assignment',
-    fileId: 'ppa511-file-assignment',
+    legacyFileId: 'ppa511-file-assignment',
     driveFileId: '1lQKqhuNn5G-N7XDigZQWjIzLFQeeE9PL',
     filename: 'PPA 511  ASSIGNMENT   JUNE 2024.pdf',
     title: 'PPA 511 Assignment - June 2024',
@@ -574,7 +569,10 @@ const READINESS_CHECKS = [
       'Current pharmacopeial/regulatory references added and technical content reviewed',
     status: 'pending',
   },
-  { check: 'R2 access and learner download flow verified', status: 'pending' },
+  {
+    check: 'Drive preview and app-level open/time/completion tracking verified',
+    status: 'pending',
+  },
   {
     check:
       'Google Drive folder access policy reviewed before publishing a learner-facing link',
@@ -595,65 +593,178 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-async function uploadMaterialsToR2(): Promise<
-  Map<string, { key: string; size: number; hash: string; uploaded: boolean }>
-> {
-  const endpoint = requiredEnv('R2_ENDPOINT');
-  const accessKeyId = requiredEnv('R2_ACCESS_KEY_ID');
-  const secretAccessKey = requiredEnv('R2_SECRET_ACCESS_KEY');
-  const bucket = requiredEnv('R2_BUCKET_NAME');
-  const client = new S3Client({
-    region: 'auto',
-    endpoint,
-    credentials: { accessKeyId, secretAccessKey },
-  });
-  const uploaded = new Map<
-    string,
-    { key: string; size: number; hash: string; uploaded: boolean }
-  >();
-
-  for (const material of MATERIALS) {
-    const sourcePath = path.join(COURSE_MATERIALS_DIR, material.filename);
-    await stat(sourcePath);
-    const body = await readFile(sourcePath);
-    const hash = createHash('sha256').update(body).digest('hex');
-    const key = `courses/ppa-511/${String(material.topicOrder ?? 0).padStart(2, '0')}-${slugify(material.filename)}`;
-    let isCurrent = false;
-
-    try {
-      const existing = await client.send(
-        new HeadObjectCommand({ Bucket: bucket, Key: key }),
-      );
-      isCurrent =
-        existing.ContentLength === body.length &&
-        existing.Metadata?.sha256 === hash;
-    } catch (error) {
-      if (!(error instanceof Error) || error.name !== 'NotFound') throw error;
-    }
-
-    if (!isCurrent) {
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          Body: body,
-          ContentType: 'application/pdf',
-          Metadata: { sha256: hash },
-        }),
-      );
-    }
-    uploaded.set(material.id, {
-      key,
-      size: body.length,
-      hash,
-      uploaded: !isCurrent,
-    });
-  }
-
-  return uploaded;
-}
+const legacyR2Key = (material: (typeof MATERIALS)[number]): string =>
+  `courses/ppa-511/${String(material.topicOrder ?? 0).padStart(2, '0')}-${slugify(material.filename)}`;
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--remove-r2-duplicates')) {
+    const bucket = requiredEnv('R2_BUCKET_NAME');
+    const client = new S3Client({
+      region: 'auto',
+      endpoint: requiredEnv('R2_ENDPOINT'),
+      credentials: {
+        accessKeyId: requiredEnv('R2_ACCESS_KEY_ID'),
+        secretAccessKey: requiredEnv('R2_SECRET_ACCESS_KEY'),
+      },
+    });
+    const { pool, prisma } = createSeedPrisma();
+    try {
+      const instructor = await prisma.user.findUnique({
+        where: { email: INSTRUCTOR_EMAIL },
+        select: { id: true },
+      });
+      const course = await prisma.course.findUnique({
+        where: { id: COURSE_ID },
+        select: { id: true, createdById: true, status: true },
+      });
+      if (
+        !instructor ||
+        !course ||
+        course.createdById !== instructor.id ||
+        course.status !== CourseStatus.published
+      ) {
+        throw new Error(
+          'Refusing to remove R2 copies: published PPA 511 course identity or owner does not match.',
+        );
+      }
+
+      const materialIds = MATERIALS.map(({ id }) => id);
+      const legacyFileIds = MATERIALS.map(({ legacyFileId }) => legacyFileId);
+      const materials = await prisma.material.findMany({
+        where: { courseId: course.id, id: { in: materialIds } },
+        select: {
+          id: true,
+          metadata: true,
+          fileId: true,
+          previewFileId: true,
+        },
+      });
+      if (materials.length !== MATERIALS.length) {
+        throw new Error(
+          `Expected ${MATERIALS.length} PPA 511 materials, found ${materials.length}.`,
+        );
+      }
+      for (const record of materials) {
+        const materialSpec = MATERIALS.find(({ id }) => id === record.id);
+        const metadata =
+          record.metadata &&
+          typeof record.metadata === 'object' &&
+          !Array.isArray(record.metadata)
+            ? (record.metadata as Record<string, unknown>)
+            : {};
+        if (
+          !materialSpec ||
+          metadata.driveFileId !== materialSpec.driveFileId ||
+          (record.fileId && !legacyFileIds.includes(record.fileId)) ||
+          (record.previewFileId &&
+            !legacyFileIds.includes(record.previewFileId))
+        ) {
+          throw new Error(
+            `Refusing to remove R2 copies: material ${record.id} is not linked to its expected Drive source or legacy R2 files.`,
+          );
+        }
+      }
+
+      const files = await prisma.file.findMany({
+        where: { id: { in: legacyFileIds } },
+        select: {
+          id: true,
+          key: true,
+          materials: { select: { id: true } },
+          previewMaterials: { select: { id: true } },
+        },
+      });
+      const expectedMaterialIds = new Set(materialIds);
+      for (const file of files) {
+        const materialSpec = MATERIALS.find(
+          ({ legacyFileId }) => legacyFileId === file.id,
+        );
+        if (!materialSpec || file.key !== legacyR2Key(materialSpec)) {
+          throw new Error(
+            `Refusing to remove unexpected R2 file record ${file.id}.`,
+          );
+        }
+        const references = [...file.materials, ...file.previewMaterials];
+        if (references.some(({ id }) => !expectedMaterialIds.has(id))) {
+          throw new Error(
+            `Refusing to remove R2 file ${file.id}; it is referenced outside PPA 511.`,
+          );
+        }
+      }
+
+      const objectKeys = MATERIALS.map(legacyR2Key);
+      const existingObjectKeys: string[] = [];
+      for (const key of objectKeys) {
+        try {
+          await client.send(
+            new HeadObjectCommand({ Bucket: bucket, Key: key }),
+          );
+          existingObjectKeys.push(key);
+        } catch (error) {
+          const isNotFound =
+            error instanceof Error &&
+            (error.name === 'NotFound' ||
+              error.name === 'NoSuchKey' ||
+              (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+                ?.httpStatusCode === 404);
+          if (!isNotFound) throw error;
+        }
+      }
+      for (const key of existingObjectKeys) {
+        await client.send(
+          new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+        );
+      }
+
+      await prisma.$transaction(async (tx) => {
+        const currentFiles = await tx.file.findMany({
+          where: { id: { in: legacyFileIds } },
+          select: {
+            id: true,
+            materials: { select: { id: true } },
+            previewMaterials: { select: { id: true } },
+          },
+        });
+        for (const file of currentFiles) {
+          if (
+            [...file.materials, ...file.previewMaterials].some(
+              ({ id }) => !expectedMaterialIds.has(id),
+            )
+          ) {
+            throw new Error(
+              `Refusing to remove R2 file ${file.id}; a material began referencing it during cleanup.`,
+            );
+          }
+        }
+        await tx.material.updateMany({
+          where: { courseId: course.id, id: { in: materialIds } },
+          data: { fileId: null, previewFileId: null },
+        });
+        await tx.file.deleteMany({
+          where: { id: { in: legacyFileIds } },
+        });
+      });
+
+      console.log(
+        JSON.stringify(
+          {
+            courseCode: COURSE_CODE,
+            sourceOfTruth: 'Google Drive',
+            r2ObjectsDeleted: existingObjectKeys.length,
+            fileRecordsDeleted: files.length,
+            materialRecordsRetained: materials.length,
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      await prisma.$disconnect();
+      await pool.end();
+    }
+    return;
+  }
+
   if (process.argv.includes('--check')) {
     const questionCount = Object.values(TOPIC_QUIZZES).reduce(
       (total, items) => total + items.length,
@@ -812,12 +923,15 @@ async function main(): Promise<void> {
                   ...currentMetadata,
                   unitCode: COURSE_CODE,
                   reviewState: 'pending-instructor-review',
+                  sourceProvider: 'google-drive',
+                  deliveryMode: 'drive-embed',
                   referenceMaterials: [
                     'Denyer SP, Hodges NA, Gorman SP, Gilmore BF. Hugo and Russell’s Pharmaceutical Microbiology, 8th ed., chapters 17, 21, 22, and 23.',
                     'Aulton ME, Taylor KMG. Aulton’s Pharmaceutics: The Design and Manufacture of Medicines, 5th ed.',
                   ],
                   driveFileId: materialSpec.driveFileId,
                   driveFileName: materialSpec.filename,
+                  driveMimeType: 'application/pdf',
                   driveWebViewLink: driveViewerUrl(materialSpec.driveFileId),
                 },
               },
@@ -950,7 +1064,10 @@ async function main(): Promise<void> {
                   ...currentMetadata,
                   driveFileId: materialSpec.driveFileId,
                   driveFileName: materialSpec.filename,
+                  driveMimeType: 'application/pdf',
                   driveWebViewLink: driveViewerUrl(materialSpec.driveFileId),
+                  sourceProvider: 'google-drive',
+                  deliveryMode: 'drive-embed',
                 },
               },
             });
@@ -1006,8 +1123,11 @@ async function main(): Promise<void> {
           prisma.material.findMany({
             where: { courseId: course.id },
             select: {
+              id: true,
               status: true,
               metadata: true,
+              fileId: true,
+              previewFileId: true,
               file: { select: { key: true, size: true, hash: true } },
             },
           }),
@@ -1071,6 +1191,17 @@ async function main(): Promise<void> {
                 !Array.isArray(metadata) &&
                 typeof metadata.driveWebViewLink === 'string',
             ).length,
+            materialsUsingDriveEmbed: materials.filter(
+              ({ metadata }) =>
+                metadata !== null &&
+                typeof metadata === 'object' &&
+                !Array.isArray(metadata) &&
+                metadata.sourceProvider === 'google-drive' &&
+                metadata.deliveryMode === 'drive-embed',
+            ).length,
+            materialsWithR2References: materials.filter(
+              ({ fileId, previewFileId }) => Boolean(fileId || previewFileId),
+            ).length,
             publishedMaterialCount: materials.filter(
               ({ status }) => status === AcademicContentStatus.published,
             ).length,
@@ -1107,33 +1238,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (process.argv.includes('--upload-only')) {
-    const uploaded = await uploadMaterialsToR2();
-    console.log(
-      JSON.stringify(
-        {
-          uploadedCount: [...uploaded.values()].filter(
-            ({ uploaded: wasUploaded }) => wasUploaded,
-          ).length,
-          verifiedExistingCount: [...uploaded.values()].filter(
-            ({ uploaded: wasUploaded }) => !wasUploaded,
-          ).length,
-          keys: [...uploaded.values()].map(
-            ({ key, uploaded: wasUploaded }) => ({
-              key,
-              status: wasUploaded ? 'uploaded' : 'already-present-and-verified',
-            }),
-          ),
-          excludedMaterial:
-            'PPA511 CAT 1.pdf (contains student-identifying information)',
-        },
-        null,
-        2,
-      ),
-    );
-    return;
-  }
-
   const { pool, prisma } = createSeedPrisma();
 
   try {
@@ -1157,7 +1261,6 @@ async function main(): Promise<void> {
       );
     }
 
-    const r2Files = await uploadMaterialsToR2();
     const category = await prisma.courseCategory.upsert({
       where: { slug: 'pharmaceutics' },
       update: { name: 'Pharmaceutics', isActive: true },
@@ -1270,31 +1373,6 @@ async function main(): Promise<void> {
     }
 
     for (const material of MATERIALS) {
-      const fileInfo = r2Files.get(material.id);
-      if (!fileInfo)
-        throw new Error(`R2 upload record missing for ${material.filename}.`);
-
-      await prisma.file.upsert({
-        where: { id: material.fileId },
-        update: {
-          filename: material.filename,
-          mimetype: 'application/pdf',
-          size: fileInfo.size,
-          hash: fileInfo.hash,
-          key: fileInfo.key,
-          uploadedById: instructor.id,
-        },
-        create: {
-          id: material.fileId,
-          filename: material.filename,
-          mimetype: 'application/pdf',
-          size: fileInfo.size,
-          hash: fileInfo.hash,
-          key: fileInfo.key,
-          uploadedById: instructor.id,
-        },
-      });
-
       await prisma.material.upsert({
         where: { id: material.id },
         update: {
@@ -1302,7 +1380,8 @@ async function main(): Promise<void> {
           description: material.description,
           type: MaterialType.pdf,
           status: AcademicContentStatus.draft,
-          fileId: material.fileId,
+          fileId: null,
+          previewFileId: null,
           sourceCitation: material.sourceCitation,
           courseId: course.id,
           unitId: unit.id,
@@ -1322,7 +1401,10 @@ async function main(): Promise<void> {
             ],
             driveFileId: material.driveFileId,
             driveFileName: material.filename,
+            driveMimeType: 'application/pdf',
             driveWebViewLink: driveViewerUrl(material.driveFileId),
+            sourceProvider: 'google-drive',
+            deliveryMode: 'drive-embed',
           },
         },
         create: {
@@ -1331,7 +1413,8 @@ async function main(): Promise<void> {
           description: material.description,
           type: MaterialType.pdf,
           status: AcademicContentStatus.draft,
-          fileId: material.fileId,
+          fileId: null,
+          previewFileId: null,
           sourceCitation: material.sourceCitation,
           courseId: course.id,
           unitId: unit.id,
@@ -1351,7 +1434,10 @@ async function main(): Promise<void> {
             ],
             driveFileId: material.driveFileId,
             driveFileName: material.filename,
+            driveMimeType: 'application/pdf',
             driveWebViewLink: driveViewerUrl(material.driveFileId),
+            sourceProvider: 'google-drive',
+            deliveryMode: 'drive-embed',
           },
         },
       });

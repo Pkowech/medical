@@ -1,6 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, useId, useLayoutEffect, useRef } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { usePathname } from 'next/navigation';
 import {
   Dialog,
@@ -53,6 +61,16 @@ interface MaterialPreviewModalProps {
 const MATERIAL_METADATA_TIMEOUT_MS = 20_000;
 const MATERIAL_CONTENT_TIMEOUT_MS = 120_000;
 
+const getDriveFileUrl = (fileId?: string): string | undefined =>
+  fileId && /^[A-Za-z0-9_-]+$/.test(fileId)
+    ? `https://drive.google.com/file/d/${fileId}/view`
+    : undefined;
+
+const getDrivePreviewUrl = (fileId?: string): string | undefined => {
+  const fileUrl = getDriveFileUrl(fileId);
+  return fileUrl ? `${fileUrl.replace(/\/view$/, '')}/preview` : undefined;
+};
+
 export const MaterialPreviewModal = ({
   materialId,
   isOpen,
@@ -85,14 +103,17 @@ export const MaterialPreviewModal = ({
   const immersiveOwner = useId();
   const pathname = usePathname();
   const { header, setHeader, setImmersive } = usePageHeader();
-  const xapiContext = useMemo(() => ({
-    extensions: {
-      [URLS.XAPI_EXTENSIONS.COURSE_ID]: material?.courseId,
-      [URLS.XAPI_EXTENSIONS.UNIT_ID]: material?.unitId,
-      [URLS.XAPI_EXTENSIONS.TOPIC_ID]: material?.topicId,
-      [URLS.XAPI_EXTENSIONS.STUDY_SESSION_ID]: studySessionId,
-    },
-  }), [material?.courseId, material?.topicId, material?.unitId, studySessionId]);
+  const xapiContext = useMemo(
+    () => ({
+      extensions: {
+        [URLS.XAPI_EXTENSIONS.COURSE_ID]: material?.courseId,
+        [URLS.XAPI_EXTENSIONS.UNIT_ID]: material?.unitId,
+        [URLS.XAPI_EXTENSIONS.TOPIC_ID]: material?.topicId,
+        [URLS.XAPI_EXTENSIONS.STUDY_SESSION_ID]: studySessionId,
+      },
+    }),
+    [material?.courseId, material?.topicId, material?.unitId, studySessionId]
+  );
   const { trackAction, XAPI_VERBS } = useXapi(xapiContext);
 
   useLayoutEffect(() => {
@@ -145,11 +166,11 @@ export const MaterialPreviewModal = ({
         previousHeaderRef.current ?? {
           ...routeMetadata,
           presentation: 'metadata',
-        },
+        }
       );
       previousHeaderRef.current = null;
     },
-    [pathname, setHeader],
+    [pathname, setHeader]
   );
 
   useEffect(() => {
@@ -168,10 +189,7 @@ export const MaterialPreviewModal = ({
       didTimeout = true;
       controller.abort();
     };
-    let timeoutId = window.setTimeout(
-      abortOnTimeout,
-      MATERIAL_METADATA_TIMEOUT_MS,
-    );
+    let timeoutId = window.setTimeout(abortOnTimeout, MATERIAL_METADATA_TIMEOUT_MS);
 
     const fetchMaterial = async () => {
       setIsLoading(true);
@@ -220,10 +238,7 @@ export const MaterialPreviewModal = ({
         if (!isActive) return;
         setMaterial(data);
         window.clearTimeout(timeoutId);
-        timeoutId = window.setTimeout(
-          abortOnTimeout,
-          MATERIAL_CONTENT_TIMEOUT_MS,
-        );
+        timeoutId = window.setTimeout(abortOnTimeout, MATERIAL_CONTENT_TIMEOUT_MS);
         const driveMimeType = data.metadata?.driveMimeType || '';
         const isDriveOfficeDocument = [
           'application/msword',
@@ -239,8 +254,11 @@ export const MaterialPreviewModal = ({
           driveMimeType === 'application/pdf' ||
           driveMimeType.startsWith('application/vnd.google-apps.') ||
           isDriveOfficeDocument;
-        if (isPdf && !data.metadata?.driveWebViewLink) {
-          const content = await materialService.getMaterialPreviewContent(materialId, controller.signal);
+        if (isPdf && !data.metadata?.driveFileId) {
+          const content = await materialService.getMaterialPreviewContent(
+            materialId,
+            controller.signal
+          );
           if (isActive) setPdfContent(content);
         } else if (
           data.metadata?.sourceProvider === 'google-drive' &&
@@ -248,16 +266,14 @@ export const MaterialPreviewModal = ({
         ) {
           const content = await materialService.getMaterialFileContent(
             materialId,
-            controller.signal,
+            controller.signal
           );
           if (!isActive) return;
           const arrayBuffer = content.buffer.slice(
             content.byteOffset,
-            content.byteOffset + content.byteLength,
+            content.byteOffset + content.byteLength
           ) as ArrayBuffer;
-          temporaryDriveUrl = URL.createObjectURL(
-            new Blob([arrayBuffer], { type: driveMimeType }),
-          );
+          temporaryDriveUrl = URL.createObjectURL(new Blob([arrayBuffer], { type: driveMimeType }));
           setDriveFileUrl(temporaryDriveUrl);
         }
       } catch (error) {
@@ -266,13 +282,16 @@ export const MaterialPreviewModal = ({
         if (didTimeout) {
           if (!(await loadCachedPdf()) && isActive) {
             if (fallbackMaterial) setMaterial(fallbackMaterial);
-            setPreviewError('This preview took too long to load. Check your connection and try again.');
+            setPreviewError(
+              'This preview took too long to load. Check your connection and try again.'
+            );
           }
           return;
         }
         console.error('Error fetching material for preview:', error);
-        const status = (error as { status?: number; rawResponse?: { statusCode?: number } })
-          ?.status ?? (error as { rawResponse?: { statusCode?: number } })?.rawResponse?.statusCode;
+        const status =
+          (error as { status?: number; rawResponse?: { statusCode?: number } })?.status ??
+          (error as { rawResponse?: { statusCode?: number } })?.rawResponse?.statusCode;
         if (status === 403 || status === 404) {
           if (userId && topicId) {
             await offlineService.removeOfflineTopicMaterial(userId, topicId, materialId);
@@ -281,7 +300,7 @@ export const MaterialPreviewModal = ({
           setPreviewError(
             status === 403
               ? 'Access to this material has been revoked.'
-              : 'This material is no longer available.',
+              : 'This material is no longer available.'
           );
         } else if (status === 401) {
           setPreviewError('Sign in again while online to access this material.');
@@ -314,21 +333,28 @@ export const MaterialPreviewModal = ({
     const trackingKey = `${studySessionId ?? ''}:${material.id}`;
     if (trackedViewKeyRef.current === trackingKey) return;
     trackedViewKeyRef.current = trackingKey;
-    void trackAction(XAPI_VERBS.EXPERIENCED, {
-      id: `${URLS.BASE}/materials/${material.id}`,
-      definition: {
-        name: { 'en-US': material.title },
-        type: 'http://adlnet.gov/expapi/activities/media',
+    void trackAction(
+      XAPI_VERBS.EXPERIENCED,
+      {
+        id: `${URLS.BASE}/materials/${material.id}`,
+        definition: {
+          name: { 'en-US': material.title },
+          type: 'http://adlnet.gov/expapi/activities/media',
+        },
       },
-    }, undefined, xapiContext);
+      undefined,
+      xapiContext
+    );
   }, [isOpen, material, materialId, studySessionId, trackAction, XAPI_VERBS, xapiContext]);
 
-  const isVideo = material?.type?.toLowerCase().includes('video') ||
+  const isVideo =
+    material?.type?.toLowerCase().includes('video') ||
     material?.contentType?.toLowerCase().includes('video') ||
     material?.url?.includes('youtube.com') ||
     material?.url?.includes('youtu.be');
   const computePercent = useCallback(() => {
-    const isPdf = material?.type?.toLowerCase() === 'pdf' ||
+    const isPdf =
+      material?.type?.toLowerCase() === 'pdf' ||
       material?.contentType?.toLowerCase() === 'application/pdf' ||
       material?.metadata?.driveMimeType?.toLowerCase() === 'application/pdf' ||
       material?.file?.mimetype?.toLowerCase() === 'application/pdf' ||
@@ -384,21 +410,30 @@ export const MaterialPreviewModal = ({
 
   const trackDownload = () => {
     if (!material) return;
-    void trackAction(XAPI_VERBS.DOWNLOADED, {
-      id: `${URLS.BASE}/materials/${material.id}`,
-      definition: {
-        name: { 'en-US': material.title },
-        type: 'http://adlnet.gov/expapi/activities/media',
+    void trackAction(
+      XAPI_VERBS.DOWNLOADED,
+      {
+        id: `${URLS.BASE}/materials/${material.id}`,
+        definition: {
+          name: { 'en-US': material.title },
+          type: 'http://adlnet.gov/expapi/activities/media',
+        },
       },
-    }, undefined, xapiContext);
+      undefined,
+      xapiContext
+    );
   };
 
-  const isDriveBackedMaterial =
-    material?.metadata?.sourceProvider === 'google-drive';
+  const isDriveBackedMaterial = material?.metadata?.sourceProvider === 'google-drive';
 
   const downloadOriginal = async () => {
     if (!material) return;
     trackDownload();
+    const driveUrl = getDriveFileUrl(material.metadata?.driveFileId);
+    if (driveUrl) {
+      window.open(driveUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (isDriveBackedMaterial) {
       try {
         const content = await materialService.getMaterialFileContent(material.id);
@@ -406,19 +441,18 @@ export const MaterialPreviewModal = ({
         const isGoogleDocument = driveMimeType.startsWith('application/vnd.google-apps.');
         const arrayBuffer = content.buffer.slice(
           content.byteOffset,
-          content.byteOffset + content.byteLength,
+          content.byteOffset + content.byteLength
         ) as ArrayBuffer;
         const objectUrl = URL.createObjectURL(
           new Blob([arrayBuffer], {
             type: isGoogleDocument ? 'application/pdf' : driveMimeType,
-          }),
+          })
         );
         const link = document.createElement('a');
         link.href = objectUrl;
-        link.download =
-          isGoogleDocument
-            ? `${(material.metadata?.driveFileName || material.title).replace(/\.[^.]+$/, '')}.pdf`
-            : material.metadata?.driveFileName || material.title;
+        link.download = isGoogleDocument
+          ? `${(material.metadata?.driveFileName || material.title).replace(/\.[^.]+$/, '')}.pdf`
+          : material.metadata?.driveFileName || material.title;
         document.body.append(link);
         link.click();
         link.remove();
@@ -429,7 +463,9 @@ export const MaterialPreviewModal = ({
       return;
     }
     if (!material.fileUrl) return;
-    const safeUrl = material.fileUrl.startsWith('/') ? `${window.location.origin}${material.fileUrl}` : material.fileUrl;
+    const safeUrl = material.fileUrl.startsWith('/')
+      ? `${window.location.origin}${material.fileUrl}`
+      : material.fileUrl;
     window.open(safeUrl, '_blank', 'noopener,noreferrer');
   };
 
@@ -440,15 +476,22 @@ export const MaterialPreviewModal = ({
 
   const renderPreviewError = () => (
     <div className="flex h-full min-h-[16rem] items-center justify-center p-6">
-      <div role="alert" className="max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
+      <div
+        role="alert"
+        className="max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm"
+      >
         <AlertCircle className="mx-auto mb-3 h-10 w-10 text-destructive" />
         <h3 className="text-lg font-semibold text-foreground">Unable to open this material</h3>
         <p className="mt-2 text-sm text-muted-foreground">
           {previewError || 'Check your connection and try again.'}
         </p>
         <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
-          <Button type="button" onClick={retryPreview}>Try again</Button>
-          <Button type="button" variant="outline" onClick={() => void closeMaterial()}>Back to topic</Button>
+          <Button type="button" onClick={retryPreview}>
+            Try again
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void closeMaterial()}>
+            Back to topic
+          </Button>
         </div>
       </div>
     </div>
@@ -457,7 +500,11 @@ export const MaterialPreviewModal = ({
   const renderContent = () => {
     if (isLoading) {
       return (
-        <div role="status" aria-live="polite" className="flex h-full min-h-[16rem] flex-col items-center justify-center gap-3 p-6 text-center">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex h-full min-h-[16rem] flex-col items-center justify-center gap-3 p-6 text-center"
+        >
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
           <p className="font-medium text-foreground">Preparing your study material...</p>
           <p className="text-sm text-muted-foreground">Loading securely from storage.</p>
@@ -468,10 +515,16 @@ export const MaterialPreviewModal = ({
     if (previewError && !pdfContent && !driveFileUrl) return renderPreviewError();
     if (!material) return null;
 
-    const effectiveUrl = driveFileUrl || material.previewFileUrl || material.fileUrl || material.url || material.content;
+    const effectiveUrl =
+      driveFileUrl ||
+      material.previewFileUrl ||
+      material.fileUrl ||
+      material.url ||
+      material.content;
     const resolvedEffectiveUrl = effectiveUrl?.startsWith('/api/materials/')
       ? `${URLS.API_BASE}${effectiveUrl.replace(/^\/api/, '')}`
       : effectiveUrl;
+    const drivePreviewUrl = getDrivePreviewUrl(material.metadata?.driveFileId);
 
     if (isVideo && resolvedEffectiveUrl) {
       return (
@@ -492,10 +545,35 @@ export const MaterialPreviewModal = ({
       );
     }
 
+    if (drivePreviewUrl && !isVideo) {
+      return (
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <iframe
+            title={material.title}
+            src={drivePreviewUrl}
+            className="min-h-[16rem] w-full flex-1 border-0 bg-background"
+            loading="eager"
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+          <div className="shrink-0 border-t bg-card px-4 py-2 text-right text-xs text-muted-foreground">
+            Preview not loading?{' '}
+            <a
+              href={getDriveFileUrl(material.metadata?.driveFileId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open in Drive
+            </a>
+          </div>
+        </div>
+      );
+    }
+
     const isPdfRenderable =
       material.type?.toLowerCase() === 'pdf' ||
       Boolean(material.previewFileUrl) ||
-      [material.fileUrl, material.url].some((url) =>
+      [material.fileUrl, material.url].some(url =>
         url?.split('?')[0].toLowerCase().endsWith('.pdf')
       );
 
@@ -579,7 +657,9 @@ export const MaterialPreviewModal = ({
       <section className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-card dark:bg-card">
         <header className="flex flex-col gap-3 border-b p-4 dark:border-border sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <div className={`rounded-lg p-2 ${isVideo ? 'bg-red-50 text-red-600 dark:bg-red-500/10' : 'bg-blue-50 text-blue-600 dark:bg-blue-500/10'}`}>
+            <div
+              className={`rounded-lg p-2 ${isVideo ? 'bg-red-50 text-red-600 dark:bg-red-500/10' : 'bg-blue-50 text-blue-600 dark:bg-blue-500/10'}`}
+            >
               {isVideo ? <Youtube className="h-5 w-5" /> : <FileText className="h-5 w-5" />}
             </div>
             <div className="min-w-0">
@@ -593,7 +673,8 @@ export const MaterialPreviewModal = ({
                 </h2>
               )}
               <p className="text-xs font-medium uppercase text-muted-foreground">
-                {material?.type || 'Study material'}{material?.size ? ` • ${material.size}` : ''}
+                {material?.type || 'Study material'}
+                {material?.size ? ` • ${material.size}` : ''}
               </p>
             </div>
           </div>
@@ -612,37 +693,57 @@ export const MaterialPreviewModal = ({
             </Button>
             {materials.length > 1 && (
               <>
-                <Button type="button" variant="ghost" size="sm" onClick={() => navigateMaterial(-1)} disabled={materialIndex <= 0} aria-label="Open previous material" title="Previous material">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigateMaterial(-1)}
+                  disabled={materialIndex <= 0}
+                  aria-label="Open previous material"
+                  title="Previous material"
+                >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="whitespace-nowrap text-xs text-muted-foreground">
                   {materialIndex >= 0 ? `${materialIndex + 1} / ${materials.length}` : ''}
                 </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => navigateMaterial(1)} disabled={materialIndex < 0 || materialIndex >= materials.length - 1} aria-label="Open next material" title="Next material">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigateMaterial(1)}
+                  disabled={materialIndex < 0 || materialIndex >= materials.length - 1}
+                  aria-label="Open next material"
+                  title="Next material"
+                >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </>
             )}
-            {(material?.fileUrl || isDriveBackedMaterial) && (
-              <Button type="button" variant="ghost" size="sm" onClick={downloadOriginal} title="Download">
+            {(material?.fileUrl || (isDriveBackedMaterial && !material?.metadata?.driveFileId)) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={downloadOriginal}
+                title="Download"
+              >
                 <Download className="h-4 w-4" />
               </Button>
             )}
           </div>
         </header>
-        <div className="min-h-0 flex-1 overflow-hidden">
-          {renderContent()}
-        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">{renderContent()}</div>
         {!isLoading && material && (
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t bg-background p-3 text-xs text-muted-foreground dark:border-border dark:bg-card/30">
             <span>
-              {material.metadata?.driveWebViewLink
-                ? 'Opened in Google Drive; mark complete here when finished.'
+              {material.metadata?.driveFileId
+                ? 'Active study time and completion are tracked. Drive does not provide page-level reading data.'
                 : material.type?.toLowerCase() === 'pdf' && pdfNumPages
-                ? `Page ${pdfCurrentPage} of ${pdfNumPages} · progress saves automatically`
-                : isVideo
-                  ? 'Progress saves automatically; finishing the video marks it complete.'
-                  : 'Progress saves while you study. Mark complete when you finish.'}
+                  ? `Page ${pdfCurrentPage} of ${pdfNumPages} · progress saves automatically`
+                  : isVideo
+                    ? 'Progress saves automatically; finishing the video marks it complete.'
+                    : 'Progress saves while you study. Mark complete when you finish.'}
             </span>
             <Button
               type="button"
@@ -661,7 +762,7 @@ export const MaterialPreviewModal = ({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && void closeMaterial()}>
+    <Dialog open={isOpen} onOpenChange={open => !open && void closeMaterial()}>
       <DialogContent
         showCloseButton={false}
         className={`fixed inset-0 left-0 top-0 right-0 bottom-0 z-[70] grid h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 ${
@@ -689,7 +790,8 @@ export const MaterialPreviewModal = ({
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              {(material?.fileUrl || isDriveBackedMaterial) && (
+              {(material?.fileUrl ||
+                (isDriveBackedMaterial && !material?.metadata?.driveFileId)) && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -716,12 +818,15 @@ export const MaterialPreviewModal = ({
         ) : (
           <DialogHeader className="sticky top-0 z-10 flex flex-col items-stretch justify-between space-y-2 border-b bg-card p-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] dark:border-border dark:bg-card sm:flex-row sm:items-center sm:space-y-0 sm:p-4">
             <div className="flex min-w-0 items-center gap-3">
-              <div className={`p-2 rounded-lg ${isVideo ? 'bg-red-50 dark:bg-red-500/10 text-red-600' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600'}`}>
+              <div
+                className={`p-2 rounded-lg ${isVideo ? 'bg-red-50 dark:bg-red-500/10 text-red-600' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600'}`}
+              >
                 {isVideo ? <Youtube className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
               </div>
               <div className="min-w-0">
                 <DialogTitle className="max-w-full break-words text-base font-bold leading-snug sm:line-clamp-2 sm:max-w-[min(50vw,36rem)] sm:text-lg">
-                  {material?.title || (previewError ? 'Unable to open material' : 'Loading material...')}
+                  {material?.title ||
+                    (previewError ? 'Unable to open material' : 'Loading material...')}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
                   {material?.description || `${material?.type || 'Study'} resource`}
@@ -773,7 +878,8 @@ export const MaterialPreviewModal = ({
                   </Button>
                 </>
               )}
-              {(material?.fileUrl || isDriveBackedMaterial) && (
+              {(material?.fileUrl ||
+                (isDriveBackedMaterial && !material?.metadata?.driveFileId)) && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -800,11 +906,9 @@ export const MaterialPreviewModal = ({
             </div>
           </DialogHeader>
         )}
-        
-        <div className="relative h-full min-h-0 min-w-0 overflow-hidden">
-          {renderContent()}
-        </div>
-        
+
+        <div className="relative h-full min-h-0 min-w-0 overflow-hidden">{renderContent()}</div>
+
         {/* Footer with basic info */}
         {!isHeaderCollapsed && !isLoading && material && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-background p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] text-[10px] text-muted-foreground dark:border-border dark:bg-card/30 sm:p-4 sm:text-xs">
