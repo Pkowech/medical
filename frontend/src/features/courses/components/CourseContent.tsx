@@ -277,6 +277,15 @@ export const CourseContent = ({
                 Restudy materials
               </button>
             )}
+            {lesson.masteryUnlocked && nextStep === 'next-topic' && (
+              <button
+                type="button"
+                onClick={onOpenMasteryQuiz}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary/30 bg-card px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto"
+              >
+                Retake assessment
+              </button>
+            )}
             <button
               type="button"
               onClick={nextStep === 'next-topic' ? navigateNext : onOpenMasteryQuiz}

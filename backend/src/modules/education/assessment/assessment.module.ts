@@ -31,6 +31,7 @@ import { BlueprintService } from './services/blueprint.service';
 import { QuizGenerationService } from './services/quiz-generation.service';
 import { WeaknessOrchestrationService } from './services/weakness-orchestration.service';
 import { AssessmentRecommendationService } from './services/assessment-recommendation.service';
+import { MaterialQuestionGenerationService } from './services/material-question-generation.service';
 
 import { SM2AlgorithmService } from './services/sm2-algorithm.service';
 import { QuizSubmissionListener } from './services/quiz-submission.listener';
@@ -71,6 +72,7 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
     QuizGenerationService,
     WeaknessOrchestrationService,
     AssessmentRecommendationService,
+    MaterialQuestionGenerationService,
     QuizSubmissionListener,
   ],
   exports: [

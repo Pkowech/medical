@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import { QuizService } from '../services/quiz.service';
 import { WeaknessOrchestrationService } from '../services/weakness-orchestration.service';
+import { MaterialQuestionGenerationService } from '../services/material-question-generation.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RoleGuard } from '#common/guards/roles.guard';
 import { Roles } from '#common/decorators/roles.decorator';
@@ -49,6 +50,7 @@ export class QuizController {
   constructor(
     private readonly quizService: QuizService,
     private readonly orchestrationService: WeaknessOrchestrationService,
+    private readonly materialQuestionGenerationService: MaterialQuestionGenerationService,
   ) {}
 
   @Get('unit/:unitId')
@@ -268,6 +270,70 @@ export class QuizController {
   @ApiOperation({ summary: 'Generate a quiz for a unit' })
   async generateUnitQuiz(@Request() req: any, @Param('unitId') unitId: string) {
     return this.quizService.generateUnitQuiz(unitId, req.user.id);
+  }
+
+  @Get('unit/:unitId/material-question-drafts')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @ApiOperation({
+    summary: 'List material-generated question drafts for review',
+  })
+  async listMaterialQuestionDrafts(
+    @Request() req: any,
+    @Param('unitId') unitId: string,
+  ) {
+    return this.materialQuestionGenerationService.listDraftQuestions(
+      unitId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('unit/:unitId/material-question-drafts')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @ApiOperation({
+    summary: 'Generate material-based question drafts for review',
+  })
+  async generateMaterialQuestionDrafts(
+    @Request() req: any,
+    @Param('unitId') unitId: string,
+  ) {
+    return this.materialQuestionGenerationService.generateDraftQuestionsForUnit(
+      unitId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('question-drafts/:questionId/approve')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @ApiOperation({ summary: 'Approve a reviewed material-generated question' })
+  async approveMaterialQuestionDraft(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+  ) {
+    return this.materialQuestionGenerationService.approveDraftQuestion(
+      questionId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('question-drafts/:questionId/reject')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @ApiOperation({ summary: 'Reject a material-generated question draft' })
+  async rejectMaterialQuestionDraft(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+  ) {
+    return this.materialQuestionGenerationService.rejectDraftQuestion(
+      questionId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
   }
 
   @Post('submit')

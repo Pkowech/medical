@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui
 import { BulkQuestionImport } from '@/features/assessment/components/BulkQuestionImport';
 import { QuizBuilderForm } from '@/features/assessment/components/QuizBuilderForm';
 import { QuestionBankBrowser } from '@/features/assessment/components/QuestionBankBrowser';
+import { MaterialQuestionDraftReview } from '@/features/assessment/components/MaterialQuestionDraftReview';
 import { Role } from '@/shared/enums/role.enum';
 import apiService from '@/features/auth/services/apiClient';
 
@@ -186,6 +187,18 @@ export default function InstructorQuizAuthoringPage() {
 
       <div className="space-y-6">
         <QuizBuilderForm onSaved={() => setRefreshKey(value => value + 1)} />
+        <details className="rounded-xl border border-border bg-card p-5">
+          <summary className="cursor-pointer font-semibold">
+            Review material-generated questions
+            <span className="mt-1 block text-sm font-normal text-muted-foreground">
+              Load drafts by unit ID, verify the source and answer key, then approve or reject each
+              item.
+            </span>
+          </summary>
+          <div className="mt-4">
+            <MaterialQuestionDraftReview />
+          </div>
+        </details>
         <details className="rounded-xl border border-border bg-card p-5">
           <summary className="cursor-pointer font-semibold">
             Import a quiz from a JSON file
