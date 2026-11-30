@@ -14,6 +14,10 @@ import {
   ArrayUnique,
   Min,
   Max,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
+  ValidationArguments,
+  Validate,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -24,6 +28,23 @@ import {
   Question,
   Prisma,
 } from '@prisma/client';
+
+@ValidatorConstraint({ name: 'isAnswerData', async: false })
+class IsAnswerDataConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (typeof value === 'string') return true;
+    if (Array.isArray(value)) return value.every(item => typeof item === 'string');
+    return (
+      value !== null &&
+      typeof value === 'object' &&
+      Object.values(value).every(item => typeof item === 'string')
+    );
+  }
+
+  defaultMessage(_args: ValidationArguments): string {
+    return 'answerData must be a string, an array of strings, or a string-valued object.';
+  }
+}
 
 export class CreateQuizDto {
   @ApiProperty({ description: 'Quiz title' })
@@ -319,7 +340,7 @@ export class SubmitAnswerDto {
     ],
   })
   @IsOptional()
-  @IsObject()
+  @Validate(IsAnswerDataConstraint)
   answerData?: AnswerData;
 
   @ApiProperty({ required: false })
