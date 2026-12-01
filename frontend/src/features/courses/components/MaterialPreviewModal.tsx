@@ -319,12 +319,19 @@ export const MaterialPreviewModal = ({
         timeoutId = window.setTimeout(abortOnTimeout, MATERIAL_CONTENT_TIMEOUT_MS);
         const driveMimeType = data.metadata?.driveMimeType || '';
         const previewKind = resolveMaterialPreviewKind(data);
-        if (previewKind === 'pdf') {
-          const content = await materialService.getMaterialPreviewContent(
-            materialId,
-            controller.signal
-          );
-          if (isActive) setPdfContent(content);
+        const canLoadDrivePreview =
+          previewKind === 'drive-embed' && data.canPreviewDriveFile === true;
+        if (previewKind === 'pdf' || canLoadDrivePreview) {
+          try {
+            const content = await materialService.getMaterialPreviewContent(
+              materialId,
+              controller.signal
+            );
+            if (isActive) setPdfContent(content);
+          } catch (error) {
+            if (!canLoadDrivePreview) throw error;
+            if (controller.signal.aborted && !didTimeout) return;
+          }
         } else if (
           data.metadata?.sourceProvider === 'google-drive' &&
           driveMimeType.startsWith('video/')
@@ -588,6 +595,7 @@ export const MaterialPreviewModal = ({
 
     if (
       previewKind === 'drive-embed' &&
+      !pdfContent &&
       drivePreviewUrl &&
       !isVideo
     ) {

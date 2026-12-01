@@ -3216,7 +3216,13 @@ export class MaterialsService {
   async getMaterialWithFileUrl(
     materialId: string,
     userId: string,
-  ): Promise<Material & { fileUrl?: string; previewFileUrl?: string }> {
+  ): Promise<
+    Material & {
+      fileUrl?: string;
+      previewFileUrl?: string;
+      canPreviewDriveFile?: boolean;
+    }
+  > {
     try {
       const material = await this.findOne(materialId, userId);
       if (!material) {
@@ -3230,7 +3236,16 @@ export class MaterialsService {
           ? (material.metadata as Record<string, unknown>)
           : {};
       if (metadata.sourceProvider === 'google-drive') {
-        return material;
+        const driveAuthUserId = await this.resolveDriveAuthUserId(
+          metadata,
+          material.userId,
+        );
+        const canPreviewDriveFile =
+          Boolean(driveAuthUserId) ||
+          (Boolean(this.configService.get<string>('GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON')) &&
+            Boolean(this.configService.get<string>('GOOGLE_DRIVE_SHARED_DRIVE_ID')) &&
+            typeof metadata.driveId === 'string');
+        return { ...material, canPreviewDriveFile };
       }
 
       // If file is local (key starts with 'local:'), construct a URL to fetch it

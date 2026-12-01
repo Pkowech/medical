@@ -45,6 +45,7 @@ export interface Material extends MaterialBase {
   size?: string;
   fileUrl?: string;
   previewFileUrl?: string;
+  canPreviewDriveFile?: boolean;
   file?: AppFile;
   previewFile?: AppFile;
   unit?: {
