@@ -332,6 +332,10 @@ export const MaterialPreviewModal = ({
           );
         } else if (status === 401) {
           setPreviewError('Sign in again while online to access this material.');
+        } else if (status && status >= 500) {
+          setPreviewError(
+            'The preview service could not retrieve this material. Try again later or ask the instructor to check file access and storage.'
+          );
         } else if (!(await loadCachedPdf()) && isActive) {
           if (fallbackMaterial) setMaterial(fallbackMaterial);
           setPreviewError('Unable to load this material preview.');

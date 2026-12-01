@@ -5,6 +5,7 @@ import {
   ConflictException,
   InternalServerErrorException,
   ForbiddenException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 export function isError(error: unknown): error is Error {
@@ -62,6 +63,7 @@ export function handleServiceError(
     error instanceof BadRequestException ||
     error instanceof ConflictException ||
     error instanceof ForbiddenException ||
+    error instanceof ServiceUnavailableException ||
     error instanceof InternalServerErrorException
   ) {
     throw error;
