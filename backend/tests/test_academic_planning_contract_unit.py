@@ -47,6 +47,28 @@ const service = new AcademicPlanningService(prisma);
     )
 
 
+def test_academic_planning_slot_preserves_requested_start_and_avoids_overlap():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AcademicPlanningService } =
+  require('./src/modules/education/courses/services/academic-planning.service.ts');
+const service = new AcademicPlanningService({});
+const requested = new Date('2026-12-01T14:30:00.000Z');
+const target = new Date('2026-12-01T18:00:00.000Z');
+const occupied = [{
+  start: new Date('2026-12-01T14:30:00.000Z'),
+  end: new Date('2026-12-01T15:30:00.000Z'),
+}];
+const slot = service.findNextSlot(requested, 60, target, occupied, 240, []);
+assert(slot);
+assert(slot.getTime() >= requested.getTime());
+assert(slot.getTime() >= occupied[0].end.getTime());
+assert(slot.getTime() + 60 * 60000 <= target.getTime());
+"""
+    )
+
+
 def test_academic_planning_approval_upserts_stable_sources():
     run_typescript(
         r"""

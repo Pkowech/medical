@@ -205,7 +205,7 @@ export class AcademicPlanningService {
           type: 'cat',
           title: 'CAT preparation',
           status: 'requires_verified_deadline',
-          deadlines: officialDeadlines.filter((deadline) =>
+          deadlines: officialDeadlines.filter((deadline: { title: string }) =>
             /cat/i.test(deadline.title),
           ),
         },
@@ -213,7 +213,7 @@ export class AcademicPlanningService {
           type: 'examination',
           title: 'End-semester examination preparation',
           status: 'requires_verified_deadline',
-          deadlines: officialDeadlines.filter((deadline) =>
+          deadlines: officialDeadlines.filter((deadline: { title: string }) =>
             /exam|semester|end/i.test(deadline.title),
           ),
         },

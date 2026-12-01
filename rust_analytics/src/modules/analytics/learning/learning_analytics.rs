@@ -1548,9 +1548,13 @@ pub struct PerformanceMetricsResult {
 /// # Returns
 /// * `Result<GoalResult>` - Goal analytics or error
 fn normalized_lifecycle(goal: &Goal) -> Option<String> {
-    goal.lifecycle_status
-        .as_deref()
-        .map(|value| value.chars().filter(|c| *c != '-' && *c != '_').collect::<String>().to_lowercase())
+    goal.lifecycle_status.as_deref().map(|value| {
+        value
+            .chars()
+            .filter(|c| *c != '-' && *c != '_')
+            .collect::<String>()
+            .to_lowercase()
+    })
 }
 
 fn is_completed_goal(goal: &Goal) -> bool {
@@ -1566,7 +1570,10 @@ fn is_active_goal(goal: &Goal) -> bool {
         Some("active") => true,
         Some("planned") | Some("paused") | Some("completed") | Some("cancelled")
         | Some("abandoned") | Some("expired") | Some("blocked") => false,
-        _ => matches!(goal.status, ProgressStatus::Active | ProgressStatus::InProgress),
+        _ => matches!(
+            goal.status,
+            ProgressStatus::Active | ProgressStatus::InProgress
+        ),
     }
 }
 
@@ -1579,19 +1586,12 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
 
     let total_goals = user_goals.len();
     let active_goals = user_goals.iter().filter(|g| is_active_goal(g)).count();
-    let completed_goals = user_goals
-        .iter()
-        .filter(|g| is_completed_goal(g))
-        .count();
+    let completed_goals = user_goals.iter().filter(|g| is_completed_goal(g)).count();
 
     let today = Utc::now().date_naive();
     let overdue_goals = user_goals
         .iter()
-        .filter(|g| {
-            is_active_goal(g)
-                && g.target_date.is_some()
-                && g.target_date.unwrap() < today
-        })
+        .filter(|g| is_active_goal(g) && g.target_date.is_some() && g.target_date.unwrap() < today)
         .count();
 
     let completion_rate = if total_goals > 0 {
@@ -1809,11 +1809,7 @@ fn calculate_upcoming_deadlines(goals: &[&Goal], limit: usize) -> Vec<UpcomingDe
 
     let mut deadlines: Vec<UpcomingDeadline> = goals
         .iter()
-        .filter(|g| {
-            is_active_goal(g)
-                && g.target_date.is_some()
-                && g.target_date.unwrap() >= today
-        })
+        .filter(|g| is_active_goal(g) && g.target_date.is_some() && g.target_date.unwrap() >= today)
         .map(|g| UpcomingDeadline {
             goal_id: g.id.clone(),
             title: g.title.clone(),

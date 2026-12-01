@@ -143,7 +143,11 @@ impl LearningService {
             user_id: g.user_id.clone(),
             title: g.title.clone(),
             status,
-            lifecycle_status: if g.lifecycle_status.is_empty() { None } else { Some(g.lifecycle_status.clone()) },
+            lifecycle_status: if g.lifecycle_status.is_empty() {
+                None
+            } else {
+                Some(g.lifecycle_status.clone())
+            },
             category: g.category.clone(),
             priority: g.priority.clone(),
             target_date,
