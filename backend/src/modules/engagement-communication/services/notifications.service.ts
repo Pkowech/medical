@@ -147,7 +147,15 @@ export class NotificationsService {
     });
   }
 
-  async markAsRead(notificationId: string, _userId: string) {
+  async markAsRead(notificationId: string, userId: string) {
+    const notification = await this.prisma.notification.findFirst({
+      where: { id: notificationId, userId },
+    });
+    if (!notification) {
+      throw new NotFoundException(
+        'Notification not found or not owned by user',
+      );
+    }
     return await this.prisma.notification.update({
       where: { id: notificationId },
       data: { read: true },

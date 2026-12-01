@@ -31,6 +31,7 @@ interface QuizPanelProps {
   scope?: 'unit' | 'topic' | 'assessment';
   onTopicCompleted?: () => void;
   onTopicProgressUpdated?: () => void | Promise<void>;
+  onPlanRemediation?: (score: number) => void;
   onNextTopic?: (topicId: string) => void;
   onReturn?: () => void;
   immersive?: boolean;
@@ -65,6 +66,7 @@ export const QuizPanel = ({
   scope = 'unit',
   onTopicCompleted,
   onTopicProgressUpdated,
+  onPlanRemediation,
   onNextTopic,
   onReturn,
   immersive = false,
@@ -733,6 +735,15 @@ export const QuizPanel = ({
                 ? `You did not reach the ${TOPIC_MASTERY_PASSING_SCORE}% passing score. Review the material and try again.`
                 : 'You did not reach the required passing score. Review the material and try again.'}
             </p>
+            {(scope === 'topic' || scope === 'unit') && onPlanRemediation && (
+              <button
+                type="button"
+                onClick={() => onPlanRemediation(scorePercentage)}
+                className="mt-3 inline-flex min-h-10 items-center rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/40"
+              >
+                Plan a focused review
+              </button>
+            )}
           </div>
         ) : null}
 

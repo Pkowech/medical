@@ -129,6 +129,15 @@ mod tests {
             user_id: "user-1".to_string(),
             title: format!("Goal {id}"),
             status,
+            lifecycle_status: Some(if status == ProgressStatus::Completed {
+                "completed".to_string()
+            } else if status == ProgressStatus::Paused {
+                "paused".to_string()
+            } else if matches!(status, ProgressStatus::Active | ProgressStatus::InProgress) {
+                "active".to_string()
+            } else {
+                "planned".to_string()
+            }),
             category: "study".to_string(),
             priority: "normal".to_string(),
             target_date: None,

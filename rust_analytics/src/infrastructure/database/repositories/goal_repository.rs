@@ -16,6 +16,16 @@ impl PostgresGoalRepository {
     pub fn new(pool: Arc<Pool<Postgres>>) -> Self {
         Self { pool }
     }
+
+    fn default_lifecycle_status(status: ProgressStatus) -> &'static str {
+        match status {
+            ProgressStatus::Completed => "completed",
+            ProgressStatus::Paused => "paused",
+            ProgressStatus::Active | ProgressStatus::InProgress => "active",
+            ProgressStatus::Dropped => "cancelled",
+            _ => "planned",
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -28,6 +38,7 @@ impl GoalRepository for PostgresGoalRepository {
                 user_id,
                 title,
                 status::text as status,
+                lifecycle_status::text as lifecycle_status,
                 category,
                 COALESCE(priority, 0) as priority,
                 target_date,
@@ -46,20 +57,27 @@ impl GoalRepository for PostgresGoalRepository {
 
         let goals = rows
             .into_iter()
-            .map(|row| Goal {
-                id: row.try_get("id").unwrap_or_default(),
-                user_id: row.try_get("user_id").unwrap_or_default(),
-                title: row.try_get("title").unwrap_or_default(),
-                status: row.try_get("status").unwrap_or(ProgressStatus::NotStarted),
-                category: row.try_get("category").unwrap_or_default(),
-                priority: row.try_get::<i32, _>("priority").unwrap_or(0).to_string(),
-                target_date: row.try_get("target_date").ok(),
-                completed_at: row.try_get("completed_at").ok(),
-                created_at: row
-                    .try_get("created_at")
-                    .unwrap_or_else(|_| chrono::Utc::now().naive_utc()),
-                start_date: row.try_get("start_date").ok(),
-                streak_count: row.try_get("streak_count").unwrap_or(0),
+            .map(|row| {
+                let status = row.try_get("status").unwrap_or(ProgressStatus::NotStarted);
+                Goal {
+                    id: row.try_get("id").unwrap_or_default(),
+                    user_id: row.try_get("user_id").unwrap_or_default(),
+                    title: row.try_get("title").unwrap_or_default(),
+                    status,
+                    lifecycle_status: row
+                        .try_get("lifecycle_status")
+                        .ok()
+                        .or_else(|| Some(Self::default_lifecycle_status(status).to_string())),
+                    category: row.try_get("category").unwrap_or_default(),
+                    priority: row.try_get::<i32, _>("priority").unwrap_or(0).to_string(),
+                    target_date: row.try_get("target_date").ok(),
+                    completed_at: row.try_get("completed_at").ok(),
+                    created_at: row
+                        .try_get("created_at")
+                        .unwrap_or_else(|_| chrono::Utc::now().naive_utc()),
+                    start_date: row.try_get("start_date").ok(),
+                    streak_count: row.try_get("streak_count").unwrap_or(0),
+                }
             })
             .collect();
 
@@ -78,6 +96,7 @@ impl GoalRepository for PostgresGoalRepository {
                 user_id,
                 title,
                 status::text as status,
+                lifecycle_status::text as lifecycle_status,
                 category,
                 COALESCE(priority, 0) as priority,
                 target_date,
@@ -99,20 +118,27 @@ impl GoalRepository for PostgresGoalRepository {
 
         let goals = rows
             .into_iter()
-            .map(|row| Goal {
-                id: row.try_get("id").unwrap_or_default(),
-                user_id: row.try_get("user_id").unwrap_or_default(),
-                title: row.try_get("title").unwrap_or_default(),
-                status: row.try_get("status").unwrap_or(ProgressStatus::NotStarted),
-                category: row.try_get("category").unwrap_or_default(),
-                priority: row.try_get::<i32, _>("priority").unwrap_or(0).to_string(),
-                target_date: row.try_get("target_date").ok(),
-                completed_at: row.try_get("completed_at").ok(),
-                created_at: row
-                    .try_get("created_at")
-                    .unwrap_or_else(|_| chrono::Utc::now().naive_utc()),
-                start_date: row.try_get("start_date").ok(),
-                streak_count: row.try_get("streak_count").unwrap_or(0),
+            .map(|row| {
+                let status = row.try_get("status").unwrap_or(ProgressStatus::NotStarted);
+                Goal {
+                    id: row.try_get("id").unwrap_or_default(),
+                    user_id: row.try_get("user_id").unwrap_or_default(),
+                    title: row.try_get("title").unwrap_or_default(),
+                    status,
+                    lifecycle_status: row
+                        .try_get("lifecycle_status")
+                        .ok()
+                        .or_else(|| Some(Self::default_lifecycle_status(status).to_string())),
+                    category: row.try_get("category").unwrap_or_default(),
+                    priority: row.try_get::<i32, _>("priority").unwrap_or(0).to_string(),
+                    target_date: row.try_get("target_date").ok(),
+                    completed_at: row.try_get("completed_at").ok(),
+                    created_at: row
+                        .try_get("created_at")
+                        .unwrap_or_else(|_| chrono::Utc::now().naive_utc()),
+                    start_date: row.try_get("start_date").ok(),
+                    streak_count: row.try_get("streak_count").unwrap_or(0),
+                }
             })
             .collect();
 
@@ -133,8 +159,8 @@ impl GoalRepository for PostgresGoalRepository {
             FROM learning_goals
             WHERE user_id = $1
               AND target_date IS NOT NULL
-              AND target_date > CURRENT_DATE
-              AND status::text != 'completed'
+              AND target_date >= CURRENT_DATE
+              AND lifecycle_status::text IN ('planned', 'active')
             ORDER BY target_date ASC
             LIMIT 10
             "#,
@@ -170,24 +196,30 @@ impl GoalRepository for PostgresGoalRepository {
         sqlx::query(
             r#"
             INSERT INTO learning_goals
-                (id, user_id, title, status, category, priority, target_date, completed_at, created_at, start_date, streak_count)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                (id, user_id, title, status, lifecycle_status, category, priority, target_date, completed_at, created_at, start_date, streak_count)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (id)
             DO UPDATE SET
                 title = $3,
                 status = $4,
-                category = $5,
-                priority = $6,
-                target_date = $7,
-                completed_at = $8,
-                start_date = $10,
-                streak_count = $11
+                lifecycle_status = $5,
+                category = $6,
+                priority = $7,
+                target_date = $8,
+                completed_at = $9,
+                start_date = $11,
+                streak_count = $12
             "#
         )
         .bind(&goal.id)
         .bind(&goal.user_id)
         .bind(&goal.title)
         .bind(goal.status)
+        .bind(
+            goal.lifecycle_status
+                .as_deref()
+                .unwrap_or(Self::default_lifecycle_status(goal.status)),
+        )
         .bind(&goal.category)
         .bind(goal.priority.parse::<i32>().unwrap_or(0))
         .bind(goal.target_date)

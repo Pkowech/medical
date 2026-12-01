@@ -106,17 +106,24 @@ export class BlueprintService {
       ? await this.prisma.userResponse.findMany({
           where: {
             userId,
+            attempt: {
+              is: {
+                userId,
+                completedAt: { not: null },
+              },
+            },
             question: {
               topicIds: { hasSome: topicIds },
             },
           },
           select: {
+            attemptId: true,
+            questionId: true,
             isCorrect: true,
             score: true,
             createdAt: true,
             attempt: {
               select: {
-                maxScore: true,
                 completedAt: true,
                 timeTaken: true,
                 quizId: true,
@@ -148,8 +155,10 @@ export class BlueprintService {
         isCorrect: boolean;
         score: number | null;
         createdAt: Date;
-        attemptMaxScore: number;
-        questionMaxScore: number;
+        responseCreatedAt: Date;
+        attemptId: string;
+        questionId: string;
+        scorePercentage: number;
         evidenceType: 'formative' | 'timed_practice' | 'mock' | 'historical_paper';
       }>
     >();
@@ -161,18 +170,26 @@ export class BlueprintService {
         const quizQuestion = response.question.quizQuestions.find(
           (candidate: { quizId: string }) => candidate.quizId === response.attempt.quizId,
         );
-        const questionMaxScore =
-          quizQuestion?.marks ??
-          quizQuestion?.points ??
-          (response.attempt.maxScore > 0
-            ? response.attempt.maxScore / Math.max(1, 1)
-            : 1);
+        const questionMaxScore = quizQuestion?.marks ?? quizQuestion?.points;
+        const scorePercentage =
+          questionMaxScore && questionMaxScore > 0 && response.score !== null
+            ? Math.max(
+                0,
+                Math.min(100, (response.score / questionMaxScore) * 100),
+              )
+            : response.isCorrect
+              ? 100
+              : 0;
+        const completedAt = response.attempt.completedAt;
+        if (!completedAt) continue;
         bucket.push({
           isCorrect: response.isCorrect,
           score: response.score,
-          createdAt: response.attempt.completedAt ?? response.createdAt,
-          attemptMaxScore: response.attempt.maxScore,
-          questionMaxScore,
+          createdAt: completedAt ?? response.createdAt,
+          responseCreatedAt: response.createdAt,
+          attemptId: response.attemptId,
+          questionId: response.questionId,
+          scorePercentage,
           evidenceType: this.classifyEvidence(response.attempt),
         });
         evidenceByTopic.set(topicId, bucket);
@@ -187,20 +204,41 @@ export class BlueprintService {
 
     for (const mapping of learningPath.blueprintMappings) {
       totalWeight += mapping.weight;
-      const evidence = evidenceByTopic.get(mapping.topicId) ?? [];
+      const questionEvidence = evidenceByTopic.get(mapping.topicId) ?? [];
+      const questionsByAttempt = new Map<
+        string,
+        Map<string, (typeof questionEvidence)[number]>
+      >();
+      for (const item of questionEvidence) {
+        const attemptQuestions =
+          questionsByAttempt.get(item.attemptId) ?? new Map();
+        const existingQuestion = attemptQuestions.get(item.questionId);
+        if (
+          !existingQuestion ||
+          item.responseCreatedAt > existingQuestion.responseCreatedAt
+        ) {
+          attemptQuestions.set(item.questionId, item);
+        }
+        questionsByAttempt.set(item.attemptId, attemptQuestions);
+      }
+      const evidence = [...questionsByAttempt.values()].map(
+        (questionEvidenceForAttempt) => {
+          const items = [...questionEvidenceForAttempt.values()];
+          return {
+            createdAt: items[0].createdAt,
+            evidenceType: items[0].evidenceType,
+            questionCount: items.length,
+            score:
+              items.reduce((sum, item) => sum + item.scorePercentage, 0) /
+              items.length,
+          };
+        },
+      );
       let rawScore: number | null = null;
       let lastAssessedAt: Date | null = null;
 
       if (evidence.length > 0) {
-        const percentages = evidence.map((item) => {
-          if (item.questionMaxScore > 0 && item.score !== null) {
-            return Math.max(
-              0,
-              Math.min(100, (item.score / item.questionMaxScore) * 100),
-            );
-          }
-          return item.isCorrect ? 100 : 0;
-        });
+        const percentages = evidence.map((item) => item.score);
         rawScore =
           percentages.reduce((sum, value) => sum + value, 0) /
           percentages.length;
@@ -226,10 +264,7 @@ export class BlueprintService {
         const ordered = [...evidence].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
         const midpoint = Math.floor(ordered.length / 2);
         const scoreOf = (items: typeof evidence) =>
-          items.reduce((sum, item) =>
-            sum + (item.questionMaxScore > 0 && item.score !== null
-              ? Math.max(0, Math.min(100, item.score / item.questionMaxScore * 100))
-              : item.isCorrect ? 100 : 0), 0) / items.length;
+          items.reduce((sum, item) => sum + item.score, 0) / items.length;
         const older = scoreOf(ordered.slice(0, midpoint));
         const newer = scoreOf(ordered.slice(midpoint));
         if (newer - older >= 10) evidenceStatus = 'improving';
@@ -251,9 +286,14 @@ export class BlueprintService {
         lastAssessedAt,
         evidenceType:
           evidence.length > 0
-            ? evidence[evidence.length - 1].evidenceType
+            ? [...evidence].sort(
+                (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+              )[0].evidenceType
             : 'none',
-        assessedQuestions: evidence.length,
+        assessedQuestions: evidence.reduce(
+          (sum, item) => sum + item.questionCount,
+          0,
+        ),
         sampleSize: evidence.length,
         evidenceStatus,
         missingEvidence: evidence.length === 0,

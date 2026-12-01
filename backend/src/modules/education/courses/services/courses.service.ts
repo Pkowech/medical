@@ -19,6 +19,7 @@ import {
   CourseStatus,
   ProgressStatus,
   PrerequisiteType,
+  UserActivityType,
 } from '@prisma/client';
 import {
   CreateCourseDto,
@@ -31,6 +32,7 @@ import { Role } from '#modules/auth/constants/role.constants';
 import { UsersService } from '../../../auth/services/users.service';
 import { FtsUtils } from '#common/utils/fts.utils';
 import { WorkloadService } from './workload.service';
+import { calculateLearningStreaks } from '../utils/learning-streak';
 
 import { GlobalSearchSyncService } from '../../../../infrastructure/search/services/global-search-sync.service';
 
@@ -1906,6 +1908,74 @@ export class CoursesService {
     streak: number;
   }> {
     try {
+      if (
+        typeof this.prisma.courseEnrollment?.findMany === 'function' &&
+        typeof this.prisma.studySession?.aggregate === 'function'
+      ) {
+        const [enrollments, studyMinutes, assessmentScores, learningActivities] =
+          await Promise.all([
+            this.prisma.courseEnrollment.findMany({
+            where: {
+              userId,
+              status: { in: [EnrollmentStatus.active, EnrollmentStatus.completed] },
+            },
+            select: { status: true },
+            }),
+            this.prisma.studySession.aggregate({
+            where: {
+              userId,
+              isValid: true,
+              endTime: { not: null },
+              duration: { not: null },
+            },
+            _sum: { duration: true },
+            }),
+            typeof this.prisma.quizAttempt?.aggregate === 'function'
+              ? this.prisma.quizAttempt.aggregate({
+                  where: { userId, completedAt: { not: null } },
+                  _avg: { percentage: true },
+                })
+              : Promise.resolve({ _avg: { percentage: null } }),
+            typeof this.prisma.userActivity?.findMany === 'function'
+              ? this.prisma.userActivity.findMany({
+                  where: {
+                    userId,
+                    type: {
+                      in: [
+                        UserActivityType.LEARNING,
+                        UserActivityType.QUIZ_ATTEMPT,
+                        UserActivityType.STUDY_SESSION,
+                        UserActivityType.FLASHCARD_REVIEW,
+                        UserActivityType.FLASHCARD_SESSION,
+                      ],
+                    },
+                  },
+                  select: { createdAt: true },
+                })
+              : Promise.resolve([]),
+          ]);
+        const completed = enrollments.filter(
+          (enrollment) => enrollment.status === EnrollmentStatus.completed,
+        ).length;
+        const totalEnrolled = enrollments.length;
+        const hoursSpent =
+          Math.round(((studyMinutes._sum.duration ?? 0) / 60) * 10) / 10;
+        const averageScore = assessmentScores._avg.percentage;
+        const streak = calculateLearningStreaks(
+          learningActivities.map((activity) => activity.createdAt),
+        );
+        return {
+          totalEnrolled,
+          completed,
+          inProgress: Math.max(0, totalEnrolled - completed),
+          avgScore:
+            typeof averageScore === 'number'
+              ? Math.round(averageScore * 10) / 10
+              : null,
+          hoursSpent,
+          streak: streak.currentStreak,
+        };
+      }
       const stats = await this.aiAnalyticsService.getUserCourseStats(userId);
 
       this.logger.log('Course stats retrieved successfully', {

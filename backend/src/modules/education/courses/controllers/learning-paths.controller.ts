@@ -279,6 +279,46 @@ export class LearningPathsController {
     return await this.learningPathsService.enroll(req.user.id, pathId);
   }
 
+  @Post(':id/pause')
+  @ApiOperation({ summary: 'Pause learning-path enrollment' })
+  async pause(
+    @Param('id') pathId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    await this.learningPathsService.findOne(pathId, req.user.id);
+    return await this.progressService.pauseLearningPath(req.user.id, pathId);
+  }
+
+  @Post(':id/resume')
+  @ApiOperation({ summary: 'Resume a paused learning-path enrollment' })
+  async resume(
+    @Param('id') pathId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    await this.learningPathsService.findOne(pathId, req.user.id);
+    return await this.progressService.resumeLearningPath(req.user.id, pathId);
+  }
+
+  @Post(':id/withdraw')
+  @ApiOperation({ summary: 'Withdraw from a learning path' })
+  async withdraw(
+    @Param('id') pathId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    await this.learningPathsService.findOne(pathId, req.user.id);
+    return await this.progressService.withdrawLearningPath(req.user.id, pathId);
+  }
+
+  @Post(':id/complete')
+  @ApiOperation({ summary: 'Complete a learning path after server evidence evaluation' })
+  async complete(
+    @Param('id') pathId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    await this.learningPathsService.findOne(pathId, req.user.id);
+    return await this.progressService.completeLearningPath(req.user.id, pathId);
+  }
+
   // ==================== PATH LIFECYCLE ====================
   @Post(':id/publish')
   @ApiOperation({ summary: 'Publish a learning path' })

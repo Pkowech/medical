@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS "academic_plan_approvals" (
   "proposal_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "scope_type" TEXT NOT NULL,
-  "scope_id" TEXT NOT NOT NULL,
+  "scope_id" TEXT NOT NULL,
   "items_hash" TEXT NOT NULL,
   "expires_at" TIMESTAMP(3) NOT NULL,
   "consumed_at" TIMESTAMP(3),

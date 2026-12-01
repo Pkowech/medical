@@ -173,6 +173,10 @@ export class UpdateEventDto {
   @IsString()
   @IsOptional()
   sourceKey?: string;
+  @ApiPropertyOptional({ description: 'Recurring series identity' })
+  @IsString()
+  @IsOptional()
+  seriesId?: string;
   @ApiPropertyOptional({ description: 'Title of the event' })
   @IsString()
   @IsOptional()

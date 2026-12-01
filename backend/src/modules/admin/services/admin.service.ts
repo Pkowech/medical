@@ -243,7 +243,7 @@ export class AdminService extends BaseAnalyticsService {
 
   async deleteUser(id: string) {
     await this.usersService.remove(id);
-    return { id, deleted: true };
+    return { id, suspended: true, deleted: false };
   }
 
   async updateUser(id: string, userData: AdminUpdateUserDto) {
@@ -294,8 +294,13 @@ export class AdminService extends BaseAnalyticsService {
       ...(role
         ? {
             userRoles: {
-              deleteMany: {},
-              create: { roleId: role.id },
+              upsert: {
+                where: {
+                  userId_roleId: { userId: id, roleId: role.id },
+                },
+                create: { roleId: role.id },
+                update: {},
+              },
             },
           }
         : {}),
@@ -423,10 +428,22 @@ export class AdminService extends BaseAnalyticsService {
   }
 
   async deleteRole(id: string) {
-    const role = await this.prisma.role.findUnique({ where: { id } });
+    const role = await this.prisma.role.findUnique({
+      where: { id },
+      include: {
+        userRoles: {
+          where: { user: { isActive: true, isLocked: false } },
+        },
+      },
+    });
     if (!role) throw new NotFoundException(`Role '${id}' was not found.`);
     if (role.isSystem) {
       throw new BadRequestException('System roles cannot be deactivated.');
+    }
+    if (role.name === RoleName.admin && role.userRoles.length > 0) {
+      throw new BadRequestException(
+        'The administrator role cannot be deactivated while active administrators are assigned.',
+      );
     }
     return this.prisma.role.update({
       where: { id },

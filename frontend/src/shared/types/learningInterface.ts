@@ -88,6 +88,7 @@ export interface PhaseProgress {
 
 export interface LearningPathProgress {
   id: string;
+  revision?: number;
   overallProgressPercentage: number;
   status: string;
   startedAt: string;

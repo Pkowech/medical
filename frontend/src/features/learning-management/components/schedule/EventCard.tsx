@@ -52,8 +52,7 @@ export function EventCard({
       : 'Mark as complete';
   const canManageAppointment =
     event.sourceType === 'appointment' ||
-    event.sourceType === 'generated' ||
-    event.sourceType === undefined;
+    event.sourceType === 'generated';
 
   return (
     <div

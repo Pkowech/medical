@@ -40,6 +40,16 @@ import { topicService } from '@/features/courses/services/topicService';
 import type { Topic } from '@/shared/types/courseInterface';
 import { TOPIC_MASTERY_PASSING_SCORE } from '@/shared/types/mastery.types';
 import scheduleService from '@/features/learning-management/study/services/scheduleService';
+import { learningGoalsService } from '@/features/learning-management/services/learningGoalsService';
+import { learningPathService } from '@/features/learning-management/services/learningPathService';
+import type { LearningGoal } from '@/shared/types/learningGoalsInterface';
+import type { LearningPathProgress } from '@/shared/types/learningInterface';
+import {
+  findLearningPathForUnit,
+  findRelatedLearningGoal,
+  getMissedStudySessions,
+  getWeakTopics,
+} from '@/features/courses/utils/adaptiveReplanning';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent } from '@/shared/components/ui/dialog';
 import { toast } from 'sonner';
@@ -129,6 +139,11 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const [scheduleDuration, setScheduleDuration] = useState(45);
   const [scheduleMaterialIds, setScheduleMaterialIds] = useState<string[]>([]);
   const [isScheduling, setIsScheduling] = useState(false);
+  const [scheduleProposal, setScheduleProposal] = useState<{
+    reason: 'missed-session' | 'weak-assessment';
+    sourceEventId?: string;
+    score?: number;
+  } | null>(null);
   const selectedMaterialId = searchParams.get('materialId');
   const hasSelectedTopic = Boolean(selectedTopicId);
   const { user } = useAuth();
@@ -140,6 +155,29 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       enabled: Boolean(user?.id),
       staleTime: 60 * 1000,
     });
+
+  const { data: unitData, isLoading: isUnitLoading, error: unitError, refetch: refetchUnit } = useUnitData(unitId, courseId);
+  const { data: learningPathProgress = [] } = useQuery({
+    queryKey: ['learning-path-progress', user?.id],
+    queryFn: () => learningPathService.getMyProgress(),
+    enabled: Boolean(user?.id),
+    staleTime: 60 * 1000,
+  });
+  const { data: learningGoals = [] } = useQuery({
+    queryKey: ['learning-goals', user?.id],
+    queryFn: async () => (await learningGoalsService.getGoals()) as unknown as LearningGoal[],
+    enabled: Boolean(user?.id),
+    staleTime: 60 * 1000,
+  });
+  const activeLearningPath = findLearningPathForUnit(
+    learningPathProgress as LearningPathProgress[],
+    String(unitId ?? ''),
+  );
+  const relatedLearningGoal = findRelatedLearningGoal(
+    learningGoals,
+    courseId || unitData?.courseId,
+    activeLearningPath?.learningPath.id,
+  );
 
   const updateRouteQuery = (key: string, value: string | null, replace = false) => {
     if (searchParams.get(key) === value) return;
@@ -200,9 +238,17 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         topicId: (material as Material & { topicId?: string | number }).topicId,
       }));
   };
-  const openTopicSchedule = (topicId: string) => {
+  const openTopicSchedule = (
+    topicId: string,
+    proposal?: {
+      reason: 'missed-session' | 'weak-assessment';
+      sourceEventId?: string;
+      score?: number;
+    },
+  ) => {
     setScheduleTopicId(topicId);
     setScheduledStart(getNextStudyStart());
+    setScheduleProposal(proposal ?? null);
 
     const selectedChapter = (unitData?.chapters || []).find(chapter =>
       String(chapter.id) === topicId ||
@@ -251,9 +297,24 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
 
     setIsScheduling(true);
     try {
+      const proposalDescription = scheduleProposal?.reason === 'missed-session'
+        ? ' Rescheduled after a missed study session.'
+        : scheduleProposal?.reason === 'weak-assessment'
+          ? ` Focused remediation after a ${scheduleProposal.score ?? 'low'}% assessment result.`
+          : '';
+      const adaptiveMetadata = scheduleProposal
+        ? {
+            adaptiveReplan: {
+              reason: scheduleProposal.reason,
+              sourceEventId: scheduleProposal.sourceEventId,
+              score: scheduleProposal.score,
+              proposedAt: new Date().toISOString(),
+            },
+          }
+        : {};
       await scheduleService.createEvent({
-        title: `Study: ${selectedTopic.title}`,
-        description: `Study session for ${selectedTopic.title} in ${unitData?.title || 'this unit'}.${materialDescription}`,
+        title: `${scheduleProposal?.reason === 'weak-assessment' ? 'Review' : 'Study'}: ${selectedTopic.title}`,
+        description: `Study session for ${selectedTopic.title} in ${unitData?.title || 'this unit'}.${materialDescription}${proposalDescription}`,
         date: startDate,
         endDate: new Date(startDate.getTime() + scheduleDuration * 60_000),
         type: 'study',
@@ -268,11 +329,18 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         metadata: {
           materialIds: scheduleMaterialIds,
           materialTitles: scheduledMaterials.map(material => material.title),
+          ...adaptiveMetadata,
         },
+        learningPathId: activeLearningPath?.learningPath.id,
+        goalId: relatedLearningGoal?.id,
+        sourceKey: scheduleProposal
+          ? `adaptive-replan:${user?.id}:${unitId}:${scheduleTopicId}:${scheduleProposal.reason}:${scheduleProposal.sourceEventId ?? startDate.toISOString()}`
+          : undefined,
       });
       await refetchTopicSchedule();
       setIsScheduleOpen(false);
-      toast.success('Topic study session scheduled.');
+      setScheduleProposal(null);
+      toast.success(scheduleProposal ? 'Adaptive study session scheduled.' : 'Topic study session scheduled.');
     } catch (error) {
       console.error('Could not schedule topic study:', error);
       toast.error('Could not schedule this study session.');
@@ -313,10 +381,6 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       throw error;
     }
   };
-
-  // ── Data fetching ──────────────────────────────────────────────────────
-  // useUnitData now returns chapters = one chapter per topic.
-  const { data: unitData, isLoading: isUnitLoading, error: unitError, refetch: refetchUnit } = useUnitData(unitId, courseId);
 
   // ── Navigation (chapter = topic, lesson = topic itself) ────────────────
   const {
@@ -437,6 +501,15 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     );
   };
   const completedTopicCount = chapters.filter((_, index) => isTopicComplete(index)).length;
+  const topicIds = new Set(
+    chapters.flatMap((chapter) => chapter.lessons.map((topic) => String(topic.id))),
+  );
+  const missedSessions = getMissedStudySessions(
+    topicSchedule.events,
+    String(unitId ?? ''),
+    topicIds,
+  );
+  const weakTopics = getWeakTopics(chapters);
   const unitProgressPercentage = chapters.length
     ? Math.round((completedTopicCount / chapters.length) * 100)
     : 0;
@@ -788,6 +861,93 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
               </header>
             )}
 
+            {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
+              <section
+                aria-label="Adaptive study plan"
+                className="rounded-xl border border-border bg-card p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-semibold text-foreground">Adaptive study plan</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Review missed sessions and make a focused plan after a difficult assessment.
+                    </p>
+                  </div>
+                  {(activeLearningPath || relatedLearningGoal) && (
+                    <div className="space-y-1 text-right text-xs text-muted-foreground">
+                      {activeLearningPath && (
+                        <p>Learning path: <span className="font-medium text-foreground">{activeLearningPath.learningPath.title}</span></p>
+                      )}
+                      {relatedLearningGoal && (
+                        <p>Goal: <span className="font-medium text-foreground">{relatedLearningGoal.title}</span></p>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {missedSessions.length === 0 && weakTopics.length === 0 ? (
+                  <p className="mt-3 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                    No missed sessions or outstanding topic remediation have been identified for this unit.
+                  </p>
+                ) : (
+                  <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {missedSessions.map((event) => {
+                      const linkedTopicId =
+                        event.topicId != null && topicIds.has(String(event.topicId))
+                          ? String(event.topicId)
+                          : undefined;
+                      const nextAvailableTopic = chapters.find(
+                        (chapter, index) => !isTopicComplete(index),
+                      )?.lessons[0];
+                      const topicId = linkedTopicId ?? String(
+                        nextAvailableTopic?.id ?? chapters[0]?.lessons[0]?.id ?? '',
+                      );
+                      const topicTitle =
+                        chapters.flatMap((chapter) => chapter.lessons).find((topic) => String(topic.id) === topicId)?.title ??
+                        event.title;
+                      return (
+                        <li key={event.id} className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+                          <p className="text-sm font-medium text-foreground">Missed session: {topicTitle}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Originally planned {event.date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="mt-3"
+                            disabled={!topicId}
+                            onClick={() => openTopicSchedule(topicId, {
+                              reason: 'missed-session',
+                              sourceEventId: event.id,
+                            })}
+                          >
+                            Propose a new time
+                          </Button>
+                        </li>
+                      );
+                    })}
+                    {weakTopics.map((topic) => (
+                      <li key={topic.id} className="rounded-lg border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+                        <p className="text-sm font-medium text-foreground">Focused review: {topic.title}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {topic.failedAttempts} unsuccessful mastery {topic.failedAttempts === 1 ? 'attempt' : 'attempts'} recorded.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="mt-3"
+                          onClick={() => openTopicSchedule(topic.id, { reason: 'weak-assessment' })}
+                        >
+                          Propose a review session
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
             {/* Admin actions - Add Topic */}
             {!selectedMaterialId && activeCoursePanel !== 'quiz' && unitData.canManageTopics && (
               <div className="flex justify-end mt-4">
@@ -956,6 +1116,17 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                   onTopicProgressUpdated={async () => {
                     await Promise.all([refetchUnit(), refreshLearningCaches()]);
                   }}
+                  onPlanRemediation={(score) => {
+                    const remediationTopicId =
+                      typedCurrentTopic?.id ?? weakTopics[0]?.id ??
+                      chapters[Math.max(0, nextTopicIndex)]?.lessons[0]?.id;
+                    if (remediationTopicId != null) {
+                      openTopicSchedule(String(remediationTopicId), {
+                        reason: 'weak-assessment',
+                        score,
+                      });
+                    }
+                  }}
                   onTopicCompleted={() => {
                     markLessonComplete(lessonKey);
                     if (typedCurrentTopic?.id != null) {
@@ -1046,7 +1217,11 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
             <div>
               <h2 className="text-lg font-semibold text-foreground">Schedule topic study</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Reserve focused time for this topic in your study planner.
+                {scheduleProposal?.reason === 'missed-session'
+                  ? 'Choose a new time for this missed session. The original event will remain unchanged until you choose what to do with it.'
+                  : scheduleProposal?.reason === 'weak-assessment'
+                    ? 'Propose focused review time based on the assessment result. This will add a session to your study planner.'
+                    : 'Reserve focused time for this topic in your study planner.'}
               </p>
             </div>
             <div className="space-y-1.5">
@@ -1124,7 +1299,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                 Cancel
               </Button>
               <Button type="submit" disabled={isScheduling}>
-                {isScheduling ? 'Scheduling…' : 'Schedule study'}
+                {isScheduling ? 'Scheduling…' : scheduleProposal ? 'Add proposed session' : 'Schedule study'}
               </Button>
             </div>
           </form>

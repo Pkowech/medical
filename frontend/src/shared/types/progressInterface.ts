@@ -175,7 +175,7 @@ export interface LearningStreakSummary {
 export interface StudyStats {
   totalSessions: number;
   totalTime: number;
-  averageScore: number;
+  averageScore: number | null;
   currentStreak: number;
   topicsStudied: string[];
   courseProgress: CourseProgressData[];

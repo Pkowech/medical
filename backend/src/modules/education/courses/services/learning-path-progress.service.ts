@@ -109,6 +109,21 @@ export class LearningPathProgressService {
 
     const existing = await this.findEnrollment(userId, startDto.learningPathId);
     if (existing) {
+      if (existing.status === ProgressStatus.completed) {
+        throw new BadRequestException(
+          'A completed learning path cannot be re-enrolled or reopened.',
+        );
+      }
+      if (existing.status === ProgressStatus.dropped) {
+        throw new BadRequestException(
+          'A withdrawn learning path cannot be reactivated from the enrollment endpoint.',
+        );
+      }
+      if (existing.status === ProgressStatus.paused) {
+        throw new BadRequestException(
+          'This learning path is paused; resume it instead of re-enrolling.',
+        );
+      }
       return existing;
     }
 
@@ -237,6 +252,7 @@ export class LearningPathProgressService {
           score: dto.score,
           notes: dto.notes,
           clientTimestamp: dto.clientTimestamp,
+          expectedRevision: dto.expectedRevision,
         }),
       )
       .digest('hex');
@@ -287,6 +303,17 @@ export class LearningPathProgressService {
               });
       if (!progress) {
         throw new NotFoundException('Learning path progress not found');
+      }
+      if (
+        dto.expectedRevision !== undefined &&
+        dto.expectedRevision !== (progress.revision ?? 0)
+      ) {
+        throw new ConflictException({
+          message:
+            'Learning-path progress changed on another device. Refresh and retry.',
+          expectedRevision: dto.expectedRevision,
+          currentRevision: progress.revision ?? 0,
+        });
       }
       if (progress.status === ProgressStatus.completed) {
         return progress;
@@ -565,6 +592,7 @@ export class LearningPathProgressService {
           lastActivityDate: progress.lastActivityDate,
           milestonesAchieved: progress.milestonesAchieved || Prisma.DbNull,
           analytics: progress.analytics || Prisma.DbNull,
+          revision: (progress.revision ?? 0) + 1,
         },
       });
       await writeApplicationOutboxEvent(tx, {
@@ -660,7 +688,16 @@ export class LearningPathProgressService {
   async getUserProgress(userId: string): Promise<LearningPathProgress[]> {
     return this.prisma.learningPathProgress.findMany({
       where: { userId },
-      include: { learningPath: true },
+      include: {
+        learningPath: {
+          include: {
+            phases: {
+              include: { modules: { orderBy: { order: 'asc' } } },
+              orderBy: { order: 'asc' },
+            },
+          },
+        },
+      },
       orderBy: { lastAccessedAt: 'desc' },
     });
   }
@@ -746,6 +783,29 @@ export class LearningPathProgressService {
     return this.prisma.learningPathProgress.update({
       where: { id: progress.id },
       data: { status: ProgressStatus.inProgress, lastAccessedAt: new Date() },
+    });
+  }
+
+  async withdrawLearningPath(
+    userId: string,
+    learningPathId: string,
+  ): Promise<LearningPathProgress> {
+    const progress = await this.getProgress(userId, learningPathId);
+    if (progress.status === ProgressStatus.completed) {
+      throw new BadRequestException(
+        'A completed learning path cannot be withdrawn',
+      );
+    }
+    if (progress.status === ProgressStatus.dropped) {
+      return progress;
+    }
+    return this.prisma.learningPathProgress.update({
+      where: { id: progress.id },
+      data: {
+        status: ProgressStatus.dropped,
+        lastAccessedAt: new Date(),
+        completedAt: null,
+      },
     });
   }
 

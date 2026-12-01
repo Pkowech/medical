@@ -772,7 +772,7 @@ export class StudyService {
       totalTime: totalTimeResult._sum.duration || 0,
       coursesStudied: totalSessions,
       assessmentsCompleted: assessmentAttempts.length,
-      averageScore: averageScore ?? 0,
+      averageScore,
     };
   }
 

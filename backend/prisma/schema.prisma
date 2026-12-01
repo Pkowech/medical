@@ -1621,6 +1621,7 @@ model LearningPathProgress {
   userId                    String         @map("user_id")
   learningPathId            String         @map("learning_path_id")
   status                    ProgressStatus @default(notStarted)
+  revision                  Int            @default(0)
   overallProgressPercentage Float          @default(0) @map("overall_progress_percentage")
   totalTimeSpentMinutes     Int            @default(0) @map("total_time_spent_minutes")
   streakDays                Int            @default(0) @map("streak_days")

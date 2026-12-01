@@ -25,6 +25,11 @@ interface StudyPeriodSummary {
   avgFocusScore: number;
 }
 
+interface StudyOverview {
+  assessmentsCompleted?: number;
+  averageScore?: number | null;
+}
+
 export const useStudy = () => {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
@@ -32,7 +37,7 @@ export const useStudy = () => {
   const [stats, setStats] = useState<StudyStats>({
     totalSessions: 0,
     totalTime: 0,
-    averageScore: 0,
+    averageScore: null,
     currentStreak: 0,
     topicsStudied: [],
     courseProgress: [],
@@ -153,8 +158,9 @@ export const useStudy = () => {
 
     try {
       setIsLoading(true);
-      const [summaryResponse, streakData] = await Promise.all([
+      const [summaryResponse, overviewResponse, streakData] = await Promise.all([
         apiService.get<StudyPeriodSummary>('/study/data/summary?period=week'),
+        apiService.get<StudyOverview>('/study/overview'),
         progressService.getUserStreaks(user.id),
       ]);
 
@@ -163,7 +169,10 @@ export const useStudy = () => {
       const updatedStats: StudyStats = {
         totalSessions: summaryResponse.data.totalSessions,
         totalTime: Math.round(summaryResponse.data.totalHours * 60),
-        averageScore: currentStats.averageScore,
+        averageScore:
+          typeof overviewResponse.data.averageScore === 'number'
+            ? overviewResponse.data.averageScore
+            : currentStats.averageScore,
         currentStreak: streakData.currentStreak,
         topicsStudied: currentStats.topicsStudied, // Need separate endpoint for detailed topics if not in overview
         courseProgress: currentStats.courseProgress,

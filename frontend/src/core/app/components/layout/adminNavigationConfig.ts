@@ -9,6 +9,10 @@ import {
   Settings,
   Shield,
   Users,
+  Bell,
+  MessageSquareWarning,
+  ServerCog,
+  Library,
 } from 'lucide-react';
 
 const adminNavigationConfig = [
@@ -47,6 +51,18 @@ const adminNavigationConfig = [
         href: '/admin/users',
         icon: Users,
       },
+      {
+        id: 'materials',
+        label: 'Materials',
+        href: '/admin/materials',
+        icon: Library,
+      },
+      {
+        id: 'assessment',
+        label: 'Assessments',
+        href: '/admin/assessment/quizzes',
+        icon: GraduationCap,
+      },
     ],
   },
   {
@@ -67,6 +83,31 @@ const adminNavigationConfig = [
         icon: AlertCircle,
       },
     ],
+  },
+  {
+    id: 'community',
+    label: 'Community',
+    icon: MessageSquareWarning,
+    children: [
+      {
+        id: 'moderation',
+        label: 'Moderation',
+        href: '/admin/moderation',
+        icon: MessageSquareWarning,
+      },
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        href: '/admin/notifications',
+        icon: Bell,
+      },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'Operations',
+    href: '/admin/operations',
+    icon: ServerCog,
   },
   {
     id: 'security',

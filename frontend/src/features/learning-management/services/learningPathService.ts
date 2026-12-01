@@ -172,6 +172,64 @@ class LearningPathService {
     await apiService.post(`${LEARNING_PATH_BASE_URL}/${pathId}/enroll`, {});
   }
 
+  async pause(pathId: string): Promise<LearningPathProgress> {
+    const response = await apiService.post<unknown>(
+      `${LEARNING_PATH_BASE_URL}/${pathId}/pause`,
+      {},
+    );
+    return unwrapResponse(response.data) as LearningPathProgress;
+  }
+
+  async resume(pathId: string): Promise<LearningPathProgress> {
+    const response = await apiService.post<unknown>(
+      `${LEARNING_PATH_BASE_URL}/${pathId}/resume`,
+      {},
+    );
+    return unwrapResponse(response.data) as LearningPathProgress;
+  }
+
+  async withdraw(pathId: string): Promise<LearningPathProgress> {
+    const response = await apiService.post<unknown>(
+      `${LEARNING_PATH_BASE_URL}/${pathId}/withdraw`,
+      {},
+    );
+    return unwrapResponse(response.data) as LearningPathProgress;
+  }
+
+  async complete(pathId: string): Promise<LearningPathProgress> {
+    const response = await apiService.post<unknown>(
+      `${LEARNING_PATH_BASE_URL}/${pathId}/complete`,
+      {},
+    );
+    return unwrapResponse(response.data) as LearningPathProgress;
+  }
+
+  async updateProgress(
+    pathId: string,
+    update: {
+      moduleId: string;
+      phaseId?: string;
+      moduleStatus?: 'notStarted' | 'inProgress' | 'completed' | 'skipped';
+      progressPercentage?: number;
+      timeSpentMinutes?: number;
+      expectedRevision?: number;
+      idempotencyKey: string;
+      clientTimestamp: number;
+    },
+  ): Promise<LearningPathProgress> {
+    const response = await apiService.post<unknown>(
+      `${LEARNING_PATH_BASE_URL}/${pathId}/progress`,
+      update,
+      {
+        headers: {
+          'X-Idempotency-Key': update.idempotencyKey,
+          'X-Client-Timestamp': `${update.clientTimestamp}`,
+        },
+      },
+    );
+    return unwrapResponse(response.data) as LearningPathProgress;
+  }
+
   async deleteLearningPath(learningPathId: string): Promise<void> {
     await apiService.delete(`${LEARNING_PATH_BASE_URL}/${learningPathId}`);
   }

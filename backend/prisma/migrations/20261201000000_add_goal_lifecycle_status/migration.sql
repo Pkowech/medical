@@ -13,12 +13,13 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
 ALTER TABLE "learning_goals"
-ADD COLUMN IF NOT EXISTS "lifecycle_status" "GoalLifecycleStatus" NOT NULL DEFAULT 'planned';
+ADD COLUMN "lifecycle_status" "GoalLifecycleStatus" NOT NULL DEFAULT 'planned';
 
 UPDATE "learning_goals"
 SET "lifecycle_status" = CASE
   WHEN "status" = 'completed' THEN 'completed'::"GoalLifecycleStatus"
   WHEN "status" = 'dropped' THEN 'cancelled'::"GoalLifecycleStatus"
+  WHEN "status" = 'paused' THEN 'paused'::"GoalLifecycleStatus"
   WHEN "status" = 'in_progress' THEN 'active'::"GoalLifecycleStatus"
   WHEN "status" = 'active' THEN 'active'::"GoalLifecycleStatus"
   WHEN "status" = 'not_started' THEN 'planned'::"GoalLifecycleStatus"
@@ -26,10 +27,10 @@ SET "lifecycle_status" = CASE
 END;
 
 ALTER TABLE "learning_goal_progress"
-ADD COLUMN IF NOT EXISTS "idempotency_key" TEXT,
-ADD COLUMN IF NOT EXISTS "entry_type" TEXT,
-ADD COLUMN IF NOT EXISTS "notes" TEXT,
-ADD COLUMN IF NOT EXISTS "metadata" JSONB;
+ADD COLUMN "idempotency_key" TEXT,
+ADD COLUMN "entry_type" TEXT,
+ADD COLUMN "notes" TEXT,
+ADD COLUMN "metadata" JSONB;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "learning_goal_progress_idempotency_key_key"
 ON "learning_goal_progress"("idempotency_key")

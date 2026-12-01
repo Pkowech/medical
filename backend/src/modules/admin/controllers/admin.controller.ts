@@ -9,6 +9,8 @@ import {
   Query,
   Delete,
   BadRequestException,
+  Req,
+  Patch,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -33,6 +35,12 @@ import {
   ApplicationOutboxProcessor,
   OutboxEventState,
 } from '#modules/engagement-communication/services/application-outbox.processor';
+import { AuditLogService } from '#modules/auth/services/audit-log.service';
+import { securityEventTypes } from '#common/dto/security.dto';
+import type { AuthenticatedRequest } from '#common/dto/user.dto';
+import { QuestionFlagService } from '#modules/education/courses/services/question-flag.service';
+import { StudyGroupsService } from '#modules/education/courses/services/study-groups.service';
+import { NotificationsService } from '#modules/engagement-communication/services/notifications.service';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -45,7 +53,12 @@ export class AdminController {
    private readonly adminService: AdminService,
    private readonly adminSettingsService: AdminSettingsService,
    private readonly outboxProcessor: ApplicationOutboxProcessor,
-   private readonly prisma: PrismaService) {}
+   private readonly prisma: PrismaService,
+   private readonly auditLogService: AuditLogService,
+   private readonly questionFlagService: QuestionFlagService,
+   private readonly studyGroupsService: StudyGroupsService,
+   private readonly notificationsService: NotificationsService,
+  ) {}
 
   @Get('settings')
   @Action('read')
@@ -57,8 +70,19 @@ export class AdminController {
   @Put('settings')
   @Action('update')
   @ApiOperation({ summary: 'Update global system settings' })
-  async updateSystemSettings(@Body() settings: AdminSystemSettingsDto) {
-    return this.adminSettingsService.updateSettings(settings);
+  async updateSystemSettings(
+    @Body() settings: AdminSystemSettingsDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const result = await this.adminSettingsService.updateSettings(settings);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'update_settings', resource: 'settings', success: true },
+    );
+    return result;
   }
 
   @Get('system-overview/data')
@@ -107,8 +131,19 @@ export class AdminController {
     status: 201,
     description: 'Returns the created user',
   })
-  async createUser(@Body() createUserDto: AdminCreateUserDto) {
-    return this.adminService.createUser(createUserDto);
+  async createUser(
+    @Body() createUserDto: AdminCreateUserDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const result = await this.adminService.createUser(createUserDto);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'create_user', resource: 'users', resourceId: result.id, success: true },
+    );
+    return result;
   }
 
   @Put('users/:id')
@@ -121,15 +156,45 @@ export class AdminController {
   async updateUser(
     @Param('id') id: string,
     @Body() updateUserDto: AdminUpdateUserDto,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.adminService.updateUser(id, updateUserDto);
+    const result = await this.adminService.updateUser(id, updateUserDto);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      {
+        action: 'update_user',
+        resource: 'users',
+        resourceId: id,
+        status: updateUserDto.status,
+        roleAssigned: updateUserDto.role,
+        success: true,
+      },
+    );
+    return result;
   }
 
   @Delete('users/:id')
   @Action('delete')
   @ApiOperation({ summary: 'Delete a user' })
-  async deleteUser(@Param('id') id: string) {
-    return this.adminService.deleteUser(id);
+  async deleteUser(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (req.user.id === id) {
+      throw new BadRequestException('Administrators cannot deactivate their own account.');
+    }
+    const result = await this.adminService.deleteUser(id);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'suspend_user', resource: 'users', resourceId: id, success: true },
+    );
+    return result;
   }
 
   // Role Management
@@ -168,6 +233,172 @@ export class AdminController {
   @ApiOperation({ summary: 'Delete a role' })
   async deleteRole(@Param('id') id: string) {
     return this.adminService.deleteRole(id);
+  }
+
+  @Get('moderation/question-flags')
+  @Action('read')
+  async getQuestionModerationQueue(
+    @Query('status') status?: string,
+  ) {
+    if (status && status !== 'all') {
+      return this.questionFlagService.getModerationQueue(status as any);
+    }
+    return this.questionFlagService.getModerationQueue(undefined, status === 'all');
+  }
+
+  @Patch('moderation/question-flags/:questionId/claim')
+  @Action('update')
+  async claimQuestionModeration(
+    @Param('questionId') questionId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const result = await this.questionFlagService.claimCase(questionId, req.user.id);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'claim_moderation_case', resource: 'moderation', resourceId: questionId, success: true },
+    );
+    return result;
+  }
+
+  @Patch('moderation/question-flags/:questionId/decision')
+  @Action('update')
+  async decideQuestionModeration(
+    @Param('questionId') questionId: string,
+    @Body() dto: { decision: 'resolve' | 'dismiss'; resolution?: string; resolutionNote?: string },
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const result = await this.questionFlagService.decideCase(questionId, req.user.id, dto as any);
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'resolve_moderation_case', resource: 'moderation', resourceId: questionId, success: true },
+    );
+    return result;
+  }
+
+  @Get('community/study-groups')
+  @Action('read')
+  async getStudyGroups(
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.prisma.studyGroup.findMany({
+      skip: (Math.max(1, Number(page) || 1) - 1) * Math.min(100, Math.max(1, Number(limit) || 20)),
+      take: Math.min(100, Math.max(1, Number(limit) || 20)),
+      orderBy: { createdAt: 'desc' },
+      include: { members: { select: { id: true, status: true, role: true } } },
+    });
+  }
+
+  @Get('notifications')
+  @Action('read')
+  async getNotifications(
+    @Query('page') page = '1',
+    @Query('limit') limit = '50',
+  ) {
+    const take = Math.min(200, Math.max(1, Number(limit) || 50));
+    const skip = (Math.max(1, Number(page) || 1) - 1) * take;
+    const [data, total] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { throttled: false },
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
+        include: { user: { select: { id: true, email: true } } },
+      }),
+      this.prisma.notification.count({ where: { throttled: false } }),
+    ]);
+    return { data, meta: { total, page: Number(page), limit: take, totalPages: Math.ceil(total / take) } };
+  }
+
+  @Post('notifications/announcement')
+  @Action('create')
+  async createAnnouncement(
+    @Body() body: { title: string; message: string; role?: string; priority?: 'low' | 'medium' | 'high' | 'urgent' },
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const title = body.title?.trim();
+    const message = body.message?.trim();
+    if (!title || !message) {
+      throw new BadRequestException('Announcement title and message are required.');
+    }
+    const priority = ({ low: 'low', medium: 'medium', high: 'high', urgent: 'urgent' } as const)[body.priority || 'medium'];
+    const users = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        isLocked: false,
+        ...(body.role
+          ? { userRoles: { some: { role: { name: body.role as any } } } }
+          : {}),
+      },
+      select: { id: true },
+      take: 10000,
+    });
+    let created = 0;
+    for (const user of users) {
+      await this.notificationsService.create(
+        user.id,
+        message,
+        'announcement',
+        { title, actionUrl: '/notifications' },
+        priority as any,
+        true,
+        `announcement:${title}:${user.id}:${req.user.id}`,
+      );
+      created += 1;
+    }
+    await this.auditLogService.log(
+      securityEventTypes.suspiciousActivity,
+      req.user.id,
+      req.ip || 'unknown',
+      req.get?.('user-agent') || 'unknown',
+      { action: 'create_announcement', resource: 'notifications', recipientCount: created, success: true },
+    );
+    return { created, recipientCount: users.length };
+  }
+
+  @Get('materials')
+  @Action('read')
+  async getMaterials(
+    @Query('page') page = '1',
+    @Query('limit') limit = '50',
+  ) {
+    const take = Math.min(200, Math.max(1, Number(limit) || 50));
+    const skip = (Math.max(1, Number(page) || 1) - 1) * take;
+    const [data, total] = await Promise.all([
+      this.prisma.file.findMany({ skip, take, orderBy: { createdAt: 'desc' } }),
+      this.prisma.file.count(),
+    ]);
+    return { data, meta: { total, page: Number(page), limit: take, totalPages: Math.ceil(total / take) } };
+  }
+
+  @Get('assessments')
+  @Action('read')
+  async getAssessments() {
+    const [quizzes, questions, attempts] = await Promise.all([
+      this.prisma.quiz.count(),
+      this.prisma.question.count(),
+      this.prisma.quizAttempt.count(),
+    ]);
+    return { quizzes, questions, attempts };
+  }
+
+  @Get('operations/summary')
+  @Action('read')
+  async getOperationsSummary() {
+    const [pending, failed, stale] = await Promise.all([
+      this.prisma.applicationOutboxEvent.count({ where: { processedAt: null, failedAt: null } }),
+      this.prisma.applicationOutboxEvent.count({ where: { failedAt: { not: null } } }),
+      this.prisma.applicationOutboxEvent.count({
+        where: { processedAt: null, failedAt: null, createdAt: { lt: new Date(Date.now() - 10 * 60 * 1000) } },
+      }),
+    ]);
+    return { outbox: { pending, failed, stale } };
   }
 
 

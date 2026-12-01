@@ -480,6 +480,14 @@ export class LearningPathStartDto {
 
 export class LearningPathUpdateDto {
   @ApiPropertyOptional({
+    description: 'Server-owned learning-path progress revision',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedRevision?: number;
+
+  @ApiPropertyOptional({
     description: 'Stable key used to deduplicate retried progress updates',
   })
   @IsOptional()

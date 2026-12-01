@@ -796,7 +796,10 @@ export class UsersService {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
 
-    await this.prisma.user.delete({ where: { id } });
+    await this.prisma.user.update({
+      where: { id },
+      data: { isActive: false, isLocked: true, lockedUntil: null },
+    });
     await this.clearCache(user);
   }
 
@@ -821,17 +824,15 @@ export class UsersService {
       throw new NotFoundException(`Role ${roleName} not found`);
     }
 
-    await this.prisma.userRole.deleteMany({
-      where: { userId: id },
-    });
-
-    await this.prisma.userRole.create({
-      data: {
+    await this.prisma.userRole.upsert({
+      where: { userId_roleId: { userId: id, roleId: role.id } },
+      create: {
         userId: id,
         roleId: role.id,
         assignedBy: null,
         assignedAt: new Date(),
       },
+      update: { assignedAt: new Date() },
     });
 
     const updatedUser = await this.prisma.user.findUnique({

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use tonic::{Request, Response, Status};
 
 use crate::analytics::learning::learning_analytics::{
-    calculate_goal_analytics, calculate_user_learning_summary, Goal, ProgressStatus,
+    calculate_goal_analytics_with_activities, calculate_user_learning_summary, Goal, ProgressStatus,
 };
 use crate::analytics_proto::{
     CalculateCourseProgressRequest, CohortAnalyticsResponse, CourseAnalyticsResponse,
@@ -226,8 +226,32 @@ impl LearningService {
         };
 
         let user_id = req.user_id.clone();
-        let analytics = calculate_goal_analytics(&internal_goals, &user_id)
-            .map_err(|e| Status::internal(format!("Analytics error: {}", e)))?;
+        let activity_rows = sqlx::query(
+            r#"
+            SELECT created_at
+            FROM user_activities
+            WHERE user_id = $1
+              AND type::text IN (
+                  'LEARNING',
+                  'quiz_attempt',
+                  'study_session',
+                  'flashcard_review',
+                  'flashcard_session'
+              )
+            "#,
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| Status::internal(format!("Activity query error: {}", e)))?;
+        let activities = activity_rows
+            .iter()
+            .filter_map(|row| row.try_get::<NaiveDateTime, _>("created_at").ok())
+            .collect::<Vec<_>>();
+
+        let analytics =
+            calculate_goal_analytics_with_activities(&internal_goals, &user_id, &activities)
+                .map_err(|e| Status::internal(format!("Analytics error: {}", e)))?;
 
         let goals_by_category_proto = analytics
             .goals_by_category

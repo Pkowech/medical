@@ -122,6 +122,10 @@ export default function useSchedule(initialDate: Date = new Date()) {
       if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime())) return false;
       return events.some(e => {
         if (excludeId && e.id === excludeId) return false;
+        if (e.completed || e.status === 'completed' || e.status === 'cancelled') return false;
+        if (isNaN(e.date.getTime()) || isNaN(e.endDate.getTime()) || e.endDate <= e.date) {
+          return false;
+        }
         return start < e.endDate && e.date < end;
       });
     },

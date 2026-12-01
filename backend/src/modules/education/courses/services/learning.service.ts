@@ -6,7 +6,11 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
-import { EnrollmentStatus, ProgressStatus } from '@prisma/client';
+import {
+  EnrollmentStatus,
+  ProgressStatus,
+  PrerequisiteType,
+} from '@prisma/client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { LearningRecommendation } from '#common/dto/learning.dto';
 import { PrerequisiteCheck } from '#common/dto/prerequisites.dto';
@@ -27,6 +31,7 @@ import { LearningAnalyticsService } from '../../../ai-analytics/services/learnin
 import { StudyAnalyticsService } from '../../../ai-analytics/services/study-analytics.service';
 import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
 import { LearningPathIntegrationService } from './learning-path-integration.service';
+import { PrerequisiteType as PrerequisiteRequirementType } from '#common/dto/prerequisites.dto';
 
 @Injectable()
 export class LearningService {
@@ -46,7 +51,7 @@ export class LearningService {
     try {
       await this.validateCourseAvailability(courseId);
 
-      const prerequisiteCheck = this.checkPrerequisites(
+      const prerequisiteCheck = await this.checkPrerequisites(
         userId,
         courseId,
         'COURSE',
@@ -140,7 +145,7 @@ export class LearningService {
     try {
       await this.validateLearningPathAvailability(pathId);
 
-      const prerequisiteCheck = this.checkPrerequisites(
+      const prerequisiteCheck = await this.checkPrerequisites(
         userId,
         pathId,
         'LEARNING_PATH',
@@ -287,7 +292,7 @@ export class LearningService {
             course.progress < 100,
         )
         .map((course: UserCourseProgress) => ({
-          type: 'course' as const,
+          type: PrerequisiteRequirementType.required,
           id: course.courseId,
           title: course.title || '',
           action: 'Continue course',
@@ -409,6 +414,7 @@ export class LearningService {
         score: data.progressData.score,
         idempotencyKey: data.idempotencyKey,
         clientTimestamp: data.clientTimestamp,
+        expectedRevision: data.expectedRevision,
       },
     );
 
@@ -521,13 +527,78 @@ export class LearningService {
     return Math.round(priority);
   }
 
-  protected checkPrerequisites(
+  protected async checkPrerequisites(
     _userId: string,
     itemId: string,
     type: 'COURSE' | 'LEARNING_PATH',
-  ): PrerequisiteCheck {
+  ): Promise<PrerequisiteCheck> {
     try {
-      // Placeholder implementation - prerequisites not yet in schema
+      if (type === 'COURSE') {
+        const course = await this.prisma.course.findUnique({
+          where: { id: itemId },
+          include: {
+            prerequisites: {
+              include: {
+                prerequisite: {
+                  select: { id: true, title: true },
+                },
+              },
+            },
+          },
+        });
+        const required =
+          course?.prerequisites.filter(
+            (prerequisite) => prerequisite.type === PrerequisiteType.required,
+          ) ?? [];
+        if (required.length === 0) {
+          return {
+            satisfied: true,
+            missingPrerequisites: [],
+            completedPrerequisites: [],
+          };
+        }
+        const enrollments =
+          await this.prisma.courseEnrollment.findMany({
+            where: {
+              userId: _userId,
+              courseId: {
+                in: required.map(
+                  (prerequisite) => prerequisite.prerequisite.id,
+                ),
+              },
+              status: EnrollmentStatus.completed,
+            },
+            select: { courseId: true },
+          });
+        const completedIds = new Set(
+          enrollments.map((enrollment) => enrollment.courseId),
+        );
+        const missing = required
+          .filter(
+            (prerequisite) =>
+              !completedIds.has(prerequisite.prerequisite.id),
+          )
+          .map((prerequisite) => prerequisite.prerequisite);
+        return {
+          satisfied: missing.length === 0,
+          missingPrerequisites: missing.map((item) => ({
+            id: item.id,
+            title: item.title ?? '',
+            type: PrerequisiteRequirementType.required,
+            required: true,
+          })),
+          completedPrerequisites: required
+            .filter((prerequisite) =>
+              completedIds.has(prerequisite.prerequisite.id),
+            )
+            .map((prerequisite) => ({
+              id: prerequisite.prerequisite.id,
+              title: prerequisite.prerequisite.title ?? '',
+              type: PrerequisiteRequirementType.required,
+              required: true,
+            })),
+        };
+      }
       const result: PrerequisiteCheck = {
         satisfied: true,
         missingPrerequisites: [],

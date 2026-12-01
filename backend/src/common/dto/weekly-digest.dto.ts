@@ -31,8 +31,8 @@ export class StudyStatsDto {
   @ApiProperty({ description: 'Number of assessments completed' })
   assessmentsCompleted!: number;
 
-  @ApiProperty({ description: 'Average score' })
-  averageScore!: number;
+  @ApiPropertyOptional({ description: 'Average score; null when no assessment evidence exists', nullable: true })
+  averageScore!: number | null;
 }
 export type StudyStats = StudyStatsDto;
 

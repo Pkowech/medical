@@ -103,6 +103,9 @@ export interface ScheduleEvent {
   studySessionId?: string;
   sourceType?: 'appointment' | 'deadline' | 'goal' | 'study_session' | 'study_group' | 'review' | 'generated';
   sourceId?: string;
+  sourceKey?: string | null;
+  seriesId?: string | null;
+  timeZone?: string | null;
   metadata?: Record<string, unknown>;
 
   // Recurring events

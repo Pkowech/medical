@@ -58,12 +58,25 @@ export class EventsService {
     const overlappingEvents = await this.prisma.scheduleEvent.findMany({
       where: {
         OR: [{ userId }, { userId: null }],
-        date: { lt: endDate },
-        endDate: { gt: date },
+        AND: [
+          {
+            OR: [
+              { date: { lt: endDate }, endDate: { gt: date } },
+              { isRecurring: true, date: { lt: endDate } },
+            ],
+          },
+        ],
         completed: false,
         status: { notIn: ['completed', 'cancelled'] },
       },
-      select: { title: true, date: true, endDate: true },
+      select: {
+        title: true,
+        date: true,
+        endDate: true,
+        isRecurring: true,
+        recurrencePattern: true,
+        metadata: true,
+      },
     });
     const conflict = findOverlappingEvent(overlappingEvents, date, endDate);
     if (conflict) {
@@ -112,36 +125,74 @@ export class EventsService {
         studySessionId: data.studySessionId,
       };
 
-    if (typeof (this.prisma as any).$transaction === 'function') {
-      return (this.prisma as any).$transaction(
-        async (tx: any) => {
-          const concurrentEvents = await tx.scheduleEvent.findMany({
-            where: {
-              OR: [{ userId }, { userId: null }],
-              date: { lt: endDate },
-              endDate: { gt: date },
-              completed: false,
-              status: { notIn: ['completed', 'cancelled'] },
-            },
-            select: { title: true, date: true, endDate: true },
-          });
-          const concurrentConflict = findOverlappingEvent(
-            concurrentEvents,
-            date,
-            endDate,
-          );
-          if (concurrentConflict) {
-            throw new BadRequestException(
-              `This session overlaps with "${(concurrentConflict as typeof concurrentConflict & { title: string }).title}" scheduled for ${concurrentConflict.date.toISOString()}.`,
+    try {
+      if (typeof (this.prisma as any).$transaction === 'function') {
+        return await (this.prisma as any).$transaction(
+          async (tx: any) => {
+            const concurrentEvents = await tx.scheduleEvent.findMany({
+              where: {
+                OR: [{ userId }, { userId: null }],
+                AND: [
+                  {
+                    OR: [
+                      { date: { lt: endDate }, endDate: { gt: date } },
+                      { isRecurring: true, date: { lt: endDate } },
+                    ],
+                  },
+                ],
+                completed: false,
+                status: { notIn: ['completed', 'cancelled'] },
+              },
+              select: {
+                title: true,
+                date: true,
+                endDate: true,
+                isRecurring: true,
+                recurrencePattern: true,
+                metadata: true,
+              },
+            });
+            const concurrentConflict = findOverlappingEvent(
+              concurrentEvents,
+              date,
+              endDate,
             );
-          }
-          return tx.scheduleEvent.create({ data: createData });
-        },
-        { isolationLevel: 'Serializable' },
-      );
-    }
+            if (concurrentConflict) {
+              throw new BadRequestException(
+                `This session overlaps with "${(concurrentConflict as typeof concurrentConflict & { title: string }).title}" scheduled for ${concurrentConflict.date.toISOString()}.`,
+              );
+            }
+            return tx.scheduleEvent.create({ data: createData });
+          },
+          { isolationLevel: 'Serializable' },
+        );
+      }
 
-    return this.prisma.scheduleEvent.create({ data: createData });
+      return await this.prisma.scheduleEvent.create({ data: createData });
+    } catch (error) {
+      const sourceKey =
+        typeof data.sourceKey === 'string' ? data.sourceKey.trim() : '';
+      if (
+        !sourceKey ||
+        !error ||
+        typeof error !== 'object' ||
+        !('code' in error) ||
+        error.code !== 'P2002'
+      ) {
+        throw error;
+      }
+
+      const existing = await this.prisma.scheduleEvent.findUnique({
+        where: { sourceKey },
+      });
+      if (!existing) throw error;
+      if (existing.userId !== userId) {
+        throw new ForbiddenException(
+          'This generated event belongs to another user.',
+        );
+      }
+      return existing;
+    }
   }
 
   async findAll(
@@ -163,17 +214,44 @@ export class EventsService {
 
     const events = await this.prisma.scheduleEvent.findMany({
       where: {
-        OR: [
-          { userId },
-          { userId: null }, // Global events
+        AND: [
+          { OR: [{ userId }, { userId: null }] },
+          ...(startDate || endDate
+            ? [
+                {
+                  OR: [
+                    {
+                      ...(startDate ? { endDate: { gt: startDate } } : {}),
+                      ...(endDate ? { date: { lt: endDate } } : {}),
+                    },
+                    { isRecurring: true, ...(endDate ? { date: { lt: endDate } } : {}) },
+                  ],
+                },
+              ]
+            : []),
         ],
-        ...(startDate ? { endDate: { gt: startDate } } : {}),
-        ...(endDate ? { date: { lt: endDate } } : {}),
       },
       orderBy: { date: 'asc' },
     });
 
     return events.filter((event) => {
+      if (event.isRecurring && startDate) {
+        const pattern = event.recurrencePattern as { endDate?: unknown } | null;
+        const recurrenceEnd =
+          pattern?.endDate instanceof Date
+            ? pattern.endDate
+            : typeof pattern?.endDate === 'string'
+              ? new Date(pattern.endDate)
+              : undefined;
+        if (
+          recurrenceEnd &&
+          Number.isFinite(recurrenceEnd.getTime()) &&
+          recurrenceEnd.getTime() + (event.endDate.getTime() - event.date.getTime()) <=
+            startDate.getTime()
+        ) {
+          return false;
+        }
+      }
       const metadata = event.metadata;
       return !(
         metadata &&
@@ -290,6 +368,9 @@ export class EventsService {
           ? data.sourceKey.trim()
           : null;
     }
+    if (data.seriesId !== undefined) {
+      updateData.seriesId = data.seriesId.trim() || null;
+    }
     if (data.isRecurring !== undefined) {
       updateData.isRecurring = data.isRecurring;
     }
@@ -304,9 +385,6 @@ export class EventsService {
     }
     if (data.metadata !== undefined) {
       updateData.metadata = data.metadata;
-    }
-    if (data.sourceKey !== undefined) {
-      updateData.sourceKey = data.sourceKey?.trim() || null;
     }
     if (data.topicId !== undefined) {
       updateData.topicId = data.topicId;
@@ -389,12 +467,25 @@ export class EventsService {
         where: {
           id: { not: id },
           OR: [{ userId }, { userId: null }],
-          date: { lt: endDate },
-          endDate: { gt: date },
+          AND: [
+            {
+              OR: [
+                { date: { lt: endDate }, endDate: { gt: date } },
+                { isRecurring: true, date: { lt: endDate } },
+              ],
+            },
+          ],
           completed: false,
           status: { notIn: ['completed', 'cancelled'] },
         },
-        select: { title: true, date: true, endDate: true },
+        select: {
+          title: true,
+          date: true,
+          endDate: true,
+          isRecurring: true,
+          recurrencePattern: true,
+          metadata: true,
+        },
       });
       const conflict = findOverlappingEvent(overlappingEvents, date, endDate);
       if (conflict) {
@@ -416,12 +507,25 @@ export class EventsService {
               where: {
                 id: { not: id },
                 OR: [{ userId }, { userId: null }],
-                date: { lt: endDate },
-                endDate: { gt: date },
+                AND: [
+                  {
+                    OR: [
+                      { date: { lt: endDate }, endDate: { gt: date } },
+                      { isRecurring: true, date: { lt: endDate } },
+                    ],
+                  },
+                ],
                 completed: false,
                 status: { notIn: ['completed', 'cancelled'] },
               },
-              select: { title: true, date: true, endDate: true },
+              select: {
+                title: true,
+                date: true,
+                endDate: true,
+                isRecurring: true,
+                recurrencePattern: true,
+                metadata: true,
+              },
             });
             const concurrentConflict = findOverlappingEvent(
               concurrentEvents,

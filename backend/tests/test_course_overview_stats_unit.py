@@ -10,6 +10,8 @@ const { CoursesService } =
 
 let enrollmentQuery;
 let studySessionQuery;
+let scoreQuery;
+let activityQuery;
 const service = Object.create(CoursesService.prototype);
 service.prisma = {
   courseEnrollment: {
@@ -27,8 +29,28 @@ service.prisma = {
       return { _sum: { duration: 95 } };
     },
   },
-  quizAttempt: { findMany: async () => [] },
-  userActivity: { findMany: async () => [] },
+  quizAttempt: {
+    aggregate: async query => {
+      scoreQuery = query;
+      return { _avg: { percentage: 82.46 } };
+    },
+  },
+  userActivity: {
+    findMany: async query => {
+      activityQuery = query;
+      const current = new Date();
+      const todayUtc = Date.UTC(
+        current.getUTCFullYear(),
+        current.getUTCMonth(),
+        current.getUTCDate(),
+        12,
+      );
+      return [
+        { createdAt: new Date(todayUtc) },
+        { createdAt: new Date(todayUtc - 24 * 60 * 60 * 1000) },
+      ];
+    },
+  },
 };
 service.logger = { log: () => {}, error: () => {} };
 
@@ -39,11 +61,19 @@ service.logger = { log: () => {}, error: () => {} };
     userId: 'student-1',
     isValid: true,
     endTime: { not: null },
+    duration: { not: null },
   });
+  assert.deepEqual(scoreQuery.where, {
+    userId: 'student-1',
+    completedAt: { not: null },
+  });
+  assert.deepEqual(activityQuery.where.userId, 'student-1');
   assert.equal(stats.totalEnrolled, 2);
   assert.equal(stats.inProgress, 1);
   assert.equal(stats.completed, 1);
   assert.equal(stats.hoursSpent, 1.6);
+  assert.equal(stats.avgScore, 82.5);
+  assert.equal(stats.streak, 2);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

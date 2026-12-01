@@ -8,6 +8,7 @@ pub struct Goal {
     pub user_id: String,
     pub title: String,
     pub status: ProgressStatus,
+    pub lifecycle_status: Option<String>,
     pub category: String,
     pub priority: String,
     pub target_date: Option<NaiveDate>,

@@ -9,7 +9,7 @@
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use sqlx::{PgPool, Row};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 // ============================================================================
 // Constants
@@ -183,6 +183,7 @@ pub enum ProgressStatus {
     NotStarted,
     InProgress,
     Completed,
+    Paused,
     Active,
     Skipped,
     Dropped,
@@ -192,9 +193,10 @@ pub enum ProgressStatus {
 impl ProgressStatus {
     pub fn as_str(&self) -> &str {
         match self {
-            ProgressStatus::NotStarted => "notStarted",
-            ProgressStatus::InProgress => "inProgress",
+            ProgressStatus::NotStarted => "not_started",
+            ProgressStatus::InProgress => "in_progress",
             ProgressStatus::Completed => "completed",
+            ProgressStatus::Paused => "paused",
             ProgressStatus::Active => "active",
             ProgressStatus::Skipped => "skipped",
             ProgressStatus::Dropped => "dropped",
@@ -207,10 +209,16 @@ impl std::str::FromStr for ProgressStatus {
     type Err = AnalyticsError;
 
     fn from_str(s: &str) -> Result<Self> {
-        match s.to_lowercase().as_str() {
+        let normalized = s
+            .chars()
+            .filter(|character| *character != '_' && *character != '-')
+            .collect::<String>()
+            .to_lowercase();
+        match normalized.as_str() {
             "notstarted" => Ok(ProgressStatus::NotStarted),
             "inprogress" => Ok(ProgressStatus::InProgress),
             "completed" => Ok(ProgressStatus::Completed),
+            "paused" => Ok(ProgressStatus::Paused),
             "active" => Ok(ProgressStatus::Active),
             "skipped" => Ok(ProgressStatus::Skipped),
             "dropped" => Ok(ProgressStatus::Dropped),
@@ -1558,26 +1566,38 @@ fn normalized_lifecycle(goal: &Goal) -> Option<String> {
 }
 
 fn is_completed_goal(goal: &Goal) -> bool {
-    match normalized_lifecycle(goal).as_deref() {
-        Some("completed") => true,
-        Some(_) => false,
-        None => goal.status == ProgressStatus::Completed,
+    match effective_lifecycle(goal).as_str() {
+        "completed" => true,
+        _ => false,
     }
 }
 
 fn is_active_goal(goal: &Goal) -> bool {
-    match normalized_lifecycle(goal).as_deref() {
-        Some("active") => true,
-        Some("planned") | Some("paused") | Some("completed") | Some("cancelled")
-        | Some("abandoned") | Some("expired") | Some("blocked") => false,
-        _ => matches!(
-            goal.status,
-            ProgressStatus::Active | ProgressStatus::InProgress
-        ),
-    }
+    effective_lifecycle(goal) == "active"
+}
+
+fn effective_lifecycle(goal: &Goal) -> String {
+    normalized_lifecycle(goal).unwrap_or_else(|| {
+        match goal.status {
+            ProgressStatus::Completed => "completed",
+            ProgressStatus::Paused => "paused",
+            ProgressStatus::Dropped => "cancelled",
+            ProgressStatus::Active | ProgressStatus::InProgress => "active",
+            _ => "planned",
+        }
+        .to_string()
+    })
 }
 
 pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalResult> {
+    calculate_goal_analytics_with_activities(goals, user_id, &[])
+}
+
+pub fn calculate_goal_analytics_with_activities(
+    goals: &[Goal],
+    user_id: &str,
+    activities: &[NaiveDateTime],
+) -> Result<GoalResult> {
     if user_id.is_empty() {
         return Err(AnalyticsError::InvalidUserId);
     }
@@ -1594,8 +1614,17 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
         .filter(|g| is_active_goal(g) && g.target_date.is_some() && g.target_date.unwrap() < today)
         .count();
 
-    let completion_rate = if total_goals > 0 {
-        (completed_goals as f32 / total_goals as f32) * 100.0
+    let eligible_goals = user_goals
+        .iter()
+        .filter(|goal| {
+            !matches!(
+                effective_lifecycle(goal).as_str(),
+                "paused" | "cancelled" | "abandoned" | "expired"
+            )
+        })
+        .count();
+    let completion_rate = if eligible_goals > 0 {
+        (completed_goals as f32 / eligible_goals as f32) * 100.0
     } else {
         0.0
     };
@@ -1610,13 +1639,7 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
         .filter(|g| is_active_goal(g) && g.streak_count > 0)
         .copied()
         .collect();
-    let current_streak = streak_goals
-        .iter()
-        .map(|g| g.streak_count)
-        .max()
-        .unwrap_or(0);
-    // streak_count is a stored current streak, not historical best data.
-    let longest_streak = 0;
+    let (current_streak, longest_streak) = calculate_learning_streaks(activities);
 
     let streak_goal_ids = streak_goals.iter().map(|g| g.id.clone()).collect();
 
@@ -1636,6 +1659,49 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
         streak_goal_ids,
         upcoming_deadlines,
     })
+}
+
+fn calculate_learning_streaks(activities: &[NaiveDateTime]) -> (i32, i32) {
+    let activity_days: BTreeSet<NaiveDate> =
+        activities.iter().map(|activity| activity.date()).collect();
+    if activity_days.is_empty() {
+        return (0, 0);
+    }
+
+    let today = Utc::now().date_naive();
+    let mut current_day = if activity_days.contains(&today) {
+        Some(today)
+    } else {
+        today
+            .pred_opt()
+            .filter(|yesterday| activity_days.contains(yesterday))
+    };
+    let mut current_streak = 0;
+    while let Some(day) = current_day {
+        if !activity_days.contains(&day) {
+            break;
+        }
+        current_streak += 1;
+        current_day = day.pred_opt();
+    }
+
+    let mut longest_streak = 0;
+    let mut consecutive_days = 0;
+    let mut previous_day = None;
+    for day in activity_days {
+        if previous_day
+            .and_then(|previous: NaiveDate| day.pred_opt().map(|expected| expected == previous))
+            .unwrap_or(false)
+        {
+            consecutive_days += 1;
+        } else {
+            consecutive_days = 1;
+        }
+        longest_streak = longest_streak.max(consecutive_days);
+        previous_day = Some(day);
+    }
+
+    (current_streak, longest_streak)
 }
 
 /// Calculates engagement metrics from activity data
@@ -1809,7 +1875,11 @@ fn calculate_upcoming_deadlines(goals: &[&Goal], limit: usize) -> Vec<UpcomingDe
 
     let mut deadlines: Vec<UpcomingDeadline> = goals
         .iter()
-        .filter(|g| is_active_goal(g) && g.target_date.is_some() && g.target_date.unwrap() >= today)
+        .filter(|g| {
+            matches!(effective_lifecycle(g).as_str(), "active" | "planned")
+                && g.target_date.is_some()
+                && g.target_date.unwrap() >= today
+        })
         .map(|g| UpcomingDeadline {
             goal_id: g.id.clone(),
             title: g.title.clone(),
@@ -1975,10 +2045,71 @@ mod tests {
         assert_eq!(analytics.active_goals, 2);
         assert_eq!(analytics.completed_goals, 1);
         assert_eq!(analytics.overdue_goals, 1);
-        assert_eq!(analytics.current_streak, 4);
+        assert_eq!(analytics.current_streak, 0);
         assert_eq!(analytics.longest_streak, 0);
         assert_eq!(analytics.upcoming_deadlines.len(), 1);
         assert_eq!(analytics.upcoming_deadlines[0].days_remaining, 0);
+    }
+
+    #[test]
+    fn goal_analytics_excludes_paused_and_terminal_goals_from_completion_rate() {
+        let today = Utc::now().date_naive();
+        let make_goal = |id: &str, lifecycle_status: &str| Goal {
+            id: id.into(),
+            user_id: "user-1".into(),
+            title: id.into(),
+            status: ProgressStatus::InProgress,
+            lifecycle_status: Some(lifecycle_status.into()),
+            category: "study".into(),
+            priority: "normal".into(),
+            target_date: None,
+            completed_at: None,
+            created_at: today.and_hms_opt(0, 0, 0).unwrap(),
+            start_date: None,
+            streak_count: 0,
+        };
+        let goals = vec![
+            make_goal("planned", "planned"),
+            make_goal("active", "active"),
+            make_goal("completed", "completed"),
+            make_goal("paused", "paused"),
+            make_goal("cancelled", "cancelled"),
+            make_goal("abandoned", "abandoned"),
+            make_goal("expired", "expired"),
+        ];
+
+        let analytics = calculate_goal_analytics(&goals, "user-1").unwrap();
+        assert!((analytics.completion_rate - (100.0 / 3.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn goal_streaks_come_from_user_activity_not_goal_counters() {
+        let today = Utc::now().date_naive();
+        let goal = Goal {
+            id: "goal-1".into(),
+            user_id: "user-1".into(),
+            title: "Study".into(),
+            status: ProgressStatus::InProgress,
+            lifecycle_status: Some("active".into()),
+            category: "study".into(),
+            priority: "normal".into(),
+            target_date: None,
+            completed_at: None,
+            created_at: today.and_hms_opt(0, 0, 0).unwrap(),
+            start_date: None,
+            streak_count: 99,
+        };
+        let activities = [
+            today.and_hms_opt(12, 0, 0).unwrap(),
+            (today - Duration::days(1)).and_hms_opt(12, 0, 0).unwrap(),
+            (today - Duration::days(3)).and_hms_opt(12, 0, 0).unwrap(),
+        ];
+
+        let analytics =
+            calculate_goal_analytics_with_activities(&[goal], "user-1", &activities).unwrap();
+        assert_eq!(analytics.current_streak, 2);
+        assert_eq!(analytics.longest_streak, 2);
+        assert_eq!(analytics.streak_goal_ids, vec!["goal-1"]);
     }
 
     #[test]

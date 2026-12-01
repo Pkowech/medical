@@ -130,10 +130,7 @@ export class RolesController {
   @Delete(':id')
   async deleteRole(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     try {
-      await this.prisma.role.update({
-        where: { id },
-        data: { isActive: false, updatedAt: new Date() },
-      });
+      await this.rolesService.deleteRole(id);
       await this.auditLogService.log(
         securityEventTypes.suspiciousActivity,
         req.user.id,
