@@ -475,6 +475,36 @@ def test_drive_pdf_preview_uses_the_authorized_same_origin_reader():
     assert "Open in Drive" in material_preview
 
 
+def test_drive_pdf_preview_error_offers_a_direct_drive_fallback():
+    material_preview = read_frontend(
+        "src/features/courses/components/MaterialPreviewModal.tsx"
+    )
+    error_renderer = material_preview.split(
+        "const renderPreviewError = () => {", 1
+    )[1].split("const renderContent = () => {", 1)[0]
+
+    assert "getDriveFileUrl(material?.metadata?.driveFileId)" in error_renderer
+    assert 'href={driveFileUrl}' in error_renderer
+    assert "Open in Drive" in error_renderer
+
+
+def test_course_managers_load_complete_curriculum_details():
+    admin_page = read_frontend("src/app/admin/content/page.tsx")
+    instructor_manager = read_frontend(
+        "src/features/courses/components/InstructorCourseManager.tsx"
+    )
+    admin_course_list = read_frontend(
+        "src/features/courses/components/AdminCourseList.tsx"
+    )
+
+    for manager in (admin_page, instructor_manager):
+        assert "loadedCourseIds.has(courseId)" in manager
+        assert "setLoadedCourseIds(current => new Set(current).add(courseId))" in manager
+        assert "course?.units !== undefined" not in manager
+
+    assert "unit.title || unit.name || 'Untitled unit'" in admin_course_list
+
+
 def test_login_form_exposes_browser_password_manager_autofill_fields():
     login_page = read_frontend("src/app/(auth)/login/page.tsx")
 

@@ -43,6 +43,7 @@ export default function AdminContentPage() {
   const [coursePage, setCoursePage] = useState(1);
   const [courseTotalPages, setCourseTotalPages] = useState(1);
   const [loadingCourseIds, setLoadingCourseIds] = useState<Set<string>>(new Set());
+  const [loadedCourseIds, setLoadedCourseIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export default function AdminContentPage() {
       setLoading(true);
       setError(null);
       const result = await courseService.getAdminCourses({ page: coursePage, limit: 20 });
+      setLoadedCourseIds(new Set());
       setCourses(result.items || []);
       setCourseTotalPages(result.totalPages || 1);
     } catch (err) {
@@ -80,13 +82,13 @@ export default function AdminContentPage() {
   };
 
   const loadCourseDetails = async (courseId: string) => {
-    const course = courses.find(item => item.id === courseId);
-    if (course?.units !== undefined || loadingCourseIds.has(courseId)) return;
+    if (loadedCourseIds.has(courseId) || loadingCourseIds.has(courseId)) return;
 
     setLoadingCourseIds(current => new Set(current).add(courseId));
     try {
       const detailedCourse = await courseService.getCourseById(courseId);
       setCourses(current => current.map(item => (item.id === courseId ? detailedCourse : item)));
+      setLoadedCourseIds(current => new Set(current).add(courseId));
     } catch (err) {
       setError(getSaveErrorMessage(err, 'Failed to load course units and topics'));
     } finally {

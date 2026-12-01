@@ -155,7 +155,9 @@ export const AdminCourseList: React.FC<AdminCourseListProps> = ({
                               )}
                             </button>
                             <div className="flex-1">
-                              <p className="font-medium">{unit.title}</p>
+                              <p className="font-medium">
+                                {unit.title || unit.name || 'Untitled unit'}
+                              </p>
                               <p className="text-xs text-muted-foreground">{unit.description}</p>
                             </div>
                           </div>

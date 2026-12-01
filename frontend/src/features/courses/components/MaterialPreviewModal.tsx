@@ -506,28 +506,39 @@ export const MaterialPreviewModal = ({
     setRetryAttempt(attempt => attempt + 1);
   };
 
-  const renderPreviewError = () => (
-    <div className="flex h-full min-h-[16rem] items-center justify-center p-6">
-      <div
-        role="alert"
-        className="max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm"
-      >
-        <AlertCircle className="mx-auto mb-3 h-10 w-10 text-destructive" />
-        <h3 className="text-lg font-semibold text-foreground">Unable to open this material</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {previewError || 'Check your connection and try again.'}
-        </p>
-        <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
-          <Button type="button" onClick={retryPreview}>
-            Try again
-          </Button>
-          <Button type="button" variant="outline" onClick={() => void closeMaterial()}>
-            Back to topic
-          </Button>
+  const renderPreviewError = () => {
+    const driveFileUrl = getDriveFileUrl(material?.metadata?.driveFileId);
+    return (
+      <div className="flex h-full min-h-[16rem] items-center justify-center p-6">
+        <div
+          role="alert"
+          className="max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-sm"
+        >
+          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-destructive" />
+          <h3 className="text-lg font-semibold text-foreground">Unable to open this material</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {previewError || 'Check your connection and try again.'}
+          </p>
+          <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
+            <Button type="button" onClick={retryPreview}>
+              Try again
+            </Button>
+            {driveFileUrl && (
+              <Button asChild type="button" variant="outline">
+                <a href={driveFileUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                  Open in Drive
+                </a>
+              </Button>
+            )}
+            <Button type="button" variant="outline" onClick={() => void closeMaterial()}>
+              Back to topic
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderContent = () => {
     if (isLoading) {
