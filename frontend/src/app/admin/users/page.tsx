@@ -154,7 +154,7 @@ export default function AdminUsersPage() {
   };
 
   const handleDeleteUser = async (userId: string) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
+    if (window.confirm('Suspend this user account? The account and its academic evidence will be preserved.')) {
       setDeletingUserId(userId);
       setError(null);
       try {

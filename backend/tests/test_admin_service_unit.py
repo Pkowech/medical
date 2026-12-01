@@ -66,7 +66,18 @@ function createService() {
     assert.deepEqual(result.data, {
       isActive: true,
       isLocked: true,
-      userRoles: { deleteMany: {}, create: { roleId: 'role-instructor' } },
+      userRoles: {
+        upsert: {
+          where: {
+            userId_roleId: {
+              userId: 'user-1',
+              roleId: 'role-instructor',
+            },
+          },
+          create: { roleId: 'role-instructor' },
+          update: {},
+        },
+      },
     });
   }
 

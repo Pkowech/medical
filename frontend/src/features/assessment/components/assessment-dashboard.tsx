@@ -34,6 +34,17 @@ import {
 } from '@/features/assessment/services/assessmentService';
 import type { LearningPathProgress } from '@/shared/types/learningInterface';
 import { healthcareFieldLabel } from '@/shared/utils/healthcareProfile';
+import { apiService } from '@/features/auth/services/apiClient';
+
+interface BlueprintReadinessSummary {
+  id: string;
+  title: string;
+  readinessScore: number;
+  topicCount: number;
+  coveragePercentage: number;
+  insufficientEvidence: boolean;
+  confidence: number;
+}
 
 const FIELD_ASSESSMENT_KEYWORDS: Record<string, string[]> = {
   medicine: ['medicine', 'medical', 'physician', 'clinical'],
@@ -105,6 +116,40 @@ export function AssessmentDashboard() {
     assessments: Assessment[];
     error: boolean;
   } | null>(null);
+  const [blueprintReadiness, setBlueprintReadiness] = useState<
+    BlueprintReadinessSummary[]
+  >([]);
+  const [blueprintReadinessLoading, setBlueprintReadinessLoading] =
+    useState(true);
+
+  useEffect(() => {
+    let active = true;
+    apiService
+      .get<unknown>('/blueprint/summary')
+      .then(response => {
+        if (!active) return;
+        const payload =
+          response.data && typeof response.data === 'object' &&
+          'data' in response.data
+            ? (response.data as { data: unknown }).data
+            : response.data;
+        setBlueprintReadiness(
+          Array.isArray(payload)
+            ? payload as BlueprintReadinessSummary[]
+            : [],
+        );
+      })
+      .catch(error => {
+        console.error('Failed to load blueprint readiness:', error);
+        if (active) setBlueprintReadiness([]);
+      })
+      .finally(() => {
+        if (active) setBlueprintReadinessLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const pathCourseIds = new Set(activePaths.flatMap(getPathCourseIds));
   const pathAssessmentIds = new Set(activePaths.flatMap(getPathAssessmentIds));
@@ -294,8 +339,38 @@ export function AssessmentDashboard() {
             <TrendingUp className="h-4 w-4 text-amber-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-foreground">—</div>
-            <p className="text-xs text-muted-foreground mt-1">No readiness assessment available</p>
+            {blueprintReadinessLoading ? (
+              <>
+                <div className="text-2xl font-bold text-foreground">…</div>
+                <p className="text-xs text-muted-foreground mt-1">Loading blueprint evidence</p>
+              </>
+            ) : blueprintReadiness.length === 0 ? (
+              <>
+                <div className="text-2xl font-bold text-foreground">—</div>
+                <p className="text-xs text-muted-foreground mt-1">No readiness assessment available</p>
+              </>
+            ) : (
+              <>
+                <div className="text-2xl font-bold text-foreground">
+                  {Math.round(
+                    blueprintReadiness.reduce(
+                      (sum, item) =>
+                        sum +
+                        (item.insufficientEvidence ? 0 : item.readinessScore),
+                      0,
+                    ) /
+                      Math.max(
+                        1,
+                        blueprintReadiness.filter(item => !item.insufficientEvidence).length,
+                      ),
+                  )}%
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Evidence-backed estimate across {blueprintReadiness.length} blueprint
+                  {blueprintReadiness.length === 1 ? '' : 's'}
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </section>

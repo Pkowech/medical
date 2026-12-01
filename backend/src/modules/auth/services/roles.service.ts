@@ -108,7 +108,20 @@ export class RolesService {
     description?: string;
     color?: string;
     hierarchyLevel?: number;
+    permissionNames?: string[];
   }): Promise<Role> {
+    const permissions = roleData.permissionNames?.length
+      ? await this.prisma.permission.findMany({
+          where: { name: { in: roleData.permissionNames }, isActive: true },
+          select: { id: true, name: true },
+        })
+      : [];
+    if (
+      roleData.permissionNames?.length &&
+      permissions.length !== new Set(roleData.permissionNames).size
+    ) {
+      throw new BadRequestException('One or more permissions are unknown or inactive.');
+    }
     return this.prisma.role.create({
       data: {
         name: roleData.name,
@@ -116,7 +129,13 @@ export class RolesService {
         color: roleData.color,
         hierarchyLevel: roleData.hierarchyLevel ?? 0,
         isActive: true,
+        permissions: {
+          create: permissions.map(permission => ({
+            permissionId: permission.id,
+          })),
+        },
       },
+      include: { permissions: { include: { permission: true } } },
     });
   }
 
@@ -128,11 +147,24 @@ export class RolesService {
       color?: string;
       hierarchyLevel?: number;
       isActive?: boolean;
+      permissionNames?: string[];
     },
   ): Promise<Role> {
     const role = await this.prisma.role.findUnique({ where: { id } });
     if (!role) {
       throw new NotFoundException(`Role '${id}' was not found.`);
+    }
+    let permissions:
+      | Array<{ id: string; name: string }>
+      | undefined;
+    if (roleData.permissionNames !== undefined) {
+      permissions = await this.prisma.permission.findMany({
+        where: { name: { in: roleData.permissionNames }, isActive: true },
+        select: { id: true, name: true },
+      });
+      if (permissions.length !== new Set(roleData.permissionNames).size) {
+        throw new BadRequestException('One or more permissions are unknown or inactive.');
+      }
     }
     return this.prisma.role.update({
       where: { id },
@@ -142,6 +174,16 @@ export class RolesService {
         color: roleData.color,
         hierarchyLevel: roleData.hierarchyLevel,
         isActive: roleData.isActive,
+        ...(permissions
+          ? {
+              permissions: {
+                deleteMany: {},
+                create: permissions.map(permission => ({
+                  permissionId: permission.id,
+                })),
+              },
+            }
+          : {}),
       },
     });
   }

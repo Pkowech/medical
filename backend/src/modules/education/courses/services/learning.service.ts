@@ -291,8 +291,8 @@ export class LearningService {
             course.status === ProgressStatus.inProgress &&
             course.progress < 100,
         )
-        .map((course: UserCourseProgress) => ({
-          type: PrerequisiteRequirementType.required,
+        .map((course: UserCourseProgress): LearningRecommendation => ({
+          type: 'course',
           id: course.courseId,
           title: course.title || '',
           action: 'Continue course',
@@ -308,7 +308,7 @@ export class LearningService {
           (path) =>
             path.status === ProgressStatus.inProgress && path.progress < 100,
         )
-        .map((path: UserLearningPathProgress) => ({
+        .map((path: UserLearningPathProgress): LearningRecommendation => ({
           type: 'learningPath' as const,
           id: path.pathId,
           title: path.title || '',

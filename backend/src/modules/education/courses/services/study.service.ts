@@ -766,7 +766,7 @@ export class StudyService {
     const averageScore = assessmentAttempts.length > 0
       ? assessmentAttempts.reduce((sum, attempt) => sum + (attempt.percentage ?? 0), 0) /
         assessmentAttempts.length
-      : null;
+      : 0;
 
     return {
       totalTime: totalTimeResult._sum.duration || 0,

@@ -248,12 +248,22 @@ export class AdminService extends BaseAnalyticsService {
 
   async updateUser(id: string, userData: AdminUpdateUserDto) {
     const { password, role: roleName, status, acceptTerms } = userData;
-    const role = roleName
-      ? await this.prisma.role.findUnique({ where: { name: roleName } })
+    const requestedRoles = userData.roles?.length
+      ? userData.roles
+      : roleName
+        ? [roleName]
+        : [];
+    const roles = requestedRoles.length
+      ? await this.prisma.role.findMany({
+          where: { name: { in: requestedRoles as RoleName[] } },
+          select: { id: true, name: true },
+        })
       : null;
 
-    if (roleName && !role) {
-      throw new NotFoundException(`Role '${roleName}' was not found.`);
+    if (roles && roles.length !== new Set(requestedRoles).size) {
+      const found = new Set(roles.map(role => role.name));
+      const missing = requestedRoles.filter(name => !found.has(name as RoleName));
+      throw new NotFoundException(`Role '${missing.join(', ')}' was not found.`);
     }
 
     const data: Prisma.UserUpdateInput = {
@@ -291,16 +301,19 @@ export class AdminService extends BaseAnalyticsService {
             },
           }
         : {}),
-      ...(role
+      ...(roles
         ? {
             userRoles: {
-              upsert: {
+              deleteMany: {
+                roleId: { notIn: roles.map(role => role.id) },
+              },
+              upsert: roles.map(role => ({
                 where: {
                   userId_roleId: { userId: id, roleId: role.id },
                 },
                 create: { roleId: role.id },
                 update: {},
-              },
+              })),
             },
           }
         : {}),

@@ -78,6 +78,7 @@ export class RolesController {
         description: roleData.description,
         color: roleData.color,
         hierarchyLevel: roleData.hierarchyLevel,
+        permissionNames: roleData.permissionNames,
       });
       await this.auditLogService.log(
         securityEventTypes.suspiciousActivity,
@@ -109,6 +110,7 @@ export class RolesController {
         color: updateData.color,
         hierarchyLevel: updateData.hierarchyLevel,
         isActive: updateData.isActive,
+        permissionNames: updateData.permissionNames,
       });
       await this.auditLogService.log(
         securityEventTypes.suspiciousActivity,

@@ -471,7 +471,7 @@ export class LearningGoalsService {
           (!(g as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus &&
             this.isActiveGoalStatus(g.status as ProgressStatus)),
       ).length;
-      const utcToday = Date.UTC(
+      const overdueTodayUtc = Date.UTC(
         new Date().getUTCFullYear(),
         new Date().getUTCMonth(),
         new Date().getUTCDate(),
@@ -493,7 +493,7 @@ export class LearningGoalsService {
           td.getUTCMonth(),
           td.getUTCDate(),
         );
-        return targetUtc < utcToday;
+        return targetUtc < overdueTodayUtc;
       }).length;
 
       // goals by priority
@@ -576,7 +576,7 @@ export class LearningGoalsService {
             target.getUTCMonth(),
             target.getUTCDate(),
           );
-          return targetUtc >= utcToday;
+          return targetUtc >= overdueTodayUtc;
         })
         .map((g) => ({
           goalId: g.id,
@@ -588,7 +588,7 @@ export class LearningGoalsService {
               (g.targetDate as Date).getUTCMonth(),
               (g.targetDate as Date).getUTCDate(),
             ) -
-              utcToday) /
+              overdueTodayUtc) /
               86400000,
           ),
         }))

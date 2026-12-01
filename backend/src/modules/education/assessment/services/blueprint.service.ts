@@ -91,6 +91,12 @@ export class BlueprintService {
     if (!learningPath) {
       throw new NotFoundException(`LearningPath ${learningPathId} not found`);
     }
+    if (
+      learningPath.status !== 'published' &&
+      learningPath.createdBy !== userId
+    ) {
+      throw new NotFoundException(`LearningPath ${learningPathId} not found`);
+    }
 
     if (learningPath.pathType !== LearningPathType.EXAM_BLUEPRINT) {
       this.logger.warn(
@@ -353,11 +359,18 @@ export class BlueprintService {
       title: string;
       readinessScore: number;
       topicCount: number;
+      coveragePercentage: number;
+      insufficientEvidence: boolean;
+      confidence: number;
     }[]
   > {
     const blueprints = await this.prisma.learningPath.findMany({
       where: {
         pathType: LearningPathType.EXAM_BLUEPRINT,
+        OR: [
+          { status: 'published' },
+          { createdBy: userId },
+        ],
       },
       include: {
         blueprintMappings: true,
@@ -366,22 +379,16 @@ export class BlueprintService {
 
     const summaries = await Promise.all(
       blueprints.map(async (bp) => {
-        try {
-          const result = await this.calculateBoardReadiness(userId, bp.id);
-          return {
-            id: bp.id,
-            title: bp.title,
-            readinessScore: result.readinessScore,
-            topicCount: bp.blueprintMappings.length,
-          };
-        } catch {
-          return {
-            id: bp.id,
-            title: bp.title,
-            readinessScore: 0,
-            topicCount: bp.blueprintMappings.length,
-          };
-        }
+        const result = await this.calculateBoardReadiness(userId, bp.id);
+        return {
+          id: bp.id,
+          title: bp.title,
+          readinessScore: result.readinessScore,
+          topicCount: bp.blueprintMappings.length,
+          coveragePercentage: result.coveragePercentage,
+          insufficientEvidence: result.insufficientEvidence,
+          confidence: result.confidence,
+        };
       }),
     );
 
