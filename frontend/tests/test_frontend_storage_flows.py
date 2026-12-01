@@ -418,6 +418,20 @@ def test_unit_material_preview_navigation_stays_within_the_current_topic():
     assert "\n                inline" not in material_preview_props
 
 
+def test_unit_resources_and_assessment_wrap_as_a_single_action_group():
+    unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    action_group_start = unit_layout.index(
+        '<div className="flex shrink-0 items-center gap-1.5">'
+    )
+    action_group_end = unit_layout.index(
+        "</div>\n                  </div>", action_group_start
+    )
+    action_group = unit_layout[action_group_start:action_group_end]
+
+    assert "Unit resources ({unitResources.length})" in action_group
+    assert "Open unit assessment" in action_group
+
+
 def test_material_preview_has_a_native_fullscreen_toggle_with_viewer_controls():
     material_preview = read_frontend(
         "src/features/courses/components/MaterialPreviewModal.tsx"

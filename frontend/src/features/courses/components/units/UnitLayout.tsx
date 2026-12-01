@@ -735,42 +735,44 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                         </Button>
                       </>
                     )}
-                    {unitResources.length > 0 && (
-                      <details className="group relative">
-                        <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                          <BookOpen className="mr-2 h-4 w-4" />
-                          Unit resources ({unitResources.length})
-                        </summary>
-                        <div className="absolute right-0 z-30 mt-2 grid max-h-80 w-72 max-w-[calc(100vw-2rem)] gap-1 overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-lg">
-                          {unitResources.map(resource => (
-                            <button
-                              key={resource.id}
-                              type="button"
-                              onClick={() => openMaterial(String(resource.id))}
-                              className="min-h-10 rounded-md px-3 py-2 text-left text-sm text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                            >
-                              {resource.title}
-                            </button>
-                          ))}
-                        </div>
-                      </details>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={activeCoursePanel === 'unit-quiz' ? 'outline' : 'default'}
-                      onClick={() => {
-                        if (typedCurrentTopic?.id != null) {
-                          recordCourseActivity('reading', courseId, String(typedCurrentTopic.id));
-                        }
-                        toggleCoursePanel('unit-quiz');
-                      }}
-                      aria-label={activeCoursePanel === 'unit-quiz' ? 'Return to unit content' : 'Open unit assessment'}
-                      aria-pressed={activeCoursePanel === 'unit-quiz'}
-                    >
-                      <ClipboardCheck className="mr-2 h-4 w-4" />
-                      {activeCoursePanel === 'unit-quiz' ? 'Back to unit' : 'Unit assessment'}
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {unitResources.length > 0 && (
+                        <details className="group relative">
+                          <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                            <BookOpen className="mr-2 h-4 w-4" />
+                            Unit resources ({unitResources.length})
+                          </summary>
+                          <div className="absolute right-0 z-30 mt-2 grid max-h-80 w-72 max-w-[calc(100vw-2rem)] gap-1 overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-lg">
+                            {unitResources.map(resource => (
+                              <button
+                                key={resource.id}
+                                type="button"
+                                onClick={() => openMaterial(String(resource.id))}
+                                className="min-h-10 rounded-md px-3 py-2 text-left text-sm text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              >
+                                {resource.title}
+                              </button>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={activeCoursePanel === 'unit-quiz' ? 'outline' : 'default'}
+                        onClick={() => {
+                          if (typedCurrentTopic?.id != null) {
+                            recordCourseActivity('reading', courseId, String(typedCurrentTopic.id));
+                          }
+                          toggleCoursePanel('unit-quiz');
+                        }}
+                        aria-label={activeCoursePanel === 'unit-quiz' ? 'Return to unit content' : 'Open unit assessment'}
+                        aria-pressed={activeCoursePanel === 'unit-quiz'}
+                      >
+                        <ClipboardCheck className="mr-2 h-4 w-4" />
+                        {activeCoursePanel === 'unit-quiz' ? 'Back to unit' : 'Unit assessment'}
+                      </Button>
+                    </div>
                   </div>
                 </div>
 
