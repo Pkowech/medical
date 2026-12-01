@@ -41,6 +41,7 @@ import type { AuthenticatedRequest } from '#common/dto/user.dto';
 import { QuestionFlagService } from '#modules/education/courses/services/question-flag.service';
 import { StudyGroupsService } from '#modules/education/courses/services/study-groups.service';
 import { NotificationsService } from '#modules/engagement-communication/services/notifications.service';
+import { AdminAnalyticsService } from '../services/admin-analytics.service';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -58,6 +59,7 @@ export class AdminController {
    private readonly questionFlagService: QuestionFlagService,
    private readonly studyGroupsService: StudyGroupsService,
    private readonly notificationsService: NotificationsService,
+   private readonly adminAnalyticsService: AdminAnalyticsService,
   ) {}
 
   @Get('settings')
@@ -92,7 +94,8 @@ export class AdminController {
     description: 'Returns system-wide analytics metrics',
   })
   async getSystemMetrics() {
-    return this.adminService.getSystemMetrics();
+    // Compatibility alias: use the canonical merged analytics summary.
+    return this.adminAnalyticsService.getSystemAnalytics();
   }
 
   // User Management

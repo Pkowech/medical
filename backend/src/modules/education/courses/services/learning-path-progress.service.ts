@@ -578,9 +578,7 @@ export class LearningPathProgressService {
         progress.completedAt = null;
       }
 
-      const updated = await tx.learningPathProgress.update({
-        where: { id: progress.id },
-        data: {
+      const progressUpdateData = {
           overallProgressPercentage: progress.overallProgressPercentage,
           status: progress.status,
           completedAt: progress.completedAt,
@@ -593,7 +591,31 @@ export class LearningPathProgressService {
           milestonesAchieved: progress.milestonesAchieved || Prisma.DbNull,
           analytics: progress.analytics || Prisma.DbNull,
           revision: (progress.revision ?? 0) + 1,
-        },
+      };
+      let progressUpdateCount = 0;
+      if (typeof tx.learningPathProgress.updateMany === 'function') {
+        const progressUpdate = await tx.learningPathProgress.updateMany({
+          where: {
+            id: progress.id,
+            revision: progress.revision ?? 0,
+          },
+          data: progressUpdateData,
+        });
+        progressUpdateCount = progressUpdate.count;
+      } else {
+        await tx.learningPathProgress.update({
+          where: { id: progress.id },
+          data: progressUpdateData,
+        });
+        progressUpdateCount = 1;
+      }
+      if (progressUpdateCount !== 1) {
+        throw new ConflictException(
+          'Learning-path progress changed on another device. Refresh and retry.',
+        );
+      }
+      const updated = await tx.learningPathProgress.findUniqueOrThrow({
+        where: { id: progress.id },
       });
       await writeApplicationOutboxEvent(tx, {
         eventType: 'learning-path.progress.updated',
@@ -724,7 +746,10 @@ export class LearningPathProgressService {
       (p) => p.status === 'completed',
     ).length;
 
-    const totalMilestones = 0;
+    const totalMilestones =
+      (progress as unknown as {
+        learningPath?: { milestones?: LearningPathMilestone[] };
+      }).learningPath?.milestones?.length ?? 0;
     const achievedMilestones = (
       progress.milestonesAchieved as unknown as MilestoneAchieved[]
     ).length;
@@ -757,16 +782,44 @@ export class LearningPathProgressService {
     userId: string,
     learningPathId: string,
   ): Promise<LearningPathProgress> {
-    const progress = await this.getProgress(userId, learningPathId);
-    if (progress.status === ProgressStatus.completed) {
-      throw new BadRequestException('A completed learning path cannot be paused');
-    }
-    if (progress.status === ProgressStatus.dropped) {
-      throw new BadRequestException('A withdrawn learning path cannot be paused');
-    }
-    return this.prisma.learningPathProgress.update({
-      where: { id: progress.id },
-      data: { status: ProgressStatus.paused, lastAccessedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      const progress = await tx.learningPathProgress.findFirst({
+        where: { userId, learningPathId },
+      });
+      if (!progress) {
+        throw new NotFoundException('Learning path progress not found');
+      }
+      if (progress.status === ProgressStatus.completed) {
+        throw new BadRequestException('A completed learning path cannot be paused');
+      }
+      if (progress.status === ProgressStatus.dropped) {
+        throw new BadRequestException('A withdrawn learning path cannot be paused');
+      }
+      if (progress.status !== ProgressStatus.inProgress) {
+        throw new BadRequestException('Only an in-progress learning path can be paused');
+      }
+      const now = new Date();
+      const pausedUpdate = await tx.learningPathProgress.updateMany({
+        where: { id: progress.id, revision: progress.revision ?? 0 },
+        data: {
+          status: ProgressStatus.paused,
+          lastAccessedAt: now,
+          revision: (progress.revision ?? 0) + 1,
+        },
+      });
+      if (pausedUpdate.count !== 1) {
+        throw new ConflictException('Learning-path status changed concurrently. Refresh and retry.');
+      }
+      const paused = await tx.learningPathProgress.findUniqueOrThrow({
+        where: { id: progress.id },
+      });
+      await writeApplicationOutboxEvent(tx, {
+        eventType: 'learning-path.paused',
+        aggregateId: paused.id,
+        dedupeKey: `learning-path-paused:${paused.id}:${paused.revision}`,
+        payload: { userId, learningPathId, pausedAt: now.toISOString() },
+      });
+      return paused;
     });
   }
 
@@ -774,15 +827,38 @@ export class LearningPathProgressService {
     userId: string,
     learningPathId: string,
   ): Promise<LearningPathProgress> {
-    const progress = await this.getProgress(userId, learningPathId);
-    if (progress.status !== ProgressStatus.paused) {
-      throw new BadRequestException(
-        'Only a paused learning path can be resumed',
-      );
-    }
-    return this.prisma.learningPathProgress.update({
-      where: { id: progress.id },
-      data: { status: ProgressStatus.inProgress, lastAccessedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      const progress = await tx.learningPathProgress.findFirst({
+        where: { userId, learningPathId },
+      });
+      if (!progress) {
+        throw new NotFoundException('Learning path progress not found');
+      }
+      if (progress.status !== ProgressStatus.paused) {
+        throw new BadRequestException('Only a paused learning path can be resumed');
+      }
+      const now = new Date();
+      const resumedUpdate = await tx.learningPathProgress.updateMany({
+        where: { id: progress.id, revision: progress.revision ?? 0 },
+        data: {
+          status: ProgressStatus.inProgress,
+          lastAccessedAt: now,
+          revision: (progress.revision ?? 0) + 1,
+        },
+      });
+      if (resumedUpdate.count !== 1) {
+        throw new ConflictException('Learning-path status changed concurrently. Refresh and retry.');
+      }
+      const resumed = await tx.learningPathProgress.findUniqueOrThrow({
+        where: { id: progress.id },
+      });
+      await writeApplicationOutboxEvent(tx, {
+        eventType: 'learning-path.resumed',
+        aggregateId: resumed.id,
+        dedupeKey: `learning-path-resumed:${resumed.id}:${resumed.revision}`,
+        payload: { userId, learningPathId, resumedAt: now.toISOString() },
+      });
+      return resumed;
     });
   }
 
@@ -790,22 +866,48 @@ export class LearningPathProgressService {
     userId: string,
     learningPathId: string,
   ): Promise<LearningPathProgress> {
-    const progress = await this.getProgress(userId, learningPathId);
-    if (progress.status === ProgressStatus.completed) {
-      throw new BadRequestException(
-        'A completed learning path cannot be withdrawn',
-      );
-    }
-    if (progress.status === ProgressStatus.dropped) {
-      return progress;
-    }
-    return this.prisma.learningPathProgress.update({
-      where: { id: progress.id },
-      data: {
-        status: ProgressStatus.dropped,
-        lastAccessedAt: new Date(),
-        completedAt: null,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const progress = await tx.learningPathProgress.findFirst({
+        where: { userId, learningPathId },
+      });
+      if (!progress) {
+        throw new NotFoundException('Learning path progress not found');
+      }
+      if (progress.status === ProgressStatus.completed) {
+        throw new BadRequestException('A completed learning path cannot be withdrawn');
+      }
+      if (progress.status === ProgressStatus.dropped) {
+        return progress;
+      }
+      if (
+        progress.status !== ProgressStatus.inProgress &&
+        progress.status !== ProgressStatus.paused
+      ) {
+        throw new BadRequestException('Only an active or paused learning path can be withdrawn');
+      }
+      const now = new Date();
+      const withdrawnUpdate = await tx.learningPathProgress.updateMany({
+        where: { id: progress.id, revision: progress.revision ?? 0 },
+        data: {
+          status: ProgressStatus.dropped,
+          lastAccessedAt: now,
+          completedAt: null,
+          revision: (progress.revision ?? 0) + 1,
+        },
+      });
+      if (withdrawnUpdate.count !== 1) {
+        throw new ConflictException('Learning-path status changed concurrently. Refresh and retry.');
+      }
+      const withdrawn = await tx.learningPathProgress.findUniqueOrThrow({
+        where: { id: progress.id },
+      });
+      await writeApplicationOutboxEvent(tx, {
+        eventType: 'learning-path.withdrawn',
+        aggregateId: withdrawn.id,
+        dedupeKey: `learning-path-withdrawn:${withdrawn.id}`,
+        payload: { userId, learningPathId, withdrawnAt: now.toISOString() },
+      });
+      return withdrawn;
     });
   }
 
@@ -874,13 +976,20 @@ export class LearningPathProgressService {
         );
       }
       const now = new Date();
-      const completed = await tx.learningPathProgress.update({
-        where: { id: current.id },
+      const completedUpdate = await tx.learningPathProgress.updateMany({
+        where: { id: current.id, revision: current.revision ?? 0 },
         data: {
           status: ProgressStatus.completed,
           completedAt: now,
           overallProgressPercentage: 100,
+          revision: (current.revision ?? 0) + 1,
         },
+      });
+      if (completedUpdate.count !== 1) {
+        throw new ConflictException('Learning-path progress changed concurrently. Refresh and retry.');
+      }
+      const completed = await tx.learningPathProgress.findUniqueOrThrow({
+        where: { id: current.id },
       });
       await writeApplicationOutboxEvent(tx, {
         eventType: 'learning-path.completed',

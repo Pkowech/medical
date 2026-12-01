@@ -2302,6 +2302,13 @@ export class AssessmentAnalyticsService implements OnModuleInit {
    * (merged from consolidated-analytics.service.ts - note: this overlaps with existing getAssessmentAnalytics)
    */
   async getConsolidatedAssessmentAnalytics(assessmentId: string): Promise<any> {
+    return this.getAssessmentAnalyticsById(assessmentId);
+  }
+
+  /**
+   * Canonical assessment-level analytics implementation.
+   */
+  async getAssessmentAnalyticsById(assessmentId: string): Promise<any> {
     const cacheKey = `assessment:${assessmentId}`;
     const cached = await this.redisService.get<any>(cacheKey);
     if (cached) {

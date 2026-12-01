@@ -177,3 +177,42 @@ Still required before claiming end-to-end parity or retiring legacy pipelines:
 
 Do not deploy schema retirement or drop `analytics_events` until production
 backup, consumer verification, and historical-data retention review are done.
+
+## Learning remediation implementation inventory
+
+| Feature | Frontend entry point | Backend endpoint | Canonical owner |
+| --- | --- | --- | --- |
+| Learning-path lifecycle | [learning-path-progress-widget.tsx](../frontend/src/features/learning-management/components/learning-paths/learning-path-progress-widget.tsx) | `POST /learning-paths/:id/{enroll,pause,resume,withdraw,complete}` | `LearningPathProgressService` |
+| Learning-path progress | Learning-path detail and progress widget | `POST /learning-paths/:id/progress` | `LearningPathProgressService`, `Progress`, `QuizAttempt` |
+| Learning-path discovery | `/learning-paths` | `GET /learning-paths`, `GET /learning-paths/discovery/*` | `LearningPathsService` |
+| Learning goals | `/study-planner/goals` | `/learning-goals/*` | `LearningGoalsService` |
+| Academic planning | `/study-planner` | `/learning-goals/planning/{preview,approve}` | `AcademicPlanningService` |
+| Learning streak | Progress and goal dashboards | `/learning-goals/streak/:userId`, analytics services | Canonical `UserActivity`; UTC projection shared by NestJS/Rust |
+| Study sessions | Study planner and course readers | `/study/sessions/*` | `StudyService`, `StudySession` |
+
+### Verified remediation
+
+- Learner withdrawal now uses `POST /learning-paths/:id/withdraw`; the progress
+  widget no longer invokes the authored-path DELETE endpoint.
+- Learning-path pause, resume, withdrawal and completion are server validated
+  and transactional. Status updates use revision-aware writes and withdrawal
+  preserves the enrollment/progress history.
+- Learning-path progress writes use revision checks and retain idempotency;
+  stale revisions return a conflict and the transaction does not apply partial
+  updates.
+- Milestone analytics now count milestones from the authoritative path
+  milestone relation instead of returning a hard-coded zero.
+- Learning-goal lifecycle updates reject invalid status transitions.
+- Goal progress retains transactional/idempotent entry creation and now
+  replays matching entries when a concurrent unique-key retry loses the race.
+
+### Dashboard traceability
+
+| Dashboard | Backend source | Cache/error behavior |
+| --- | --- | --- |
+| Student home | `/dashboard` and learning overview services | Partial feature failures must preserve explicit unavailable state; Redis is rebuildable cache only |
+| Learning goals | `/learning-goals`, `/learning-goals/analytics` | Goal analytics cache invalidated after goal writes |
+| Study planner | Schedule, deadline and planning services | Server-owned schedule and deadline records |
+| Progress | Progress, UserActivity and StudySession services | Missing evidence is not fabricated as zero |
+| Learning analytics | NestJS analytics plus Rust BKT/projection services | Rust/gRPC failure may not replace persisted domain facts |
+| Course and assessment | Course progress and QuizAttempt services | Quiz pass evidence does not prove reading completion |

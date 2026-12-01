@@ -58,7 +58,7 @@
 - Backend `pnpm run validate:types`: passed.
 - Backend production build: passed, 374 files compiled.
 - Frontend `npm run type-check`: passed.
-- Frontend production build: compiled successfully; final process status is being rechecked after environment/build-lock interruption.
+- Frontend production build: passed, including all `/admin` routes.
 
 ## Feature status
 

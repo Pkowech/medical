@@ -269,7 +269,7 @@ export class AssessmentProgressController {
   async getAssessmentAnalytics(
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
   ) {
-    return this.analyticsService.getConsolidatedAssessmentAnalytics(
+    return this.analyticsService.getAssessmentAnalyticsById(
       assessmentId,
     );
   }

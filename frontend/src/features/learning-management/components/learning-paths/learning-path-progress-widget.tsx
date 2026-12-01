@@ -32,8 +32,8 @@ import { toast } from 'sonner';
 export const LearningPathProgressWidget: React.FC = () => {
   const [pathProgress, setPathProgress] = useState<LearningPathProgress[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [pathToDelete, setPathToDelete] = useState<string | null>(null);
+  const [isWithdrawDialogOpen, setIsWithdrawDialogOpen] = useState(false);
+  const [pathToWithdraw, setPathToWithdraw] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPathProgress();
@@ -54,18 +54,18 @@ export const LearningPathProgressWidget: React.FC = () => {
     }
   };
 
-  const handleDeleteLearningPath = async () => {
-    if (pathToDelete) {
+  const handleWithdrawLearningPath = async () => {
+    if (pathToWithdraw) {
       try {
-        await learningPathService.deleteLearningPath(pathToDelete);
-        toast.success('Learning path deleted successfully.');
+        await learningPathService.withdraw(pathToWithdraw);
+        toast.success('You withdrew from the learning path. Your history was preserved.');
         fetchPathProgress(); // Re-fetch to update UI
       } catch (error) {
-        toast.error('Failed to delete learning path.');
+        toast.error('Failed to withdraw from the learning path.');
         console.error('Error deleting learning path:', error);
       } finally {
-        setIsDeleteDialogOpen(false);
-        setPathToDelete(null);
+        setIsWithdrawDialogOpen(false);
+        setPathToWithdraw(null);
       }
     }
   };
@@ -204,7 +204,8 @@ export const LearningPathProgressWidget: React.FC = () => {
                     <Play className="w-5 h-5 text-blue-600" />
                   )}
 
-                  <AlertDialog open={isDeleteDialogOpen && pathToDelete === progress.learningPath.id} onOpenChange={setIsDeleteDialogOpen}>
+                  {progress.status !== 'completed' && (
+                  <AlertDialog open={isWithdrawDialogOpen && pathToWithdraw === progress.learningPath.id} onOpenChange={setIsWithdrawDialogOpen}>
                     <AlertDialogTrigger asChild>
                       <Button
                         variant="outline"
@@ -212,8 +213,8 @@ export const LearningPathProgressWidget: React.FC = () => {
                         onClick={e => {
                           e.preventDefault();
                           e.stopPropagation();
-                          setPathToDelete(progress.learningPath.id);
-                          setIsDeleteDialogOpen(true);
+                          setPathToWithdraw(progress.learningPath.id);
+                          setIsWithdrawDialogOpen(true);
                         }}
                       >
                         <Trash2 className="w-4 h-4 text-red-600" />
@@ -221,18 +222,18 @@ export const LearningPathProgressWidget: React.FC = () => {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                        <AlertDialogTitle>Withdraw from this learning path?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          This action cannot be undone. This will permanently delete your learning path progress
-                          and remove the learning path from your dashboard.
+                          Your progress and assessment history will be preserved. You will stop receiving active-path progress updates.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDeleteLearningPath}>Delete</AlertDialogAction>
+                        <AlertDialogAction onClick={handleWithdrawLearningPath}>Withdraw</AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
+                  )}
                 </div>
               </div>
 

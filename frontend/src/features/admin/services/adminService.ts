@@ -171,45 +171,34 @@ export class AdminService {
   }
 
   async getSystemAnalytics(): Promise<SystemAnalytics | null> {
-    const [metricsResult, summaryResult] = await Promise.allSettled([
-      apiService.get<unknown>('/admin/system-overview/data', { timeout: 15000 }),
-      apiService.get<unknown>('/admin/system-overview/summary', { timeout: 15000 }),
-    ]);
-
-    const metrics =
-      metricsResult.status === 'fulfilled'
-        ? this.normalizeSystemAnalytics(metricsResult.value.data)
-        : null;
-    const summary =
-      summaryResult.status === 'fulfilled'
-        ? this.normalizeSystemSummary(summaryResult.value.data)
-        : null;
-
-    if (metricsResult.status === 'rejected') {
-      this.logger.warn('getSystemAnalytics: system totals are unavailable', metricsResult.reason);
-    }
-    if (summaryResult.status === 'rejected') {
-      this.logger.warn('getSystemAnalytics: active learner totals are unavailable', summaryResult.reason);
-    }
-    if (!metrics && !summary) {
-      this.logger.error('Error fetching system stats:', 'Both system analytics endpoints failed.');
+    try {
+      const response = await apiService.get<unknown>(
+        '/admin/system-overview/summary',
+        { timeout: 15000 },
+      );
+      const summary = this.normalizeSystemSummary(response.data);
+      if (!summary) {
+        this.logger.error('Error fetching system stats:', 'The canonical summary was empty.');
+        return null;
+      }
+      return {
+        totalUsers: summary.totalUsers ?? 0,
+        activeUsers: summary.activeLearners,
+        activeLearners: summary.activeLearners,
+        totalCourses: summary.totalCourses ?? 0,
+        totalAssessments: summary.totalAssessments,
+        totalAttempts: summary.totalAttempts,
+        completedCourses: summary.completedCourses,
+        totalPaths: summary.totalPaths,
+        totalEnrollments: summary.totalEnrollments,
+        averageCompletionRate: summary.averageCompletionRate,
+        overallCompletionRate: summary.overallCompletionRate,
+        lastUpdated: Date.now(),
+      };
+    } catch (error) {
+      this.logger.error('Error fetching system stats:', error);
       return null;
     }
-
-    return {
-      totalUsers: metrics?.users ?? summary?.totalUsers ?? 0,
-      activeUsers: summary?.activeLearners,
-      activeLearners: summary?.activeLearners,
-      totalCourses: metrics?.courses ?? summary?.totalCourses ?? 0,
-      totalAssessments: metrics?.quizzes,
-      totalAttempts: metrics?.attempts,
-      completedCourses: summary?.completedCourses,
-      totalPaths: summary?.totalPaths,
-      totalEnrollments: summary?.totalEnrollments,
-      averageCompletionRate: metrics?.quizCompletionRate,
-      overallCompletionRate: summary?.overallCompletionRate,
-      lastUpdated: Date.now(),
-    };
   }
 
   private unwrapPayload<T>(payload: unknown): T {
@@ -335,6 +324,9 @@ export class AdminService {
       totalUsers: toOptionalNumber(record.totalUsers),
       activeLearners: toOptionalNumber(record.activeLearners),
       totalCourses: toOptionalNumber(record.totalCourses),
+      totalAssessments: toOptionalNumber(record.totalAssessments),
+      totalAttempts: toOptionalNumber(record.totalAttempts),
+      averageCompletionRate: toOptionalNumber(record.quizCompletionRate),
       completedCourses: toOptionalNumber(record.completedCourses),
       totalPaths: toOptionalNumber(record.totalPaths),
       totalEnrollments: toOptionalNumber(record.totalEnrollments),

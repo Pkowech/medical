@@ -6,6 +6,7 @@ import { firstValueFrom, timeout, Observable } from 'rxjs';
 import { retry } from 'rxjs/operators';
 import { getErrorMessage, getErrorStack } from '#common/utils/error.utils';
 import { SystemAnalyticsResponseDto } from '#common/dto';
+import { PrismaService } from '#infrastructure/prisma/prisma.service';
 
 @Injectable()
 export class AdminAnalyticsService implements OnModuleInit {
@@ -16,6 +17,7 @@ export class AdminAnalyticsService implements OnModuleInit {
   constructor(
     private readonly redisService: RedisService,
     @Inject('ANALYTICS_PACKAGE') private readonly client: ClientGrpc,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit() {
@@ -28,9 +30,15 @@ export class AdminAnalyticsService implements OnModuleInit {
   }
 
   /** Fetch system-wide analytics from the Rust analytics service. */
-  async getSystemAnalytics(): Promise<SystemAnalyticsResponseDto> {
+  async getSystemAnalytics(): Promise<SystemAnalyticsResponseDto & {
+    totalAssessments?: number;
+    totalAttempts?: number;
+    units?: number;
+    questions?: number;
+    quizCompletionRate?: number;
+  }> {
     this.logger.log('getSystemAnalytics: Fetching system analytics');
-    const cacheKey = 'admin:system-analytics';
+    const cacheKey = 'admin:system-analytics:v2';
 
     try {
       // 1. Try cache first
@@ -51,7 +59,24 @@ export class AdminAnalyticsService implements OnModuleInit {
       const grpcResp = await this.callGrpc(
         this.analyticsServiceGrpc.getSystemAnalytics({}),
       );
-      const result: SystemAnalyticsResponseDto = {
+      const [quizzes, attempts, completedAttempts, units, questions] =
+        await this.prisma.$transaction([
+          this.prisma.quiz.count(),
+          this.prisma.quizAttempt.count(),
+          this.prisma.quizAttempt.count({
+            where: { completedAt: { not: null } },
+          }),
+          this.prisma.unit.count(),
+          this.prisma.question.count(),
+        ]);
+
+      const result: SystemAnalyticsResponseDto & {
+        totalAssessments: number;
+        totalAttempts: number;
+        units: number;
+        questions: number;
+        quizCompletionRate: number;
+      } = {
         totalUsers: grpcResp.totalUsers,
         activeLearners: grpcResp.activeLearners,
         totalCourses: grpcResp.totalCourses,
@@ -60,6 +85,12 @@ export class AdminAnalyticsService implements OnModuleInit {
         totalPaths: grpcResp.totalPaths,
         totalEnrollments: grpcResp.totalEnrollments,
         overallCompletionRate: grpcResp.overallCompletionRate,
+        totalAssessments: quizzes,
+        totalAttempts: attempts,
+        units,
+        questions,
+        quizCompletionRate:
+          attempts > 0 ? (completedAttempts / attempts) * 100 : 0,
       };
 
       await this.redisService.set(cacheKey, JSON.stringify(result), this.cacheTtl);

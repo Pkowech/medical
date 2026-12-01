@@ -185,6 +185,48 @@ export class LearningGoalsService {
     }
   }
 
+  private assertValidGoalLifecycleTransition(
+    current: GoalLifecycleStatus,
+    next: GoalLifecycleStatus,
+  ): void {
+    if (current === next) return;
+    const allowed: Record<GoalLifecycleStatus, GoalLifecycleStatus[]> = {
+      [GoalLifecycleStatus.planned]: [
+        GoalLifecycleStatus.active,
+        GoalLifecycleStatus.paused,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.expired,
+      ],
+      [GoalLifecycleStatus.active]: [
+        GoalLifecycleStatus.paused,
+        GoalLifecycleStatus.completed,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.expired,
+      ],
+      [GoalLifecycleStatus.paused]: [
+        GoalLifecycleStatus.active,
+        GoalLifecycleStatus.completed,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.expired,
+      ],
+      [GoalLifecycleStatus.completed]: [],
+      [GoalLifecycleStatus.cancelled]: [],
+      [GoalLifecycleStatus.abandoned]: [],
+      [GoalLifecycleStatus.expired]: [],
+      [GoalLifecycleStatus.blocked]: [
+        GoalLifecycleStatus.active,
+        GoalLifecycleStatus.paused,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.expired,
+      ],
+    };
+    if (!allowed[current]?.includes(next)) {
+      throw new BadRequestException(
+        `Invalid learning-goal transition from ${current} to ${next}.`,
+      );
+    }
+  }
+
   async create(
     createDto: CreateLearningGoalDto,
     userId: string,
@@ -731,6 +773,12 @@ export class LearningGoalsService {
       status !== undefined
         ? this.mapGoalStatusToLifecycle(status as unknown as GoalStatus)
         : undefined;
+    if (lifecycleStatus) {
+      this.assertValidGoalLifecycleTransition(
+        currentLifecycleStatus,
+        lifecycleStatus,
+      );
+    }
     const transitioningToCompleted =
       status === GoalStatus.completed &&
       currentLifecycleStatus !== GoalLifecycleStatus.completed;
@@ -1143,6 +1191,25 @@ export class LearningGoalsService {
 
       return result;
     } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        progressData.idempotencyKey
+      ) {
+        const replay = await this.prisma.learningGoalProgress.findUnique({
+          where: { idempotencyKey: progressData.idempotencyKey },
+        });
+        if (
+          replay &&
+          replay.learningGoalId === goalId &&
+          replay.userId === userId
+        ) {
+          return replay;
+        }
+        throw new BadRequestException(
+          'Idempotency key was used for another learning goal or user.',
+        );
+      }
       throw new BadRequestException(
         `Failed to add progress entry: ${getErrorMessage(error)}`,
       );
