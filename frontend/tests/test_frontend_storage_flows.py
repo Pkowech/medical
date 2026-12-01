@@ -441,12 +441,37 @@ def test_material_preview_has_a_native_fullscreen_toggle_with_viewer_controls():
     material_preview = read_frontend(
         "src/features/courses/components/MaterialPreviewModal.tsx"
     )
+    collapsed_header = material_preview.split("{isHeaderCollapsed ? (", 1)[1].split(
+        "\n        ) : (", 1
+    )[0]
+    expanded_header = material_preview.split("\n        ) : (", 1)[1].split(
+        "\n        )}", 1
+    )[0]
 
     assert "ref={viewerRef}" in material_preview
     assert "await viewer.requestFullscreen()" in material_preview
     assert "await document.exitFullscreen()" in material_preview
     assert "Enter full screen" in material_preview
     assert "Exit full screen" in material_preview
+    assert collapsed_header.count("onClick={() => void toggleFullscreen()}") == 1
+    assert expanded_header.count("onClick={() => void toggleFullscreen()}") == 1
+
+
+def test_drive_pdf_preview_uses_embeddable_viewer_and_allows_its_origin():
+    material_preview = read_frontend(
+        "src/features/courses/components/MaterialPreviewModal.tsx"
+    )
+    next_config = read_frontend("next.config.js")
+    nginx_config = read_frontend("../nginx/nginx.conf")
+
+    assert "drive.google.com/uc?export=download&id=${fileId}" in material_preview
+    assert (
+        "https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(downloadUrl)}"
+        in material_preview
+    )
+    assert "https://docs.google.com" in next_config.split("frame-src", 1)[1]
+    assert nginx_config.count("https://docs.google.com") == 2
+    assert "Open in Drive" in material_preview
 
 
 def test_login_form_exposes_browser_password_manager_autofill_fields():

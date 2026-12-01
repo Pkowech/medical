@@ -70,7 +70,10 @@ const getDriveFileUrl = (fileId?: string): string | undefined =>
 
 const getDrivePreviewUrl = (fileId?: string): string | undefined => {
   const fileUrl = getDriveFileUrl(fileId);
-  return fileUrl ? `${fileUrl.replace(/\/view$/, '')}/preview` : undefined;
+  if (!fileUrl || !fileId) return undefined;
+
+  const downloadUrl = `https://drive.google.com/uc?export=download&id=${fileId}`;
+  return `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(downloadUrl)}`;
 };
 
 export const MaterialPreviewModal = ({
@@ -813,20 +816,6 @@ export const MaterialPreviewModal = ({
                 type="button"
                 variant="ghost"
                 size="icon"
-                onClick={() => void toggleFullscreen()}
-                title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
-                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="h-4 w-4" />
-                ) : (
-                  <Maximize2 className="h-4 w-4" />
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
                 onClick={() => void closeMaterial()}
                 title="Back to topic"
                 aria-label="Back to topic"
@@ -950,6 +939,20 @@ export const MaterialPreviewModal = ({
                   <span className="hidden sm:inline">Download</span>
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => void toggleFullscreen()}
+                title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
