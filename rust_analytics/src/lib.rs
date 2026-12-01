@@ -1374,6 +1374,7 @@ async fn get_quiz_attempt_history_handler(
         req.options.as_ref().and_then(|o| o.limit),
         req.options.as_ref().and_then(|o| o.offset),
         false,
+        false,
         pool.get_ref(),
     )
     .await

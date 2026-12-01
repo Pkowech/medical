@@ -36,6 +36,8 @@ import { FeedbackService } from './services/feedback.service';
 import { QuestionBankService } from './services/question-bank.service';
 import { AssessmentProgressService } from './services/assessment-progress.service';
 import { BlueprintService } from './services/blueprint.service';
+import { ExaminationService } from './services/examination.service';
+import { ExaminationController } from './controllers/examination.controller';
 import { QuizGenerationService } from './services/quiz-generation.service';
 import { WeaknessOrchestrationService } from './services/weakness-orchestration.service';
 import { AssessmentRecommendationService } from './services/assessment-recommendation.service';
@@ -63,6 +65,7 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
     FlashcardsController,
     FeedbackController,
     BlueprintController,
+    ExaminationController,
     AssessmentProgressController,
   ],
   providers: [
@@ -82,6 +85,7 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
     AssessmentConfigService,
     AssessmentProgressService,
     BlueprintService,
+    ExaminationService,
     SM2AlgorithmService,
     QuizGenerationService,
     WeaknessOrchestrationService,

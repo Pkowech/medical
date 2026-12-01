@@ -24,7 +24,7 @@ CREATE TABLE "exam_papers" (
   "unit_id" TEXT,
   "institution_id" TEXT,
   "year_of_study" INTEGER,
-  "exam_year" INTEGER NOT NOT NULL,
+  "exam_year" INTEGER NOT NULL,
   "semester" INTEGER,
   "sequence" VARCHAR(100),
   "duration_minutes" INTEGER,

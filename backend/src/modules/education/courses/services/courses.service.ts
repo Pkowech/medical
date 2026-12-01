@@ -1901,104 +1901,21 @@ export class CoursesService {
     streak: number;
   }> {
     try {
-      // Match the active Mine list while retaining completed courses.
-      const enrollments = await this.prisma.courseEnrollment.findMany({
-        where: {
-          userId,
-          status: { in: [EnrollmentStatus.active, EnrollmentStatus.completed] },
-        },
-        include: { course: true },
-      });
-
-      const [studyTimeSummary, topicQuizAttempts] = await Promise.all([
-        this.prisma.studySession.aggregate({
-          where: { userId, isValid: true, endTime: { not: null } },
-          _sum: { duration: true },
-        }),
-        this.prisma.quizAttempt.findMany({
-          where: {
-            userId,
-            completedAt: { not: null },
-          },
-          orderBy: { completedAt: 'desc' },
-          select: {
-            percentage: true,
-            quiz: { select: { topicId: true } },
-          },
-        }),
-      ]);
-
-      const completed = enrollments.filter(
-        (e) => e.status === EnrollmentStatus.completed,
-      ).length;
-
-      const inProgress = enrollments.filter(
-        (e) => e.status === EnrollmentStatus.active,
-      ).length;
-
-      const bestQuizScoreByTopic = new Map<string, number>();
-      for (const attempt of topicQuizAttempts) {
-        const topicId = attempt.quiz.topicId;
-        if (!topicId) continue;
-
-        bestQuizScoreByTopic.set(
-          topicId,
-          Math.max(bestQuizScoreByTopic.get(topicId) ?? 0, attempt.percentage),
-        );
-      }
-      const quizScores = Array.from(bestQuizScoreByTopic.values());
-      const avgScore = quizScores.length > 0
-        ? Math.round(quizScores.reduce((sum, score) => sum + score, 0) / quizScores.length)
-        : null;
-
-      const hoursSpent = Math.round(
-        ((studyTimeSummary._sum.duration ?? 0) / 60) * 10,
-      ) / 10;
+      const stats = await this.aiAnalyticsService.getUserCourseStats(userId);
 
       this.logger.log('Course stats retrieved successfully', {
         userId,
-        totalEnrolled: enrollments.length,
-        completed,
+        totalEnrolled: stats.totalEnrolled,
+        completed: stats.completed,
       });
-
-      // Calculate streak from user activities (last 60 days)
-      const recentActivities = await this.prisma.userActivity.findMany({
-        where: {
-          userId,
-          createdAt: {
-            gte: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { createdAt: true },
-      });
-
-      // Get unique days sorted descending
-      const uniqueDays = [
-        ...new Set(recentActivities.map((a) => a.createdAt.toDateString())),
-      ].sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
-
-      let streak = 0;
-      const today = new Date().toDateString();
-      for (let i = 0; i < uniqueDays.length; i++) {
-        const dayDiff = Math.floor(
-          (new Date(today).getTime() - new Date(uniqueDays[i]).getTime()) /
-            (1000 * 60 * 60 * 24),
-        );
-        if (dayDiff <= i) {
-          streak++;
-        } else {
-          break;
-        }
-      }
 
       return {
-        totalEnrolled: enrollments.length,
-        completed,
-        inProgress,
-        avgScore,
-        hoursSpent,
-        streak,
+        totalEnrolled: stats.totalEnrolled,
+        completed: stats.completed,
+        inProgress: stats.inProgress,
+        avgScore: stats.averageScore,
+        hoursSpent: stats.hoursSpent,
+        streak: stats.streak,
       };
     } catch (error) {
       this.logger.error('Error getting user course stats', {

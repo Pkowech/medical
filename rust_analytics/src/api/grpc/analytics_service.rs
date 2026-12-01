@@ -14,20 +14,22 @@ mod inner {
         GetEngagementMetricsResponse, GetExamPaperAnalyticsRequest, GetExamPaperAnalyticsResponse,
         GetFocusCorrelationRequest, GetFocusCorrelationResponse, GetFocusRecommendationsRequest,
         GetFocusRecommendationsResponse, GetGoalAnalyticsRequest, GetLearningPathStatisticsRequest,
-        GetNextAdaptiveQuestionRequest, GetNextAdaptiveQuestionResponse, GetRecommendationsRequest,
-        GetRecommendationsResponse, GetSpacedRepetitionStatsRequest,
+        GetMaterialStatsRequest, GetMaterialStatsResponse, GetNextAdaptiveQuestionRequest,
+        GetNextAdaptiveQuestionResponse, GetPeerComparisonRequest, GetPeerComparisonResponse,
+        GetRecommendationsRequest, GetRecommendationsResponse, GetSpacedRepetitionStatsRequest,
         GetSpacedRepetitionStatsResponse, GetStudyPatternsRequest, GetStudyPatternsResponse,
         GetSystemAnalyticsRequest, GetSystemAnalyticsResponse, GetTopicQuizProgressRequest,
         GetTopicQuizProgressResponse, GetUserAbilityRequest, GetUserAbilityResponse,
-        GetUserDataForProfileRequest, GetUserDataForProfileResponse, GetUserFeatureVectorRequest,
-        GetUserFeatureVectorResponse, GetUserLearningSummaryRequest, HealthRequest, HealthResponse,
-        LearningGoalAnalyticsResponse, LearningPathStatsResultResponse, NextStepsRequest,
-        NextStepsResponse, PathAnalyticsRequest, PathAnalyticsResponse, PredictBktRequest,
-        PredictBktResponse, PredictBurnRequest, PredictBurnResponse, PredictPerformanceRequest,
-        PredictPerformanceResponse, ProcessAnalyticsForUsersRequest,
-        ProcessAnalyticsForUsersResponse, ProgressRecord, ProgressRecordsRequest,
-        ProgressRecordsResponse, QuizAttemptHistoryRequest, QuizAttemptHistoryResponse,
-        RelatedResourcesRequest, RelatedResourcesResponse,
+        GetUserCourseStatsRequest, GetUserCourseStatsResponse, GetUserDataForProfileRequest,
+        GetUserDataForProfileResponse, GetUserFeatureVectorRequest, GetUserFeatureVectorResponse,
+        GetUserLearningSummaryRequest, GetWeakTopicScoresRequest, GetWeakTopicScoresResponse,
+        HealthRequest, HealthResponse, LearningGoalAnalyticsResponse,
+        LearningPathStatsResultResponse, NextStepsRequest, NextStepsResponse, PathAnalyticsRequest,
+        PathAnalyticsResponse, PredictBktRequest, PredictBktResponse, PredictBurnRequest,
+        PredictBurnResponse, PredictPerformanceRequest, PredictPerformanceResponse,
+        ProcessAnalyticsForUsersRequest, ProcessAnalyticsForUsersResponse, ProgressRecord,
+        ProgressRecordsRequest, ProgressRecordsResponse, QuizAttemptHistoryRequest,
+        QuizAttemptHistoryResponse, RelatedResourcesRequest, RelatedResourcesResponse,
         SelectPersonalizedUnitQuizQuestionsRequest, SelectPersonalizedUnitQuizQuestionsResponse,
         SpacedRepetitionStatsProto, StudyRecommendationsRequest, StudyRecommendationsResponse,
         TrendingPathsRequest, TrendingPathsResponse, UnifiedRecommendationsRequest,
@@ -45,6 +47,7 @@ mod inner {
     use crate::services::learning_service::LearningService;
     use crate::services::performance_service::PerformanceService;
     use crate::services::recommendation_service::RecommendationService;
+    use crate::services::user_analytics_service::UserAnalyticsService;
 
     pub struct MyAnalyticsService {
         pool: Pool<Postgres>,
@@ -427,6 +430,42 @@ mod inner {
             let service = PerformanceService::new(self.pool.clone());
             service
                 .select_personalized_unit_quiz_questions(request)
+                .await
+        }
+
+        async fn get_material_stats(
+            &self,
+            request: Request<GetMaterialStatsRequest>,
+        ) -> Result<Response<GetMaterialStatsResponse>, Status> {
+            UserAnalyticsService::new(self.pool.clone())
+                .get_material_stats(request)
+                .await
+        }
+
+        async fn get_weak_topic_scores(
+            &self,
+            request: Request<GetWeakTopicScoresRequest>,
+        ) -> Result<Response<GetWeakTopicScoresResponse>, Status> {
+            UserAnalyticsService::new(self.pool.clone())
+                .get_weak_topic_scores(request)
+                .await
+        }
+
+        async fn get_peer_comparison(
+            &self,
+            request: Request<GetPeerComparisonRequest>,
+        ) -> Result<Response<GetPeerComparisonResponse>, Status> {
+            UserAnalyticsService::new(self.pool.clone())
+                .get_peer_comparison(request)
+                .await
+        }
+
+        async fn get_user_course_stats(
+            &self,
+            request: Request<GetUserCourseStatsRequest>,
+        ) -> Result<Response<GetUserCourseStatsResponse>, Status> {
+            UserAnalyticsService::new(self.pool.clone())
+                .get_user_course_stats(request)
                 .await
         }
 
@@ -846,6 +885,34 @@ impl crate::analytics_proto::analytics_service_server::AnalyticsService for MyAn
         &self,
         _request: Request<SelectPersonalizedUnitQuizQuestionsRequest>,
     ) -> Result<Response<SelectPersonalizedUnitQuizQuestionsResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_material_stats(
+        &self,
+        _request: Request<GetMaterialStatsRequest>,
+    ) -> Result<Response<GetMaterialStatsResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_weak_topic_scores(
+        &self,
+        _request: Request<GetWeakTopicScoresRequest>,
+    ) -> Result<Response<GetWeakTopicScoresResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_peer_comparison(
+        &self,
+        _request: Request<GetPeerComparisonRequest>,
+    ) -> Result<Response<GetPeerComparisonResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_user_course_stats(
+        &self,
+        _request: Request<GetUserCourseStatsRequest>,
+    ) -> Result<Response<GetUserCourseStatsResponse>, Status> {
         Err(Status::unimplemented("ML feature disabled"))
     }
 

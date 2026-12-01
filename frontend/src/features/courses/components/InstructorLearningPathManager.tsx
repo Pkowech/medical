@@ -76,6 +76,10 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 const createEmptyPath = () => ({
   title: '',
   description: '',
+  pathType: 'STANDARD_STUDY' as
+    | 'STANDARD_STUDY'
+    | 'EXAM_BLUEPRINT'
+    | 'CLINICAL_COMPETENCY',
   category: '',
   difficulty: '',
   estimatedDurationWeeks: 1,
@@ -253,6 +257,8 @@ export function InstructorLearningPathManager({
     return {
       title,
       description,
+      type: form.pathType,
+      healthcareField: form.category,
       targetCareerStages: form.targetCareerStages,
       category: form.category,
       difficulty: form.difficulty,
@@ -459,6 +465,26 @@ export function InstructorLearningPathManager({
                       {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="path-type" className="mb-1.5 block text-sm font-medium">Path type</label>
+                <select
+                  id="path-type"
+                  value={form.pathType}
+                  onChange={event => setForm(current => ({
+                    ...current,
+                    pathType: event.target.value as
+                      | 'STANDARD_STUDY'
+                      | 'EXAM_BLUEPRINT'
+                      | 'CLINICAL_COMPETENCY',
+                  }))}
+                  required
+                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                >
+                  <option value="STANDARD_STUDY">Standard study</option>
+                  <option value="EXAM_BLUEPRINT">Exam blueprint</option>
+                  <option value="CLINICAL_COMPETENCY">Clinical competency</option>
                 </select>
               </div>
               <div>

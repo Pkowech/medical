@@ -303,9 +303,13 @@ model ExamPaper {
   approvedBy      String?         @map("approved_by")
   approvedAt      DateTime?       @map("approved_at")
   withdrawnAt     DateTime?       @map("withdrawn_at")
+  examinationId        String?     @map("examination_id")
+  examinationBlueprintId String?    @map("examination_blueprint_id")
   createdAt       DateTime        @default(now()) @map("created_at")
   updatedAt       DateTime        @updatedAt @map("updated_at")
   quiz            Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  examination     ExaminationDefinition? @relation(fields: [examinationId], references: [id], onDelete: SetNull)
+  blueprint       ExaminationBlueprint? @relation(fields: [examinationBlueprintId], references: [id], onDelete: SetNull)
 
   @@index([paperType])
   @@index([courseId])
@@ -314,6 +318,67 @@ model ExamPaper {
   @@index([examYear])
   @@index([status])
   @@map("exam_papers")
+}
+
+model ExaminationDefinition {
+  id                String   @id @default(uuid())
+  code              String   @unique @db.VarChar(100)
+  name              String   @db.VarChar(255)
+  authority         String?  @db.VarChar(255)
+  institutionId     String?  @map("institution_id")
+  healthcareField   String?  @map("healthcare_field") @db.VarChar(80)
+  professionCadre   String?  @map("profession_cadre") @db.VarChar(100)
+  jurisdiction      String?  @db.VarChar(100)
+  category          String   @db.VarChar(100)
+  programmeId       String?  @map("programme_id")
+  progressionStage  String?  @map("progression_stage") @db.VarChar(64)
+  partOrLevel       String?  @map("part_or_level") @db.VarChar(100)
+  description       String?
+  eligibility       Json?
+  isActive          Boolean  @default(true) @map("is_active")
+  officialUrl       String?  @map("official_url")
+  metadata          Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  institution       Institution?       @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  programme         AcademicProgramme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  blueprints        ExaminationBlueprint[]
+  examPapers        ExamPaper[]
+  learningPaths     LearningPath[]
+
+  @@index([healthcareField])
+  @@index([jurisdiction])
+  @@index([category])
+  @@index([progressionStage])
+  @@index([isActive])
+  @@map("examination_definitions")
+}
+
+model ExaminationBlueprint {
+  id              String   @id @default(uuid())
+  examinationId   String   @map("examination_id")
+  version         Int
+  title           String   @db.VarChar(255)
+  effectiveFrom   DateTime? @map("effective_from")
+  effectiveTo     DateTime? @map("effective_to")
+  status          String   @default("draft") @db.VarChar(32)
+  publicationStatus String  @default("draft") @map("publication_status") @db.VarChar(32)
+  provenance      Json?
+  description     String?
+  metadata        Json?
+  institutionId   String?  @map("institution_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  examination     ExaminationDefinition @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  institution     Institution?          @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  mappings        BlueprintMapping[]
+  examPapers      ExamPaper[]
+  learningPaths   LearningPath[]
+
+  @@unique([examinationId, version])
+  @@index([examinationId, status])
+  @@index([effectiveFrom, effectiveTo])
+  @@map("examination_blueprints")
 }
 
 model UserResponse {
@@ -404,6 +469,10 @@ model User {
   bio                             String?
   location                        String?                         @db.VarChar(255)
   careerStage                     String?                         @map("career_stage") @db.VarChar(32)
+  progressionStage                String?                         @map("progression_stage") @db.VarChar(64)
+  programmeId                     String?                         @map("programme_id")
+  institutionId                   String?                         @map("institution_id")
+  jurisdiction                    String?                         @map("jurisdiction") @db.VarChar(100)
   healthcareField                 String?                         @map("healthcare_field") @db.VarChar(80)
   studyYear                       Int?                            @map("study_year")
   yearOfExperience                Int?                            @map("year_of_experience")
@@ -449,6 +518,7 @@ model User {
   learningGoals                   LearningGoal[]
   learningHistory                 LearningHistory[]
   learningPathProgress            LearningPathProgress[]
+  progressionProfiles             UserProgressionProfile[]
   learningPathPhaseProgress       LearningPathPhaseProgress[]
   learningPathModuleProgress      LearningPathModuleProgress[]
   learningSuggestions             LearningSuggestion[]
@@ -790,6 +860,10 @@ model Institution {
   createdAt  DateTime            @default(now()) @map("created_at")
   updatedAt  DateTime            @updatedAt @map("updated_at")
   programmes AcademicProgramme[]
+  examinationDefinitions ExaminationDefinition[]
+  examinationBlueprints ExaminationBlueprint[]
+  progressionProfiles UserProgressionProfile[]
+  progressionStages ProgressionStage[]
 
   @@map("institutions")
 }
@@ -806,11 +880,66 @@ model AcademicProgramme {
   updatedAt     DateTime              @updatedAt @map("updated_at")
   institution   Institution           @relation(fields: [institutionId], references: [id], onDelete: Restrict)
   curricula     ProgrammeCurriculum[]
+  examinationDefinitions ExaminationDefinition[]
+  progressionProfiles UserProgressionProfile[]
+  progressionStages ProgressionStage[]
 
   @@unique([institutionId, slug])
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("academic_programmes")
+}
+
+model ProgressionStage {
+  id                String   @id @default(uuid())
+  code              String   @db.VarChar(64)
+  name              String   @db.VarChar(255)
+  broadCareerStage  String   @map("broad_career_stage") @db.VarChar(32)
+  healthcareField   String?  @map("healthcare_field") @db.VarChar(80)
+  programmeId       String?  @map("programme_id")
+  institutionId     String?  @map("institution_id")
+  jurisdiction      String?  @db.VarChar(100)
+  specialization    String?  @db.VarChar(120)
+  sortOrder         Int      @default(0) @map("sort_order")
+  isActive          Boolean  @default(true) @map("is_active")
+  metadata          Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  profiles          UserProgressionProfile[]
+
+  programme         AcademicProgramme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  institution       Institution?        @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+
+  @@unique([code, healthcareField, institutionId])
+  @@index([broadCareerStage])
+  @@index([healthcareField])
+  @@index([programmeId])
+  @@index([institutionId])
+  @@map("progression_stages")
+}
+
+model UserProgressionProfile {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  stageId        String   @map("stage_id")
+  institutionId  String?  @map("institution_id")
+  programmeId    String?  @map("programme_id")
+  specialization String?  @db.VarChar(120)
+  jurisdiction   String?  @db.VarChar(100)
+  startDate      DateTime? @map("start_date")
+  endDate        DateTime? @map("end_date")
+  isPrimary      Boolean  @default(true) @map("is_primary")
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stage          ProgressionStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  institution    Institution?     @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  programme      AcademicProgramme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isPrimary])
+  @@index([stageId])
+  @@map("user_progression_profiles")
 }
 
 model ProgrammeCurriculum {
@@ -1439,6 +1568,15 @@ model LearningPath {
   categoryId             String?                 @map("category_id")
   specialization         String?                 @map("specialization")
   targetCareerStages     String[]                @default([]) @map("target_career_stages")
+  targetProgressionStages String[]               @default([]) @map("target_progression_stages")
+  healthcareField        String?                 @map("healthcare_field")
+  programmeId            String?                 @map("programme_id")
+  institutionId          String?                 @map("institution_id")
+  jurisdiction           String?                 @map("jurisdiction")
+  prerequisites          Json?
+  eligibilityMetadata    Json?                   @map("eligibility_metadata")
+  examinationId          String?                 @map("examination_id")
+  examinationBlueprintId String?                 @map("examination_blueprint_id")
   pathType               LearningPathType        @default(STANDARD_STUDY) @map("path_type")
   blueprintMappings      BlueprintMapping[]
   learningGoals          LearningGoal[]
@@ -1447,6 +1585,8 @@ model LearningPath {
   scheduleEvents         ScheduleEvent[]
   progress               LearningPathProgress[]
   category               CourseCategory?         @relation(fields: [categoryId], references: [id])
+  examination            ExaminationDefinition?  @relation(fields: [examinationId], references: [id], onDelete: SetNull)
+  examinationBlueprint   ExaminationBlueprint?   @relation(fields: [examinationBlueprintId], references: [id], onDelete: SetNull)
 
   @@index([difficulty])
   @@index([isTemplate])
@@ -1462,10 +1602,12 @@ model BlueprintMapping {
   topicId        String       @map("topic_id")
   weight         Float        @default(1.0)
   focusContext   FocusContext @default(THEORY)
+  examinationBlueprintId String? @map("examination_blueprint_id")
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
   learningPath   LearningPath @relation(fields: [learningPathId], references: [id], onDelete: Cascade)
   topic          Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  blueprint      ExaminationBlueprint? @relation(fields: [examinationBlueprintId], references: [id], onDelete: Cascade)
 
   @@unique([learningPathId, topicId])
   @@index([learningPathId])

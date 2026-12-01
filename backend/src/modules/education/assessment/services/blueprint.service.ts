@@ -5,10 +5,13 @@ import { LearningPathType, FocusContext } from '@prisma/client';
 export interface TopicScore {
   topicId: string;
   topicName: string;
-  rawScore: number; // 0-100
+  rawScore: number | null;
   weight: number;
   weightedScore: number;
   focusContext: FocusContext;
+  evidenceCount: number;
+  lastAssessedAt: Date | null;
+  evidenceType: 'none' | 'formative' | 'timed_practice' | 'mock' | 'historical_paper';
 }
 
 export interface BoardReadinessResult {
@@ -26,6 +29,32 @@ export class BlueprintService {
   private readonly logger = new Logger(BlueprintService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  private classifyEvidence(attempt: {
+    timeTaken?: number | null;
+    quiz?: {
+      timeLimit?: number | null;
+      examPaper?: { paperType: string } | null;
+    };
+  }): 'formative' | 'timed_practice' | 'mock' | 'historical_paper' {
+    const paperType = attempt.quiz?.examPaper?.paperType;
+    if (paperType === 'mock') return 'mock';
+    if (
+      paperType === 'board' ||
+      paperType === 'cat' ||
+      paperType === 'end_of_semester' ||
+      paperType === 'end_of_year'
+    ) {
+      return 'historical_paper';
+    }
+    if (
+      (attempt.quiz?.timeLimit && attempt.quiz.timeLimit > 0) ||
+      (attempt.timeTaken && attempt.timeTaken > 0)
+    ) {
+      return 'timed_practice';
+    }
+    return 'formative';
+  }
 
   /**
    * Calculate Board Readiness score for a user on a specific exam blueprint.
@@ -59,54 +88,130 @@ export class BlueprintService {
       );
     }
 
-    // 2. For each mapped topic, get the user's score
+    // 2. Fetch all topic evidence in one query. Missing evidence is not a zero score.
+    const topicIds = learningPath.blueprintMappings.map(
+      (mapping: (typeof learningPath.blueprintMappings)[number]) => mapping.topicId,
+    );
+    const responses = topicIds.length
+      ? await this.prisma.userResponse.findMany({
+          where: {
+            userId,
+            question: {
+              topicIds: { hasSome: topicIds },
+            },
+          },
+          select: {
+            isCorrect: true,
+            score: true,
+            createdAt: true,
+            attempt: {
+              select: {
+                maxScore: true,
+                completedAt: true,
+                timeTaken: true,
+                quiz: {
+                  select: {
+                    timeLimit: true,
+                    examPaper: {
+                      select: { paperType: true },
+                    },
+                  },
+                },
+              },
+            },
+            question: {
+              select: {
+                topicIds: true,
+              },
+            },
+          },
+        })
+      : [];
+
+    const evidenceByTopic = new Map<
+      string,
+      Array<{
+        isCorrect: boolean;
+        score: number | null;
+        createdAt: Date;
+        attemptMaxScore: number;
+        evidenceType: 'formative' | 'timed_practice' | 'mock' | 'historical_paper';
+      }>
+    >();
+
+    for (const response of responses) {
+      for (const topicId of topicIds) {
+        if (!response.question.topicIds.includes(topicId)) continue;
+        const bucket = evidenceByTopic.get(topicId) ?? [];
+        bucket.push({
+          isCorrect: response.isCorrect,
+          score: response.score,
+          createdAt: response.attempt.completedAt ?? response.createdAt,
+          attemptMaxScore: response.attempt.maxScore,
+          evidenceType: this.classifyEvidence(response.attempt),
+        });
+        evidenceByTopic.set(topicId, bucket);
+      }
+    }
+
+    // 3. Calculate each mapped topic independently.
     const topicBreakdown: TopicScore[] = [];
     let totalWeightedScore = 0;
     let totalWeight = 0;
+    let evidenceWeight = 0;
 
     for (const mapping of learningPath.blueprintMappings) {
-      // Get user's quiz performance for this topic
-      // We aggregate from UserResponse joined with Question.topic_ids
-      const topicScores = await this.prisma.userResponse.findMany({
-        where: {
-          userId,
-          question: {
-            topicIds: {
-              has: mapping.topicId,
-            },
-          },
-        },
-        select: {
-          isCorrect: true,
-          score: true,
-        },
-      });
+      totalWeight += mapping.weight;
+      const evidence = evidenceByTopic.get(mapping.topicId) ?? [];
+      let rawScore: number | null = null;
+      let lastAssessedAt: Date | null = null;
 
-      // Calculate raw score for this topic (percentage correct)
-      let rawScore = 0;
-      if (topicScores.length > 0) {
-        const correctCount = topicScores.filter((r) => r.isCorrect).length;
-        rawScore = (correctCount / topicScores.length) * 100;
+      if (evidence.length > 0) {
+        const percentages = evidence.map((item) => {
+          if (item.attemptMaxScore > 0 && item.score !== null) {
+            return Math.max(
+              0,
+              Math.min(100, (item.score / item.attemptMaxScore) * 100),
+            );
+          }
+          return item.isCorrect ? 100 : 0;
+        });
+        rawScore =
+          percentages.reduce((sum, value) => sum + value, 0) /
+          percentages.length;
+        lastAssessedAt = evidence.reduce(
+          (latest, item) =>
+            item.createdAt > latest ? item.createdAt : latest,
+          evidence[0].createdAt,
+        );
+        evidenceWeight += mapping.weight;
       }
 
-      const weightedScore = rawScore * mapping.weight;
+      const weightedScore =
+        rawScore === null ? 0 : rawScore * mapping.weight;
       totalWeightedScore += weightedScore;
-      totalWeight += mapping.weight;
 
       topicBreakdown.push({
         topicId: mapping.topicId,
         topicName: mapping.topic.name,
-        rawScore: Math.round(rawScore * 100) / 100,
+        rawScore:
+          rawScore === null ? null : Math.round(rawScore * 100) / 100,
         weight: mapping.weight,
         weightedScore: Math.round(weightedScore * 100) / 100,
         focusContext: mapping.focusContext,
+        evidenceCount: evidence.length,
+        lastAssessedAt,
+        evidenceType:
+          evidence.length > 0
+            ? evidence[evidence.length - 1].evidenceType
+            : 'none',
       });
     }
 
-    // 3. Calculate final weighted average
+    // 4. Calculate a weighted average over topics with evidence only.
     const readinessScore =
-      totalWeight > 0
-        ? Math.round((totalWeightedScore / totalWeight) * 100) / 100
+      evidenceWeight > 0
+        ? Math.round((totalWeightedScore / evidenceWeight) * 100) / 100
         : 0;
 
     return {

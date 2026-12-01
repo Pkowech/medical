@@ -253,11 +253,11 @@ def test_published_quiz_list_filters_unpublished_parents():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
 let query;
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: {
     findMany: async args => { query = args.where; return []; },
@@ -288,11 +288,11 @@ def test_quiz_list_cache_separates_pages_and_normalizes_defaults():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
 const cacheKeys = [];
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: {
     findMany: async () => [],
@@ -323,8 +323,12 @@ def test_quiz_unpublish_invalidates_discovery_and_list_caches():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 const { QuizService } =
   require('./src/modules/education/assessment/services/quiz.service.ts');
+const { AssessmentCacheService } =
+  require('./src/modules/education/assessment/services/assessment-cache.service.ts');
 
 const existingQuiz = {
   id: 'quiz-1',
@@ -335,7 +339,7 @@ const existingQuiz = {
 const deletedKeys = [];
 const deletedPatterns = [];
 let membershipUpdated = false;
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: { findUnique: async () => existingQuiz },
   $transaction: async callback => callback({
@@ -361,16 +365,20 @@ service.redisService = {
   del: async key => { deletedKeys.push(key); },
   delPattern: async pattern => { deletedPatterns.push(pattern); },
 };
+const assessmentCacheService = Object.create(AssessmentCacheService.prototype);
+assessmentCacheService.redisService = service.redisService;
+service.assessmentCacheService = assessmentCacheService;
 service.searchSync = { syncEntity: async () => undefined };
 service.logger = { error: () => undefined, log: () => undefined };
 
 (async () => {
-  const oldKey = service.getUnitQuestionsCacheKey('unit-1', [{
+  const cacheKeyService = Object.create(QuizService.prototype);
+  const oldKey = cacheKeyService.getUnitQuestionsCacheKey('unit-1', [{
     id: 'quiz-1',
     isPublished: true,
     updatedAt: new Date('2025-01-01T00:00:00Z'),
   }]);
-  const newKey = service.getUnitQuestionsCacheKey('unit-1', [{
+  const newKey = cacheKeyService.getUnitQuestionsCacheKey('unit-1', [{
     id: 'quiz-1',
     isPublished: false,
     updatedAt: new Date('2025-01-02T00:00:00Z'),
@@ -400,8 +408,8 @@ def test_full_quiz_submission_replays_existing_attempt_and_rejects_reuse():
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const recommendations = { topics: [], recommendations: [] };
 const quiz = {
@@ -437,7 +445,7 @@ const attempt = {
   score: 100,
 };
 let attemptCountCalls = 0;
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quiz: {
     findFirst: async () => {
@@ -549,12 +557,12 @@ def test_quiz_details_exclude_inactive_questions():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
 let query;
 const quiz = { id: 'quiz-1', questions: [] };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: {
     findUnique: async args => {
@@ -729,10 +737,14 @@ def test_quiz_attempt_start_rechecks_current_parent_publication():
         r"""
 const assert = require('node:assert/strict');
 const { NotFoundException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => false,
+};
 service.prisma = {
   quizAttempt: { findUnique: async () => null },
   quiz: {

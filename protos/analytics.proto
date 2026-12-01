@@ -238,6 +238,10 @@ service AnalyticsService {
   rpc GetExamPaperAnalytics (GetExamPaperAnalyticsRequest) returns (GetExamPaperAnalyticsResponse);
   rpc GetTopicQuizProgress(GetTopicQuizProgressRequest) returns (GetTopicQuizProgressResponse);
   rpc SelectPersonalizedUnitQuizQuestions(SelectPersonalizedUnitQuizQuestionsRequest) returns (SelectPersonalizedUnitQuizQuestionsResponse);
+  rpc GetMaterialStats(GetMaterialStatsRequest) returns (GetMaterialStatsResponse);
+  rpc GetWeakTopicScores(GetWeakTopicScoresRequest) returns (GetWeakTopicScoresResponse);
+  rpc GetPeerComparison(GetPeerComparisonRequest) returns (GetPeerComparisonResponse);
+  rpc GetUserCourseStats(GetUserCourseStatsRequest) returns (GetUserCourseStatsResponse);
   rpc GetRelatedResources (RelatedResourcesRequest) returns (RelatedResourcesResponse);
   rpc GenerateStudyRecommendations (StudyRecommendationsRequest) returns (StudyRecommendationsResponse);
   rpc GenerateNextSteps (NextStepsRequest) returns (NextStepsResponse);
@@ -299,6 +303,61 @@ message GetTopicQuizProgressResponse {
   optional double average_score = 5;
   optional bool is_passed = 6;
   optional string last_attempted_at = 7;
+}
+
+message GetMaterialStatsRequest {
+  string material_id = 1;
+}
+
+message GetMaterialStatsResponse {
+  int64 views = 1;
+  int64 downloads = 2;
+  int64 unique_viewers = 3;
+}
+
+message GetWeakTopicScoresRequest {
+  string user_id = 1;
+  int32 limit = 2;
+}
+
+message WeakTopicScore {
+  string topic_id = 1;
+  string title = 2;
+  string unit_id = 3;
+  double average_score = 4;
+  int32 score_count = 5;
+}
+
+message GetWeakTopicScoresResponse {
+  repeated WeakTopicScore topics = 1;
+}
+
+message GetPeerComparisonRequest {
+  string user_id = 1;
+}
+
+message GetPeerComparisonResponse {
+  int32 your_average = 1;
+  int32 cohort_average = 2;
+  int32 top_performer = 3;
+  int32 rank = 4;
+  int32 total_students = 5;
+  int32 percentile = 6;
+  string cohort_label = 7;
+  string cohort_tier = 8;
+}
+
+message GetUserCourseStatsRequest {
+  string user_id = 1;
+}
+
+message GetUserCourseStatsResponse {
+  int32 total_enrolled = 1;
+  int32 completed = 2;
+  int32 in_progress = 3;
+  optional double average_score = 4;
+  double hours_spent = 5;
+  int32 streak = 6;
 }
 
 message TopicQuestionCandidates {
@@ -659,6 +718,7 @@ message QuizAttemptHistoryRequest {
   string user_id = 1;
   int32 limit = 2;
   int32 offset = 3;
+  bool enforce_results_visibility = 4;
 }
 
 message QuizAttemptHistoryItem {
@@ -672,6 +732,7 @@ message QuizAttemptHistoryItem {
   string quiz_title = 8;
   string unit_id = 9;
   string unit_title = 10;
+  bool results_available = 11;
 }
 
 message QuizAttemptHistoryResponse {
@@ -681,6 +742,7 @@ message QuizAttemptHistoryResponse {
   double best_score = 4;
   int64 total_time_spent_seconds = 5;
   double recent_improvement = 6;
+  int32 visible_attempt_count = 7;
 }
 
 message AssessmentPerformanceAnalyticsRequest {

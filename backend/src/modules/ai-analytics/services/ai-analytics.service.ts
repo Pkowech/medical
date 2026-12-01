@@ -235,6 +235,91 @@ export class AiAnalyticsService implements OnModuleInit {
     return this.callGrpc(this.analyticsServiceGrpc.getHealth({ message: '' }));
   }
 
+  async getMaterialStats(materialId: string): Promise<{
+    views: number;
+    downloads: number;
+    uniqueViewers: number;
+  }> {
+    const response = await this.callGrpc(
+      this.analyticsServiceGrpc.getMaterialStats({ materialId }),
+    );
+    return {
+      views: response.views,
+      downloads: response.downloads,
+      uniqueViewers: response.uniqueViewers,
+    };
+  }
+
+  async getWeakTopicScores(
+    userId: string,
+    limit: number,
+  ): Promise<
+    Array<{
+      id: string;
+      title: string;
+      unitId: string;
+      average: number;
+      scoreCount: number;
+    }>
+  > {
+    const response = await this.callGrpc(
+      this.analyticsServiceGrpc.getWeakTopicScores({ userId, limit }),
+    );
+    return response.topics.map((topic) => ({
+      id: topic.topicId,
+      title: topic.title,
+      unitId: topic.unitId,
+      average: topic.averageScore,
+      scoreCount: topic.scoreCount,
+    }));
+  }
+
+  async getPeerComparison(userId: string): Promise<{
+    yourAverage: number;
+    cohortAverage: number;
+    topPerformer: number;
+    rank: number;
+    totalStudents: number;
+    percentile: number;
+    cohortLabel: string;
+    cohortTier: string;
+  }> {
+    const response = await this.callGrpc(
+      this.analyticsServiceGrpc.getPeerComparison({ userId }),
+    );
+    return {
+      yourAverage: response.yourAverage,
+      cohortAverage: response.cohortAverage,
+      topPerformer: response.topPerformer,
+      rank: response.rank,
+      totalStudents: response.totalStudents,
+      percentile: response.percentile,
+      cohortLabel: response.cohortLabel,
+      cohortTier: response.cohortTier,
+    };
+  }
+
+  async getUserCourseStats(userId: string): Promise<{
+    totalEnrolled: number;
+    completed: number;
+    inProgress: number;
+    averageScore: number | null;
+    hoursSpent: number;
+    streak: number;
+  }> {
+    const response = await this.callGrpc(
+      this.analyticsServiceGrpc.getUserCourseStats({ userId }),
+    );
+    return {
+      totalEnrolled: response.totalEnrolled,
+      completed: response.completed,
+      inProgress: response.inProgress,
+      averageScore: response.averageScore ?? null,
+      hoursSpent: response.hoursSpent,
+      streak: response.streak,
+    };
+  }
+
   async trackEvent(
     userId: string,
     eventType: string,

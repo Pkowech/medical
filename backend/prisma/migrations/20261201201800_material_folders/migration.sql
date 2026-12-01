@@ -12,7 +12,7 @@ CREATE TABLE "material_folders" (
 
 CREATE TABLE "material_folder_shares" (
   "folder_id" TEXT NOT NULL,
-  "user_id" TEXT NOT NOT NULL,
+  "user_id" TEXT NOT NULL,
   "permission" "MaterialFolderPermission" NOT NULL DEFAULT 'view',
   "shared_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "material_folder_shares_pkey" PRIMARY KEY ("folder_id","user_id")

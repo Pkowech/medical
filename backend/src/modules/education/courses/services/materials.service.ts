@@ -618,25 +618,7 @@ export class MaterialsService {
         await this.assertCanManageCourseMaterials(courseId, userId);
       }
 
-      const [viewSummary, downloadSummary, uniqueViewers] = await Promise.all([
-        this.prisma.materialEvent.aggregate({
-          where: { materialId, eventType: 'view' },
-          _sum: { viewCount: true },
-        }),
-        this.prisma.materialEvent.aggregate({
-          where: { materialId, eventType: 'download' },
-          _sum: { downloadCount: true },
-        }),
-        this.prisma.materialEvent.count({
-          where: { materialId, eventType: 'view' },
-        }),
-      ]);
-
-      return {
-        views: viewSummary._sum.viewCount ?? 0,
-        downloads: downloadSummary._sum.downloadCount ?? 0,
-        uniqueViewers,
-      };
+      return this.aiAnalyticsService.getMaterialStats(materialId);
     } catch (error) {
       handleServiceError(error, this.logger, 'getMaterialStats');
     }
@@ -2953,75 +2935,10 @@ export class MaterialsService {
    * Falls back to recent materials if recommendations unavailable
    */
   async getRecommendedMaterialsForUser(userId: string, limit = 6) {
-    const progress = await this.prisma.progress.findMany({
-      where: {
-        userId,
-        topicId: { not: null },
-        quizScores: { not: Prisma.JsonNull },
-      },
-      include: {
-        topic: {
-          select: {
-            id: true,
-            name: true,
-            unitId: true,
-          },
-        },
-      },
-      orderBy: { lastAccessedAt: 'desc' },
-    });
-
-    const topicScores = new Map<
-      string,
-      { title: string; unitId: string; scores: number[] }
-    >();
-    for (const record of progress) {
-      const topic = record.topic;
-      if (!topic) continue;
-
-      const rawScores = record.quizScores;
-      const entries = Array.isArray(rawScores)
-        ? rawScores
-        : rawScores && typeof rawScores === 'object'
-          ? [rawScores]
-          : [];
-      const scores = entries.flatMap((entry) => {
-        if (!entry || typeof entry !== 'object' || Array.isArray(entry))
-          return [];
-        const data = entry as Record<string, unknown>;
-        const value =
-          typeof data.score === 'number'
-            ? data.score
-            : typeof data.bestScore === 'number'
-              ? data.bestScore
-              : typeof data.lastScore === 'number'
-                ? data.lastScore
-                : undefined;
-        if (value === undefined || value < 0) return [];
-        return [value <= 1 ? value * 100 : value];
-      });
-      if (scores.length === 0) continue;
-
-      const current = topicScores.get(topic.id) ?? {
-        title: topic.name,
-        unitId: topic.unitId,
-        scores: [],
-      };
-      current.scores.push(...scores);
-      topicScores.set(topic.id, current);
-    }
-
-    const weakTopics = Array.from(topicScores.entries())
-      .map(([id, topic]) => ({
-        id,
-        ...topic,
-        average:
-          topic.scores.reduce((sum, score) => sum + score, 0) /
-          topic.scores.length,
-      }))
-      .filter((topic) => topic.average < 70)
-      .sort((a, b) => a.average - b.average)
-      .slice(0, limit);
+    const weakTopics = await this.aiAnalyticsService.getWeakTopicScores(
+      userId,
+      limit,
+    );
 
     if (weakTopics.length === 0) return [];
 
@@ -3063,7 +2980,7 @@ export class MaterialsService {
           type: roundedScore < 50 ? 'Focused review' : 'Practice',
           link: `/study-planner/materials/${material.id}`,
           priority: roundedScore < 50 ? 'High' : 'Medium',
-          rationale: `Your quiz average for ${topic.title} is ${roundedScore}% across ${topic.scores.length} recorded result${topic.scores.length === 1 ? '' : 's'}.`,
+          rationale: `Your quiz average for ${topic.title} is ${roundedScore}% across ${topic.scoreCount} recorded result${topic.scoreCount === 1 ? '' : 's'}.`,
           relatedTopics: [topic.title],
           estimatedTime: material.duration
             ? `${material.duration} minutes`

@@ -76,6 +76,7 @@ export default function OnboardingPage() {
   const [profile, setProfile] = useState({
     name: '',
     careerStage: '' as CareerStage,
+    progressionStage: '',
     healthcareField: '',
     otherHealthcareField: '',
     studyYear: '',
@@ -168,6 +169,10 @@ export default function OnboardingPage() {
             savedStage === 'professional'
               ? savedStage
               : '',
+          progressionStage:
+            typeof savedProfile?.progressionStage === 'string'
+              ? savedProfile.progressionStage
+              : '',
           healthcareField: savedField
             ? knownField ? knownField.value : 'other'
             : '',
@@ -253,6 +258,7 @@ export default function OnboardingPage() {
       const result = await onboardingService.complete({
         healthcareField,
         careerStage,
+        progressionStage: profile.progressionStage || undefined,
         studyYear,
         yearOfExperience: yearsExperience,
         specialization: profile.specialty.trim() || undefined,
@@ -443,6 +449,27 @@ export default function OnboardingPage() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div>
+              <label htmlFor="progression-stage" className="block text-sm font-semibold text-foreground mb-1.5">
+                Detailed progression stage (optional)
+              </label>
+              <select
+                id="progression-stage"
+                value={profile.progressionStage}
+                onChange={e => setProfile(p => ({ ...p, progressionStage: e.target.value }))}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Not specified</option>
+                <option value="PRECLINICAL">Preclinical</option>
+                <option value="CLINICAL">Clinical</option>
+                <option value="PRE_INTERNSHIP">Pre-internship</option>
+                <option value="INTERNSHIP">Internship</option>
+                <option value="POST_INTERNSHIP">Post-internship</option>
+                <option value="POSTGRADUATE">Postgraduate</option>
+                <option value="PROFESSIONAL">Professional</option>
+                <option value="CPD">CPD</option>
+              </select>
             </div>
 
             <div>

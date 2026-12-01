@@ -78,7 +78,10 @@ const goal = {
   status: 'completed',
   progress: 100,
   completedAt: new Date(),
-  metadata: {},
+  metadata: {
+    progressTracking: { autoTracking: true, manualUpdates: true },
+    targetCriteria: { type: 'numeric', targetValue: 100 },
+  },
 };
 let updatedGoal;
 service.prisma = {
@@ -110,6 +113,226 @@ service.updateStreak = async () => {};
   assert.equal(updatedGoal.progress, 25);
   assert.equal(updatedGoal.status, 'inProgress');
   assert.equal(updatedGoal.completedAt, null);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_goal_priority_and_active_status_contract():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { LearningGoalsService } =
+  require('./src/modules/education/courses/services/learning-goals.service.ts');
+
+const service = Object.create(LearningGoalsService.prototype);
+assert.deepEqual(
+  ['low', 'medium', 'high', 'critical'].map(value =>
+    service.mapPriorityToNumber(value),
+  ),
+  [1, 2, 3, 4],
+);
+assert.equal(service.isActiveGoalStatus('inProgress'), true);
+assert.equal(service.isActiveGoalStatus('active'), true);
+assert.equal(service.isActiveGoalStatus('completed'), false);
+"""
+    )
+
+
+def test_learning_path_type_persistence_contract():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { LearningPathsService } =
+  require('./src/modules/education/courses/services/learning-paths.service.ts');
+
+const service = Object.create(LearningPathsService.prototype);
+service.validateUser = async () => {};
+service.validatePathStructure = () => {};
+service.syncRelationalPhases = async () => {};
+service.eventEmitter = { emit: () => {} };
+
+const createdData = [];
+service.prisma = {
+  $transaction: async callback => callback({
+    learningPath: {
+      create: async ({ data }) => {
+        createdData.push(data);
+        return { id: `path-${createdData.length}`, ...data };
+      },
+    },
+  }),
+};
+
+(async () => {
+  for (const type of [
+    'STANDARD_STUDY',
+    'EXAM_BLUEPRINT',
+    'CLINICAL_COMPETENCY',
+  ]) {
+    await service.create({
+      title: type,
+      category: 'medicine',
+      difficulty: 'beginner',
+      estimatedDurationWeeks: 1,
+      estimatedHoursPerWeek: 1,
+      targetCareerStages: ['student'],
+      type,
+      pathStructure: { id: 'structure', title: type, description: '', modules: [], phases: [] },
+    }, 'user-1');
+  }
+  await service.create({
+    title: 'default',
+    category: 'medicine',
+    difficulty: 'beginner',
+    estimatedDurationWeeks: 1,
+    estimatedHoursPerWeek: 1,
+    targetCareerStages: ['student'],
+    pathStructure: { id: 'structure', title: 'default', description: '', modules: [], phases: [] },
+  }, 'user-1');
+
+  assert.deepEqual(
+    createdData.map(data => data.pathType),
+    [
+      'STANDARD_STUDY',
+      'EXAM_BLUEPRINT',
+      'CLINICAL_COMPETENCY',
+      'STANDARD_STUDY',
+    ],
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_blueprint_readiness_distinguishes_no_evidence_and_partial_credit():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { BlueprintService } =
+  require('./src/modules/education/assessment/services/blueprint.service.ts');
+
+const service = Object.create(BlueprintService.prototype);
+service.prisma = {
+  learningPath: {
+    findUnique: async () => ({
+      id: 'path-1',
+      title: 'Exam path',
+      pathType: 'EXAM_BLUEPRINT',
+      blueprintMappings: [
+        { topicId: 'topic-1', weight: 1, focusContext: 'THEORY', topic: { name: 'One' } },
+        { topicId: 'topic-2', weight: 1, focusContext: 'APPLICATION', topic: { name: 'Two' } },
+      ],
+    }),
+  },
+  userResponse: {
+    findMany: async () => [{
+      isCorrect: false,
+      score: 2,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      attempt: {
+        maxScore: 4,
+        completedAt: new Date('2026-01-02T00:00:00Z'),
+      },
+      question: { topicIds: ['topic-1'] },
+    }],
+  },
+};
+
+(async () => {
+  const result = await service.calculateBoardReadiness('user-1', 'path-1');
+  assert.equal(result.readinessScore, 50);
+  assert.equal(result.topicBreakdown[0].rawScore, 50);
+  assert.equal(result.topicBreakdown[0].evidenceCount, 1);
+  assert.equal(result.topicBreakdown[1].rawScore, null);
+  assert.equal(result.topicBreakdown[1].evidenceCount, 0);
+  assert.equal(result.topicBreakdown[1].evidenceType, 'none');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_granular_learning_path_eligibility_contract():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { evaluateLearningPathEligibility } =
+  require('./src/common/utils/learning-path-eligibility.ts');
+
+const legacy = evaluateLearningPathEligibility(['student'], 'student');
+assert.equal(legacy.eligible, true);
+
+const granularMatch = evaluateLearningPathEligibility(['student'], 'student', {
+  targetProgressionStages: ['CLINICAL'],
+  progressionStage: 'CLINICAL',
+  pathHealthcareField: 'pharmacy',
+  healthcareField: 'pharmacy',
+});
+assert.equal(granularMatch.eligible, true);
+
+const mismatch = evaluateLearningPathEligibility(['student'], 'student', {
+  targetProgressionStages: ['INTERNSHIP'],
+  progressionStage: 'CLINICAL',
+});
+assert.equal(mismatch.eligible, false);
+assert.deepEqual(mismatch.reasons, ['GRANULAR_STAGE_MISMATCH']);
+"""
+    )
+
+
+def test_examination_and_blueprint_contract():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ExaminationService } =
+  require('./src/modules/education/assessment/services/examination.service.ts');
+
+const service = Object.create(ExaminationService.prototype);
+const examinations = [];
+const blueprints = [];
+service.prisma = {
+  examinationDefinition: {
+    findUnique: async ({ where }) =>
+      examinations.find(item => item.code === where.code || item.id === where.id) ?? null,
+    create: async ({ data }) => {
+      const record = { id: 'exam-1', isActive: true, blueprints: [], examPapers: [], institution: null, programme: null, ...data };
+      examinations.push(record);
+      return record;
+    },
+  },
+  examinationBlueprint: {
+    create: async ({ data }) => {
+      const record = { id: 'blueprint-1', ...data };
+      blueprints.push(record);
+      return record;
+    },
+  },
+};
+
+(async () => {
+  const exam = await service.create({
+    code: 'PPB-BOARD-II',
+    name: 'PPB Board II',
+    category: 'professional_registration',
+    healthcareField: 'pharmacy',
+    jurisdiction: 'Kenya',
+  });
+  assert.equal(exam.code, 'PPB-BOARD-II');
+  const blueprint = await service.createBlueprint(exam.id, {
+    version: 2,
+    title: '2026 Blueprint',
+  });
+  assert.equal(blueprint.version, 2);
+  assert.equal(blueprints[0].examinationId, 'exam-1');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

@@ -3,6 +3,11 @@ import { apiService } from '@/features/auth/services/apiClient';
 export interface CompleteOnboardingPayload {
   healthcareField: string;
   careerStage: string;
+  progressionStage?: string;
+  programmeId?: string;
+  institutionId?: string;
+  jurisdiction?: string;
+  targetExamId?: string;
   studyYear?: number;
   yearOfExperience?: number;
   specialization?: string;
@@ -32,6 +37,10 @@ export interface OnboardingStatusResponse {
   profile?: {
     healthcareField?: string | null;
     careerStage?: string | null;
+    progressionStage?: string | null;
+    programmeId?: string | null;
+    institutionId?: string | null;
+    jurisdiction?: string | null;
     studyYear?: number | null;
     yearOfExperience?: number | null;
     specialization?: string | null;

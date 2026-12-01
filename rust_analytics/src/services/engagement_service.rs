@@ -271,7 +271,12 @@ impl EngagementService {
 
         let (attempts, stats, recent_improvement) =
             crate::modules::analytics::engagement::quiz_history::get_quiz_attempt_history(
-                &r.user_id, limit, offset, true, &self.pool,
+                &r.user_id,
+                limit,
+                offset,
+                true,
+                r.enforce_results_visibility,
+                &self.pool,
             )
             .await
             .map_err(|error| Status::internal(format!("Quiz history failed: {error}")))?;
@@ -281,6 +286,7 @@ impl EngagementService {
                 attempt_id: attempt.attempt_id,
                 quiz_id: attempt.quiz_id,
                 score: attempt.score,
+                results_available: attempt.results_available,
                 date: attempt
                     .date
                     .map(|date| date.and_utc().to_rfc3339())
@@ -296,6 +302,7 @@ impl EngagementService {
         Ok(Response::new(QuizAttemptHistoryResponse {
             attempts: proto_attempts,
             total_attempts: stats.total_attempts.min(i32::MAX as i64) as i32,
+            visible_attempt_count: stats.visible_attempt_count.min(i32::MAX as i64) as i32,
             average_score: stats.average_score.unwrap_or(0.0),
             best_score: stats.best_score.unwrap_or(0.0),
             total_time_spent_seconds: stats.total_time_spent_seconds.unwrap_or(0),

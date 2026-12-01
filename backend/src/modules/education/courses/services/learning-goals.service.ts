@@ -51,6 +51,8 @@ export class LearningGoalsService {
 
   private mapPriorityToNumber(priority: GoalPriority): number {
     switch (priority) {
+      case 'critical':
+        return 4;
       case 'high':
         return 3;
       case 'medium':
@@ -58,7 +60,30 @@ export class LearningGoalsService {
       case 'low':
         return 1;
       default:
-        return 0;
+        return 1;
+    }
+  }
+
+  private isActiveGoalStatus(status: ProgressStatus): boolean {
+    return (
+      status === ProgressStatus.inProgress ||
+      status === ProgressStatus.active
+    );
+  }
+
+  private normalizeGoalStatus(status: GoalStatus): ProgressStatus {
+    switch (status) {
+      case GoalStatus.active:
+        return ProgressStatus.inProgress;
+      case GoalStatus.completed:
+        return ProgressStatus.completed;
+      case GoalStatus.cancelled:
+      case GoalStatus.expired:
+        return ProgressStatus.dropped;
+      case GoalStatus.paused:
+        return ProgressStatus.inProgress;
+      default:
+        return ProgressStatus.inProgress;
     }
   }
 
@@ -76,6 +101,7 @@ export class LearningGoalsService {
       const isValid = await this.validateNoCycle(
         'new_goal', // Temporary ID for validation
         createDto.dependsOnGoalId,
+        userId,
       );
       if (!isValid) {
         throw new BadRequestException(
@@ -131,6 +157,10 @@ export class LearningGoalsService {
           progress: 0,
           metadata: {
             milestones,
+            goalPurpose: createDto.goalPurpose ?? 'activity',
+            examinationId: createDto.examinationId,
+            examinationBlueprintId: createDto.examinationBlueprintId,
+            competencyEvidence: createDto.competencyEvidence,
             targetCriteria: createDto.targetCriteria,
             progressTracking: createDto.progressTracking || {},
             reminderSettings: createDto.reminderSettings || {},
@@ -216,9 +246,11 @@ export class LearningGoalsService {
       where.status = { not: ProgressStatus.completed };
     } else if (filters.status) {
       if (filters.status === 'active') {
-        where.status = ProgressStatus.inProgress;
+        where.status = {
+          in: [ProgressStatus.inProgress, ProgressStatus.active],
+        };
       } else {
-        where.status = filters.status as any;
+        where.status = this.normalizeGoalStatus(filters.status);
       }
     }
 
@@ -312,10 +344,10 @@ export class LearningGoalsService {
         (g) => g.status === ProgressStatus.completed,
       ).length;
       const activeGoals = goals.filter(
-        (g) => g.status === ProgressStatus.active,
+        (g) => this.isActiveGoalStatus(g.status as ProgressStatus),
       ).length;
       const overdue = goals.filter((g) => {
-        if (g.status !== ProgressStatus.active) {
+        if (!this.isActiveGoalStatus(g.status as ProgressStatus)) {
           return false;
         }
         if (!g.targetDate) {
@@ -455,9 +487,15 @@ export class LearningGoalsService {
   ): Promise<LearningGoal> {
     const goal = await this.findOne(id, userId);
 
+    await this.validateRelatedResources(updateDto as CreateLearningGoalDto);
+
     // GOAL-005: Validate circular dependencies
     if (updateDto.dependsOnGoalId !== undefined) {
-      const isValid = await this.validateNoCycle(id, updateDto.dependsOnGoalId);
+      const isValid = await this.validateNoCycle(
+        id,
+        updateDto.dependsOnGoalId,
+        userId,
+      );
       if (!isValid) {
         throw new BadRequestException(
           'Circular dependency detected. A goal cannot depend on itself or create a dependency cycle.',
@@ -468,9 +506,10 @@ export class LearningGoalsService {
     let completedAt: Date | null | undefined;
     let progress = updateDto.progressPercentage ?? goal.progress;
     const status = updateDto.status;
-    let persistedStatus = updateDto.status as unknown as
-      | ProgressStatus
-      | undefined;
+    let persistedStatus =
+      status !== undefined
+        ? this.normalizeGoalStatus(status as unknown as GoalStatus)
+        : undefined;
 
     if (status && status !== goal.status) {
       if (status === GoalStatus.completed) {
@@ -535,6 +574,23 @@ export class LearningGoalsService {
     }
 
     try {
+      const existingMetadata =
+        goal.metadata && typeof goal.metadata === 'object' && !Array.isArray(goal.metadata)
+          ? (goal.metadata as Prisma.JsonObject)
+          : {};
+      const updatedMetadata = {
+        ...existingMetadata,
+        ...(updateDto.goalPurpose ? { goalPurpose: updateDto.goalPurpose } : {}),
+        ...(updateDto.examinationId !== undefined
+          ? { examinationId: updateDto.examinationId }
+          : {}),
+        ...(updateDto.examinationBlueprintId !== undefined
+          ? { examinationBlueprintId: updateDto.examinationBlueprintId }
+          : {}),
+        ...(updateDto.competencyEvidence !== undefined
+          ? { competencyEvidence: updateDto.competencyEvidence }
+          : {}),
+      } as Prisma.InputJsonValue;
       const updatedGoal = await (this.prisma as any).learningGoal.update({
         where: { id },
         data: {
@@ -559,20 +615,7 @@ export class LearningGoalsService {
           blockedReason: updateDto.blockedReason, // GOAL-005
           escalationLevel: targetDateChanged ? 0 : undefined,
           lastEscalatedAt: targetDateChanged ? null : undefined,
-          metadata: {
-            ...((goal.metadata as Prisma.JsonObject) || {}),
-            ...(updateDto.courseId !== undefined
-              ? { courseId: updateDto.courseId }
-              : {}),
-            ...(updateDto.learningPathId !== undefined
-              ? { learningPathId: updateDto.learningPathId }
-              : {}),
-            milestones: updateDto.milestones,
-            targetCriteria: updateDto.targetCriteria,
-            progressTracking: updateDto.progressTracking,
-            smartCriteria: updateDto.smartCriteria,
-            reminderSettings: updateDto.reminderSettings,
-          },
+          metadata: updatedMetadata,
         },
         include: {
           user: true,
@@ -754,20 +797,23 @@ export class LearningGoalsService {
     } as Prisma.InputJsonValue;
 
     try {
+      const goalPurpose =
+        metadata.goalPurpose === 'competency' ? 'competency' : null;
       const progressEntry = await this.prisma.learningGoalProgress.create({
         data: {
           learningGoalId: goalId,
           userId,
           progress: progressPercentage,
           status:
-            progressPercentage >= 100
+            goalPurpose !== 'competency' && progressPercentage >= 100
               ? ProgressStatus.completed
               : ProgressStatus.inProgress,
           completedAt: progressPercentage >= 100 ? new Date() : null,
         },
       });
 
-      const isCompleted = progressPercentage >= 100;
+      const isCompleted =
+        goalPurpose !== 'competency' && progressPercentage >= 100;
       await this.prisma.learningGoal.update({
         where: { id: goalId },
         data: {
@@ -968,9 +1014,47 @@ export class LearningGoalsService {
     if (createDto.courseId) {
       const course = await this.prisma.course.findUnique({
         where: { id: createDto.courseId },
+        select: { id: true },
       });
       if (!course) {
         throw new NotFoundException('Course not found');
+      }
+    }
+    if (createDto.topicId) {
+      const topic = await this.prisma.topic.findUnique({
+        where: { id: createDto.topicId },
+        select: { id: true, unit: { select: { courseId: true } } },
+      });
+      if (!topic) {
+        throw new NotFoundException('Topic not found');
+      }
+      if (createDto.courseId && topic.unit?.courseId !== createDto.courseId) {
+        throw new BadRequestException(
+          'The selected topic does not belong to the selected course.',
+        );
+      }
+    }
+    if (createDto.materialId) {
+      const material = await this.prisma.material.findUnique({
+        where: { id: createDto.materialId },
+        select: { id: true, courseId: true },
+      });
+      if (!material) {
+        throw new NotFoundException('Material not found');
+      }
+      if (createDto.courseId && material.courseId !== createDto.courseId) {
+        throw new BadRequestException(
+          'The selected material does not belong to the selected course.',
+        );
+      }
+    }
+    if (createDto.learningPathId) {
+      const learningPath = await this.prisma.learningPath.findUnique({
+        where: { id: createDto.learningPathId },
+        select: { id: true, status: true, createdBy: true },
+      });
+      if (!learningPath) {
+        throw new NotFoundException('Learning path not found');
       }
     }
   }
@@ -1458,6 +1542,7 @@ export class LearningGoalsService {
   async validateNoCycle(
     goalId: string,
     potentialParentId: string | null,
+    userId?: string,
   ): Promise<boolean> {
     if (!potentialParentId) {
       return true; // No dependency, no cycle
@@ -1482,8 +1567,14 @@ export class LearningGoalsService {
         this.prisma as any
       ).learningGoal.findUnique({
         where: { id: currentId },
-        select: { dependsOnGoalId: true },
+        select: { dependsOnGoalId: true, userId: true },
       });
+      if (
+        userId &&
+        (!parentGoalResult || parentGoalResult.userId !== userId)
+      ) {
+        return false;
+      }
 
       currentId = parentGoalResult?.dependsOnGoalId ?? null;
     }
@@ -1505,7 +1596,7 @@ export class LearningGoalsService {
   }
 
   async startGoal(id: string, userId: string): Promise<LearningGoal> {
-    return this.update(id, { status: 'active' }, userId);
+    return this.update(id, { status: GoalStatus.active }, userId);
   }
 
   async pauseGoal(id: string, userId: string): Promise<LearningGoal> {

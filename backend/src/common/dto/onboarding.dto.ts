@@ -53,6 +53,37 @@ export class CompleteOnboardingDto {
   @IsIn(CAREER_STAGES)
   careerStage!: string;
 
+  @ApiPropertyOptional({
+    example: 'PRECLINICAL',
+    description: 'Granular progression stage',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  progressionStage?: string;
+
+  @ApiPropertyOptional({ example: 'programme-id' })
+  @IsOptional()
+  @IsString()
+  programmeId?: string;
+
+  @ApiPropertyOptional({ example: 'institution-id' })
+  @IsOptional()
+  @IsString()
+  institutionId?: string;
+
+  @ApiPropertyOptional({ example: 'Kenya' })
+  @IsOptional()
+  @IsString()
+  jurisdiction?: string;
+
+  @ApiPropertyOptional({
+    description: 'Structured examination reference',
+  })
+  @IsOptional()
+  @IsString()
+  targetExamId?: string;
+
   @ApiPropertyOptional({ example: 4, description: 'Current study or training year (1 to 6)' })
   @IsOptional()
   @IsInt()
@@ -127,11 +158,16 @@ export class OnboardingStatusResponseDto {
   profile?: {
     healthcareField?: string | null;
     careerStage?: string | null;
+    progressionStage?: string | null;
+    programmeId?: string | null;
+    institutionId?: string | null;
+    jurisdiction?: string | null;
     studyYear?: number | null;
     yearOfExperience?: number | null;
     specialization?: string | null;
     institution?: string | null;
     targetExam?: string | null;
+    targetExamId?: string | null;
     dailyGoalMinutes?: number | null;
     focusTopics?: string[];
   };

@@ -37,6 +37,10 @@ export class OnboardingService {
         id: true,
         healthcareField: true,
         careerStage: true,
+        progressionStage: true,
+        programmeId: true,
+        institutionId: true,
+        jurisdiction: true,
         studyYear: true,
         yearOfExperience: true,
         specialization: true,
@@ -54,6 +58,7 @@ export class OnboardingService {
         : {};
 
     const targetExam = typeof preferences['targetExam'] === 'string' ? preferences['targetExam'] : null;
+    const targetExamId = typeof preferences['targetExamId'] === 'string' ? preferences['targetExamId'] : null;
     const institution = typeof preferences['institution'] === 'string' ? preferences['institution'] : null;
     const dailyGoalMinutes = typeof preferences['dailyGoalMinutes'] === 'number' ? preferences['dailyGoalMinutes'] : null;
     const focusTopics = Array.isArray(preferences['focusTopics']) ? (preferences['focusTopics'] as string[]) : [];
@@ -95,11 +100,16 @@ export class OnboardingService {
       profile: {
         healthcareField: user.healthcareField,
         careerStage: user.careerStage,
+        progressionStage: user.progressionStage,
+        programmeId: user.programmeId,
+        institutionId: user.institutionId,
+        jurisdiction: user.jurisdiction,
         studyYear: user.studyYear,
         yearOfExperience: user.yearOfExperience,
         specialization: user.specialization,
         institution,
         targetExam,
+        targetExamId,
         dailyGoalMinutes,
         focusTopics,
       },
@@ -166,6 +176,9 @@ export class OnboardingService {
         ...(dto.targetExam !== undefined && {
           targetExam: dto.targetExam?.trim() || null,
         }),
+        ...(dto.targetExamId !== undefined && {
+          targetExamId: dto.targetExamId,
+        }),
         ...(dto.focusTopics ? { focusTopics: dto.focusTopics } : {}),
         ...(dto.dailyGoalMinutes ? { dailyGoalMinutes: dto.dailyGoalMinutes } : {}),
       };
@@ -175,6 +188,10 @@ export class OnboardingService {
         data: {
           healthcareField: dto.healthcareField.toLowerCase().trim(),
           careerStage,
+          progressionStage: dto.progressionStage ?? null,
+          programmeId: dto.programmeId ?? null,
+          institutionId: dto.institutionId ?? null,
+          jurisdiction: dto.jurisdiction ?? null,
           studyYear: dto.studyYear ?? null,
           yearOfExperience: dto.yearOfExperience ?? null,
           specialization: dto.specialization?.trim() ?? null,

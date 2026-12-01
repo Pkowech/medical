@@ -7,6 +7,15 @@ const LEARNING_PATH_BASE_URL = '/learning-paths';
 export interface CreateLearningPathPayload {
   title: string;
   description: string;
+  type?: 'STANDARD_STUDY' | 'EXAM_BLUEPRINT' | 'CLINICAL_COMPETENCY';
+  targetProgressionStages?: string[];
+  healthcareField?: string;
+  programmeId?: string;
+  institutionId?: string;
+  jurisdiction?: string;
+  prerequisites?: Record<string, unknown>;
+  examinationId?: string;
+  examinationBlueprintId?: string;
   targetCareerStages: string[];
   category: string;
   difficulty: string;
@@ -43,6 +52,7 @@ export interface InstructorLearningPath {
   id: string;
   title: string;
   status: string;
+  pathType?: 'STANDARD_STUDY' | 'EXAM_BLUEPRINT' | 'CLINICAL_COMPETENCY';
   description?: string;
   category?: string;
 }
@@ -82,6 +92,12 @@ const asInstructorLearningPath = (value: unknown): InstructorLearningPath => {
     id: record.id,
     title: record.title,
     status: record.status,
+    pathType:
+      record.pathType === 'STANDARD_STUDY' ||
+      record.pathType === 'EXAM_BLUEPRINT' ||
+      record.pathType === 'CLINICAL_COMPETENCY'
+        ? record.pathType
+        : undefined,
     description: typeof record.description === 'string' ? record.description : undefined,
     category: typeof record.category === 'string'
       ? record.category

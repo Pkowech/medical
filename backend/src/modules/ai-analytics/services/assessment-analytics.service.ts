@@ -1781,22 +1781,11 @@ export class AssessmentAnalyticsService implements OnModuleInit {
           userId,
           limit: options?.limit ?? 0,
           offset: options?.offset ?? 0,
+          enforceResultsVisibility: true,
         }),
       );
-      const quizIds = [
-        ...new Set(resp.attempts.map((attempt) => attempt.quizId)),
-      ];
-      const quizzes = quizIds.length
-        ? await this.prisma.quiz.findMany({
-            where: { id: { in: quizIds } },
-            select: { id: true, showResults: true },
-          })
-        : [];
-      const resultsVisibility = new Map(
-        quizzes.map((quiz) => [quiz.id, quiz.showResults]),
-      );
       return resp.attempts.map((attempt) => {
-        if (resultsVisibility.get(attempt.quizId) === true) {
+        if (attempt.resultsAvailable) {
           return { ...attempt, resultsAvailable: true };
         }
 
@@ -2143,28 +2132,13 @@ export class AssessmentAnalyticsService implements OnModuleInit {
         userId,
         limit: 0,
         offset: 0,
+        enforceResultsVisibility: true,
       }),
     );
-    const quizIds = [
-      ...new Set(response.attempts.map((attempt) => attempt.quizId)),
-    ];
-    const quizzes = quizIds.length
-      ? await this.prisma.quiz.findMany({
-          where: { id: { in: quizIds } },
-          select: { id: true, showResults: true },
-        })
-      : [];
-    const resultsVisibility = new Map(
-      quizzes.map((quiz) => [quiz.id, quiz.showResults]),
-    );
-    const visibleAttempts = response.attempts.filter(
-      (attempt) => resultsVisibility.get(attempt.quizId) === true,
-    );
-    const visibleScores = visibleAttempts.map((attempt) => attempt.score);
 
     return {
       attempts: response.attempts.map((attempt) =>
-        resultsVisibility.get(attempt.quizId) !== true
+        !attempt.resultsAvailable
           ? {
               id: attempt.attemptId,
               quizId: attempt.quizId,
@@ -2191,16 +2165,14 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       ),
       stats: {
         totalAttempts: response.totalAttempts,
-        averageScore: visibleScores.length
-          ? visibleScores.reduce((total, score) => total + score, 0) /
-            visibleScores.length
+        averageScore: response.visibleAttemptCount
+          ? response.averageScore
           : null,
-        bestScore: visibleScores.length ? Math.max(...visibleScores) : null,
+        bestScore: response.visibleAttemptCount ? response.bestScore : null,
         totalTimeSpent: Math.round(response.totalTimeSpentSeconds / 60),
-        recentImprovement:
-          visibleScores.length > 1
-            ? visibleScores[0] - visibleScores[visibleScores.length - 1]
-            : null,
+        recentImprovement: response.visibleAttemptCount > 1
+          ? response.recentImprovement
+          : null,
       },
     };
   }

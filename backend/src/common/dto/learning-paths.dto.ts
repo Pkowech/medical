@@ -190,6 +190,42 @@ export class CreateLearningPathDto {
   @IsEnum(LearningPathType)
   type?: LearningPathType;
 
+  @ApiPropertyOptional({ description: 'Granular progression stages', isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetProgressionStages?: string[];
+
+  @ApiPropertyOptional({ description: 'Healthcare field' })
+  @IsOptional()
+  @IsString()
+  healthcareField?: string;
+
+  @ApiPropertyOptional({ description: 'Academic programme ID' })
+  @IsOptional()
+  @IsString()
+  programmeId?: string;
+
+  @ApiPropertyOptional({ description: 'Institution ID' })
+  @IsOptional()
+  @IsString()
+  institutionId?: string;
+
+  @ApiPropertyOptional({ description: 'Jurisdiction' })
+  @IsOptional()
+  @IsString()
+  jurisdiction?: string;
+
+  @ApiPropertyOptional({ description: 'Configurable examination definition ID' })
+  @IsOptional()
+  @IsString()
+  examinationId?: string;
+
+  @ApiPropertyOptional({ description: 'Versioned examination blueprint ID' })
+  @IsOptional()
+  @IsString()
+  examinationBlueprintId?: string;
+
   @ApiProperty({ enum: LearningPathCategory, description: 'Path category' })
   @IsEnum(LearningPathCategory)
   category!: LearningPathCategory;
@@ -270,6 +306,55 @@ export class UpdateLearningPathDto {
   @IsArray()
   @IsIn(CAREER_STAGES, { each: true })
   targetCareerStages?: string[];
+
+  @ApiPropertyOptional({
+    enum: LearningPathType,
+    description: 'Learning path type',
+  })
+  @IsOptional()
+  @IsEnum(LearningPathType)
+  type?: LearningPathType;
+
+  @ApiPropertyOptional({ description: 'Granular progression stages', isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetProgressionStages?: string[];
+
+  @ApiPropertyOptional({ description: 'Healthcare field' })
+  @IsOptional()
+  @IsString()
+  healthcareField?: string;
+
+  @ApiPropertyOptional({ description: 'Academic programme ID' })
+  @IsOptional()
+  @IsString()
+  programmeId?: string;
+
+  @ApiPropertyOptional({ description: 'Institution ID' })
+  @IsOptional()
+  @IsString()
+  institutionId?: string;
+
+  @ApiPropertyOptional({ description: 'Jurisdiction' })
+  @IsOptional()
+  @IsString()
+  jurisdiction?: string;
+
+  @ApiPropertyOptional({ description: 'Prerequisites' })
+  @IsOptional()
+  @IsObject()
+  prerequisites?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: 'Configurable examination definition ID' })
+  @IsOptional()
+  @IsString()
+  examinationId?: string;
+
+  @ApiPropertyOptional({ description: 'Versioned examination blueprint ID' })
+  @IsOptional()
+  @IsString()
+  examinationBlueprintId?: string;
 
   @ApiPropertyOptional({
     description: 'Path structure with phases and modules',

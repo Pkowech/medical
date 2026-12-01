@@ -63,6 +63,37 @@ export class ExamPaperService {
         );
       }
     }
+    if (data.examinationId) {
+      const examination = await this.prisma.examinationDefinition.findUnique({
+        where: { id: data.examinationId },
+        select: { id: true, isActive: true },
+      });
+      if (!examination) {
+        throw new NotFoundException(`Examination ${data.examinationId} not found`);
+      }
+      if (!examination.isActive) {
+        throw new BadRequestException('The selected examination is inactive');
+      }
+    }
+    if (data.examinationBlueprintId) {
+      const blueprint = await this.prisma.examinationBlueprint.findUnique({
+        where: { id: data.examinationBlueprintId },
+        select: { id: true, examinationId: true, publicationStatus: true },
+      });
+      if (!blueprint) {
+        throw new NotFoundException(
+          `Examination blueprint ${data.examinationBlueprintId} not found`,
+        );
+      }
+      if (
+        data.examinationId &&
+        blueprint.examinationId !== data.examinationId
+      ) {
+        throw new BadRequestException(
+          'The blueprint does not belong to the selected examination',
+        );
+      }
+    }
 
     return this.prisma.$transaction(async (tx) => {
       let quizId = data.quizId;
@@ -109,6 +140,8 @@ export class ExamPaperService {
           status: data.status ?? 'draft',
           sourceMaterialId: data.sourceMaterialId,
           markingSchemeId: data.markingSchemeId,
+          examinationId: data.examinationId,
+          examinationBlueprintId: data.examinationBlueprintId,
         },
         include: {
           quiz: {

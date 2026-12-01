@@ -217,6 +217,25 @@ export class ProgressTrackingDto {
 }
 
 export class CreateLearningGoalDto extends BaseGoalDto {
+  @ApiPropertyOptional({ enum: ['strategic', 'competency', 'activity'] })
+  @IsOptional()
+  @IsEnum(['strategic', 'competency', 'activity'])
+  goalPurpose?: 'strategic' | 'competency' | 'activity';
+
+  @ApiPropertyOptional({ description: 'Configurable examination definition ID' })
+  @IsOptional()
+  @IsString()
+  examinationId?: string;
+
+  @ApiPropertyOptional({ description: 'Examination blueprint version ID' })
+  @IsOptional()
+  @IsString()
+  examinationBlueprintId?: string;
+
+  @ApiPropertyOptional({ description: 'Competency or clinical evidence reference' })
+  @IsOptional()
+  @IsObject()
+  competencyEvidence?: Record<string, unknown>;
   @ApiPropertyOptional({
     description: 'Additional metadata',
     type: 'object',

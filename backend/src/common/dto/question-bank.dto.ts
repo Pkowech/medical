@@ -433,6 +433,14 @@ export class CreateExamPaperDto {
   @IsUUID()
   @IsOptional()
   markingSchemeId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  examinationId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  examinationBlueprintId?: string;
 }
 
 export class UpdateExamPaperDto {
@@ -492,6 +500,14 @@ export class UpdateExamPaperDto {
   @IsUUID()
   @IsOptional()
   markingSchemeId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  examinationId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  examinationBlueprintId?: string;
 }
 
 export class UpdateQuestionBankDto {
