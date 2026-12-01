@@ -73,6 +73,51 @@ const getDrivePreviewUrl = (fileId?: string): string | undefined => {
   return fileUrl ? `${fileUrl.replace(/\/view$/, '')}/preview` : undefined;
 };
 
+type MaterialPreviewKind = 'pdf' | 'video' | 'drive-embed' | 'other';
+
+const resolveMaterialPreviewKind = (
+  material: Material | null | undefined
+): MaterialPreviewKind => {
+  if (!material) return 'other';
+
+  const driveMimeType = material.metadata?.driveMimeType?.toLowerCase() || '';
+  const isVideo =
+    material.type?.toLowerCase().includes('video') ||
+    material.contentType?.toLowerCase().includes('video') ||
+    driveMimeType.startsWith('video/') ||
+    material.url?.includes('youtube.com') ||
+    material.url?.includes('youtu.be');
+  if (isVideo) return 'video';
+
+  if (
+    material.metadata?.sourceProvider === 'google-drive' &&
+    material.metadata.deliveryMode === 'drive-embed'
+  ) {
+    return 'drive-embed';
+  }
+
+  const officeMimeTypes = new Set([
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ]);
+  const isPdf =
+    material.type?.toLowerCase() === 'pdf' ||
+    material.contentType?.toLowerCase() === 'application/pdf' ||
+    material.file?.mimetype?.toLowerCase() === 'application/pdf' ||
+    material.previewFile?.mimetype?.toLowerCase() === 'application/pdf' ||
+    Boolean(material.previewFileUrl) ||
+    Boolean(material.metadata?.drivePreviewFileId) ||
+    [material.fileUrl, material.url].some(url =>
+      url?.split('?')[0].toLowerCase().endsWith('.pdf')
+    ) ||
+    driveMimeType === 'application/pdf' ||
+    driveMimeType.startsWith('application/vnd.google-apps.') ||
+    officeMimeTypes.has(driveMimeType);
+  return isPdf ? 'pdf' : 'other';
+};
+
 export const MaterialPreviewModal = ({
   materialId,
   isOpen,
@@ -102,6 +147,7 @@ export const MaterialPreviewModal = ({
   const viewerRef = useRef<HTMLDivElement>(null);
   const trackedViewKeyRef = useRef<string | null>(null);
   const viewedPdfPagesRef = useRef(new Set<number>());
+  const fallbackMaterialRef = useRef(fallbackMaterial);
   const hadInlineOpenRef = useRef(false);
   const previousHeaderRef = useRef<PageHeader | null>(null);
   const immersiveOwner = useId();
@@ -153,6 +199,10 @@ export const MaterialPreviewModal = ({
   useEffect(() => {
     if (!isOpen) setIsHeaderCollapsed(false);
   }, [isOpen]);
+
+  useEffect(() => {
+    fallbackMaterialRef.current = fallbackMaterial;
+  }, [fallbackMaterial]);
 
   useEffect(() => {
     if (!inline || !isOpen || !material) return;
@@ -234,7 +284,7 @@ export const MaterialPreviewModal = ({
         if (!userId || !topicId) return false;
         const cached = await offlineService.getOfflineMaterial(userId, topicId, materialId);
         if (!cached || !isActive || (controller.signal.aborted && !didTimeout)) return false;
-        const data: Material = fallbackMaterial ?? {
+        const data: Material = fallbackMaterialRef.current ?? {
           id: cached.materialId,
           materialId: cached.materialId,
           title: cached.title,
@@ -268,21 +318,8 @@ export const MaterialPreviewModal = ({
         window.clearTimeout(timeoutId);
         timeoutId = window.setTimeout(abortOnTimeout, MATERIAL_CONTENT_TIMEOUT_MS);
         const driveMimeType = data.metadata?.driveMimeType || '';
-        const isDriveOfficeDocument = [
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.ms-powerpoint',
-          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        ].includes(driveMimeType);
-        const isPdf =
-          data.type?.toLowerCase() === 'pdf' ||
-          Boolean(data.previewFileUrl) ||
-          data.fileUrl?.toLowerCase().split('?')[0].endsWith('.pdf') ||
-          Boolean(data.metadata?.drivePreviewFileId) ||
-          driveMimeType === 'application/pdf' ||
-          driveMimeType.startsWith('application/vnd.google-apps.') ||
-          isDriveOfficeDocument;
-        if (isPdf) {
+        const previewKind = resolveMaterialPreviewKind(data);
+        if (previewKind === 'pdf') {
           const content = await materialService.getMaterialPreviewContent(
             materialId,
             controller.signal
@@ -309,7 +346,7 @@ export const MaterialPreviewModal = ({
         if (controller.signal.aborted && !didTimeout) return;
         if (didTimeout) {
           if (!(await loadCachedPdf()) && isActive) {
-            if (fallbackMaterial) setMaterial(fallbackMaterial);
+            if (fallbackMaterialRef.current) setMaterial(fallbackMaterialRef.current);
             setPreviewError(
               'This preview took too long to load. Check your connection and try again.'
             );
@@ -337,7 +374,7 @@ export const MaterialPreviewModal = ({
             'The preview service could not retrieve this material. Try again later or ask the instructor to check file access and storage.'
           );
         } else if (!(await loadCachedPdf()) && isActive) {
-          if (fallbackMaterial) setMaterial(fallbackMaterial);
+          if (fallbackMaterialRef.current) setMaterial(fallbackMaterialRef.current);
           setPreviewError('Unable to load this material preview.');
         }
       } finally {
@@ -353,7 +390,7 @@ export const MaterialPreviewModal = ({
       controller.abort();
       if (temporaryDriveUrl) URL.revokeObjectURL(temporaryDriveUrl);
     };
-  }, [isOpen, materialId, topicId, userId, fallbackMaterial, retryAttempt]);
+  }, [isOpen, materialId, topicId, userId, fallbackMaterial?.id, retryAttempt]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -379,36 +416,15 @@ export const MaterialPreviewModal = ({
     );
   }, [isOpen, material, materialId, studySessionId, trackAction, XAPI_VERBS, xapiContext]);
 
-  const isVideo =
-    material?.type?.toLowerCase().includes('video') ||
-    material?.contentType?.toLowerCase().includes('video') ||
-    material?.url?.includes('youtube.com') ||
-    material?.url?.includes('youtu.be');
+  const previewKind = resolveMaterialPreviewKind(material);
+  const isVideo = previewKind === 'video';
   const computePercent = useCallback(() => {
-    const isPdf =
-      material?.type?.toLowerCase() === 'pdf' ||
-      material?.contentType?.toLowerCase() === 'application/pdf' ||
-      material?.metadata?.driveMimeType?.toLowerCase() === 'application/pdf' ||
-      material?.file?.mimetype?.toLowerCase() === 'application/pdf' ||
-      material?.previewFile?.mimetype?.toLowerCase() === 'application/pdf';
-    if (isPdf && pdfNumPages && pdfNumPages > 0) {
+    if (previewKind === 'pdf' && pdfNumPages && pdfNumPages > 0) {
       return Math.min(100, Math.round((pdfPagesViewed / pdfNumPages) * 100));
     }
     if (isVideo) return Math.min(100, videoProgressPercent);
     return 0;
-  }, [
-    isVideo,
-    material?.contentType,
-    material?.file?.mimetype,
-    material?.metadata?.driveMimeType,
-    material?.previewFile?.mimetype,
-    material?.type,
-    pdfNumPages,
-    pdfPagesViewed,
-    topicId,
-    unitId,
-    videoProgressPercent,
-  ]);
+  }, [isVideo, pdfNumPages, pdfPagesViewed, previewKind, videoProgressPercent]);
 
   const { startTracking, stopTracking, markComplete, currentPercent } = useMaterialProgressTracker({
     materialId: material?.id,
@@ -568,15 +584,37 @@ export const MaterialPreviewModal = ({
       ? `${URLS.API_BASE}${effectiveUrl.replace(/^\/api/, '')}`
       : effectiveUrl;
     const drivePreviewUrl = getDrivePreviewUrl(material.metadata?.driveFileId);
-    const isPdfRenderable =
-      Boolean(pdfContent) ||
-      material.type?.toLowerCase() === 'pdf' ||
-      Boolean(material.previewFileUrl) ||
-      [material.fileUrl, material.url].some(url =>
-        url?.split('?')[0].toLowerCase().endsWith('.pdf')
-      ) ||
-      material.metadata?.driveMimeType === 'application/pdf' ||
-      material.metadata?.driveMimeType?.startsWith('application/vnd.google-apps.');
+    const isPdfRenderable = Boolean(pdfContent) || previewKind === 'pdf';
+
+    if (
+      previewKind === 'drive-embed' &&
+      drivePreviewUrl &&
+      !isVideo
+    ) {
+      return (
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <iframe
+            title={material.title}
+            src={drivePreviewUrl}
+            className="min-h-[16rem] w-full flex-1 border-0 bg-background"
+            loading="eager"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="autoplay"
+          />
+          <div className="shrink-0 border-t bg-card px-4 py-2 text-right text-xs text-muted-foreground">
+            Preview not loading?{' '}
+            <a
+              href={getDriveFileUrl(material.metadata?.driveFileId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open in Drive
+            </a>
+          </div>
+        </div>
+      );
+    }
 
     if (isVideo && resolvedEffectiveUrl) {
       return (

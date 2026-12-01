@@ -2996,10 +2996,10 @@ export class MaterialsService {
           ? (material.metadata as Record<string, unknown>)
           : {};
       if (metadata.sourceProvider === 'google-drive') {
-        const driveAuthUserId =
-          typeof metadata.driveAuthUserId === 'string'
-            ? metadata.driveAuthUserId
-            : undefined;
+        const driveAuthUserId = await this.resolveDriveAuthUserId(
+          metadata,
+          material.userId,
+        );
         const previewFileId =
           typeof metadata.drivePreviewFileId === 'string'
             ? metadata.drivePreviewFileId
@@ -3090,6 +3090,26 @@ export class MaterialsService {
     }
   }
 
+  private async resolveDriveAuthUserId(
+    metadata: Record<string, unknown>,
+    materialOwnerId: string | null,
+  ): Promise<string | undefined> {
+    if (
+      typeof metadata.driveAuthUserId === 'string' &&
+      metadata.driveAuthUserId
+    ) {
+      return metadata.driveAuthUserId;
+    }
+
+    if (!materialOwnerId) {
+      return undefined;
+    }
+
+    return (await this.googleDrive.isUserConnected(materialOwnerId))
+      ? materialOwnerId
+      : undefined;
+  }
+
   async getMaterialFileContent(
     materialId: string,
     userId: string,
@@ -3121,13 +3141,13 @@ export class MaterialsService {
       typeof metadata.driveFileName === 'string'
         ? metadata.driveFileName
         : material.title;
-    const driveAuthUserId =
-      typeof metadata.driveAuthUserId === 'string'
-        ? metadata.driveAuthUserId
-        : undefined;
     if (!driveFileId || !driveMimeType) {
       throw new NotFoundException('Drive material metadata is incomplete.');
     }
+    const driveAuthUserId = await this.resolveDriveAuthUserId(
+      metadata,
+      material.userId,
+    );
 
     const content = await this.googleDrive.downloadFile(
       driveFileId,
