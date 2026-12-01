@@ -109,6 +109,7 @@ message Goal {
   string created_at = 9; // NaiveDateTime
   string start_date = 10; // NaiveDateTime
   int32 streak_count = 11;
+  string lifecycle_status = 12;
 }
 
 message LearningGoalAnalytics {

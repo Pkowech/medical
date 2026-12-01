@@ -4,8 +4,8 @@ export interface LearningGoal {
   description: string;
   type: string;
   category: string;
-  status: string;
-  priority: string;
+  status: 'planned' | 'active' | 'paused' | 'completed' | 'cancelled' | 'abandoned' | 'expired' | 'blocked';
+  priority: 'low' | 'medium' | 'high' | 'critical';
   targetCriteria: {
     type: string;
     targetValue: number | string;

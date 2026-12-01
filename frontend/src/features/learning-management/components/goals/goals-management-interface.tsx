@@ -73,6 +73,10 @@ export const GoalsManagementInterface: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [recommendationToAccept, setRecommendationToAccept] = useState<Partial<LearningGoal> | null>(null);
   const [goalToEdit, setGoalToEdit] = useState<LearningGoal | null>(null);
+  const [progressGoal, setProgressGoal] = useState<LearningGoal | null>(null);
+  const [progressValue, setProgressValue] = useState('');
+  const [progressNotes, setProgressNotes] = useState('');
+  const [goalAnalytics, setGoalAnalytics] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -112,7 +116,7 @@ export const GoalsManagementInterface: React.FC = () => {
       }
       setGoals(
         activeTab === 'active'
-          ? data.filter(goal => ['active', 'inProgress', 'notStarted'].includes(goal.status))
+          ? data.filter(goal => ['active', 'planned', 'blocked'].includes(goal.status))
           : data,
       );
       setGoalsLoadError(false);
@@ -165,6 +169,49 @@ export const GoalsManagementInterface: React.FC = () => {
       }
     } catch (error) {
       console.error('Error updating goal progress:', error);
+    }
+  };
+
+  const deleteGoal = async (goal: LearningGoal) => {
+    if (!window.confirm(`Delete "${goal.title}"?`)) return;
+    try {
+      await apiService.delete(`/learning-goals/${goal.id}`);
+      await Promise.all([fetchGoals(), fetchAnalytics()]);
+    } catch (error) {
+      console.error('Error deleting goal:', error);
+    }
+  };
+
+  const changeLifecycle = async (goal: LearningGoal, status: 'active' | 'paused' | 'completed' | 'cancelled') => {
+    const endpoint =
+      status === 'active' ? 'start'
+      : status === 'paused' ? 'pause'
+      : status === 'completed' ? 'complete'
+      : 'abandon';
+    try {
+      await apiService.post(`/learning-goals/${goal.id}/${endpoint}`);
+      await Promise.all([fetchGoals(), fetchAnalytics()]);
+    } catch (error) {
+      console.error(`Error changing goal lifecycle to ${status}:`, error);
+    }
+  };
+
+  const viewGoalAnalytics = async (goal: LearningGoal) => {
+    try {
+      const response = await apiService.get<{ data: Record<string, unknown> } | Record<string, unknown>>(
+        `/learning-goals/${goal.id}/analytics`,
+      );
+      const payload = response.data as
+        | { data: Record<string, unknown> }
+        | Record<string, unknown>;
+      const data =
+        payload && typeof payload === 'object' && 'data' in payload
+          ? (payload.data as Record<string, unknown>)
+          : (payload as Record<string, unknown>);
+      setGoalAnalytics(data);
+    } catch (error) {
+      console.error('Error fetching goal analytics:', error);
+      setGoalAnalytics({ error: 'Goal analytics could not be loaded.' });
     }
   };
 
@@ -430,29 +477,61 @@ export const GoalsManagementInterface: React.FC = () => {
               >
                 <Edit className="w-4 h-4" />
               </button>
-              <button type="button" title="Delete goal" aria-label="Delete goal" className="p-2 text-muted-foreground hover:text-red-600 transition-colors">
+              <button type="button" title="Delete goal" aria-label="Delete goal" onClick={() => void deleteGoal(goal)} className="p-2 text-muted-foreground hover:text-red-600 transition-colors">
                 <Trash2 className="w-4 h-4" />
               </button>
-              <button type="button" title="View analytics" aria-label="View goal analytics" className="p-2 text-muted-foreground hover:text-green-600 transition-colors">
+              <button type="button" title="View analytics" aria-label="View goal analytics" onClick={() => void viewGoalAnalytics(goal)} className="p-2 text-muted-foreground hover:text-green-600 transition-colors">
                 <BarChart3 className="w-4 h-4" />
               </button>
             </div>
 
             <div className="flex space-x-2">
+              {goal.status === 'planned' && (
+                <button
+                  onClick={() => void changeLifecycle(goal, 'active')}
+                  className="px-3 py-1 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 transition-colors"
+                >
+                  Start
+                </button>
+              )}
               {goal.status === 'active' && (
+                <>
+                  <button
+                    onClick={() => void changeLifecycle(goal, 'paused')}
+                    className="px-3 py-1 bg-amber-100 text-amber-800 rounded text-sm"
+                  >
+                    Pause
+                  </button>
+                  <button
+                    onClick={() => void changeLifecycle(goal, 'completed')}
+                    className="px-3 py-1 bg-green-100 text-green-800 rounded text-sm"
+                  >
+                    Complete
+                  </button>
+                  <button
+                    onClick={() => void changeLifecycle(goal, 'cancelled')}
+                    className="px-3 py-1 bg-muted text-muted-foreground rounded text-sm"
+                  >
+                    Abandon
+                  </button>
                 <button
                   onClick={() => {
-                    const newValue = prompt(
-                      'Enter progress value:',
-                      goal.targetCriteria?.currentValue?.toString() || '0'
-                    );
-                    if (newValue !== null) {
-                      updateGoalProgress(goal.id, parseFloat(newValue));
-                    }
+                    setProgressGoal(goal);
+                    setProgressValue(String(goal.targetCriteria?.currentValue ?? 0));
+                    setProgressNotes('');
                   }}
                   className="px-3 py-1 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 transition-colors"
                 >
                   Update Progress
+                </button>
+                </>
+              )}
+              {goal.status === 'paused' && (
+                <button
+                  onClick={() => void changeLifecycle(goal, 'active')}
+                  className="px-3 py-1 bg-indigo-600 text-white rounded text-sm"
+                >
+                  Resume
                 </button>
               )}
             </div>
@@ -656,6 +735,62 @@ export const GoalsManagementInterface: React.FC = () => {
           />
         </div>
       </div>
+
+      {progressGoal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h3 className="text-lg font-bold">Update progress</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{progressGoal.title}</p>
+            <label className="mt-4 block text-sm font-medium">
+              Current value
+              <input
+                type="number"
+                min="0"
+                value={progressValue}
+                onChange={(event) => setProgressValue(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+            <label className="mt-3 block text-sm font-medium">
+              Notes
+              <textarea
+                value={progressNotes}
+                onChange={(event) => setProgressNotes(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setProgressGoal(null)} className="rounded-lg px-4 py-2 text-sm">Cancel</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const value = Number(progressValue);
+                  if (!Number.isFinite(value) || value < 0) return;
+                  await updateGoalProgress(progressGoal.id, value, progressNotes);
+                  setProgressGoal(null);
+                }}
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+              >
+                Save progress
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {goalAnalytics && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-xl">
+            <h3 className="text-lg font-bold">Goal analytics</h3>
+            <pre className="mt-4 max-h-80 overflow-auto rounded-lg bg-muted p-4 text-xs">
+              {JSON.stringify(goalAnalytics, null, 2)}
+            </pre>
+            <div className="mt-5 flex justify-end">
+              <button type="button" onClick={() => setGoalAnalytics(null)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <GoalCreationWizard 
         isOpen={showCreateModal}

@@ -7,7 +7,7 @@
 //! The module is designed to integrate with web frameworks (Actix-web, Axum)
 //! and PostgreSQL databases via ORM clients (sqlx, prisma-client-rust).
 
-use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use sqlx::{PgPool, Row};
 use std::collections::HashMap;
 
@@ -1451,6 +1451,7 @@ pub struct Goal {
     pub user_id: String,
     pub title: String,
     pub status: ProgressStatus,
+    pub lifecycle_status: Option<String>,
     pub category: String,
     pub priority: String,
     pub target_date: Option<NaiveDate>,
@@ -1546,6 +1547,29 @@ pub struct PerformanceMetricsResult {
 ///
 /// # Returns
 /// * `Result<GoalResult>` - Goal analytics or error
+fn normalized_lifecycle(goal: &Goal) -> Option<String> {
+    goal.lifecycle_status
+        .as_deref()
+        .map(|value| value.chars().filter(|c| *c != '-' && *c != '_').collect::<String>().to_lowercase())
+}
+
+fn is_completed_goal(goal: &Goal) -> bool {
+    match normalized_lifecycle(goal).as_deref() {
+        Some("completed") => true,
+        Some(_) => false,
+        None => goal.status == ProgressStatus::Completed,
+    }
+}
+
+fn is_active_goal(goal: &Goal) -> bool {
+    match normalized_lifecycle(goal).as_deref() {
+        Some("active") => true,
+        Some("planned") | Some("paused") | Some("completed") | Some("cancelled")
+        | Some("abandoned") | Some("expired") | Some("blocked") => false,
+        _ => matches!(goal.status, ProgressStatus::Active | ProgressStatus::InProgress),
+    }
+}
+
 pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalResult> {
     if user_id.is_empty() {
         return Err(AnalyticsError::InvalidUserId);
@@ -1554,22 +1578,19 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
     let user_goals: Vec<&Goal> = goals.iter().filter(|g| g.user_id == user_id).collect();
 
     let total_goals = user_goals.len();
-    let active_goals = user_goals
-        .iter()
-        .filter(|g| g.status == ProgressStatus::Active)
-        .count();
+    let active_goals = user_goals.iter().filter(|g| is_active_goal(g)).count();
     let completed_goals = user_goals
         .iter()
-        .filter(|g| g.status == ProgressStatus::Completed)
+        .filter(|g| is_completed_goal(g))
         .count();
 
-    let now = Local::now().naive_local();
+    let today = Utc::now().date_naive();
     let overdue_goals = user_goals
         .iter()
         .filter(|g| {
-            g.status == ProgressStatus::Active
+            is_active_goal(g)
                 && g.target_date.is_some()
-                && g.target_date.unwrap().and_hms_opt(0, 0, 0).unwrap() < now
+                && g.target_date.unwrap() < today
         })
         .count();
 
@@ -1586,7 +1607,7 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
 
     let streak_goals: Vec<&Goal> = user_goals
         .iter()
-        .filter(|g| g.streak_count > 0)
+        .filter(|g| is_active_goal(g) && g.streak_count > 0)
         .copied()
         .collect();
     let current_streak = streak_goals
@@ -1594,7 +1615,8 @@ pub fn calculate_goal_analytics(goals: &[Goal], user_id: &str) -> Result<GoalRes
         .map(|g| g.streak_count)
         .max()
         .unwrap_or(0);
-    let longest_streak = user_goals.iter().map(|g| g.streak_count).max().unwrap_or(0);
+    // streak_count is a stored current streak, not historical best data.
+    let longest_streak = 0;
 
     let streak_goal_ids = streak_goals.iter().map(|g| g.id.clone()).collect();
 
@@ -1737,7 +1759,7 @@ fn calculate_average_completion_time(goals: &[&Goal]) -> f32 {
     let completed_with_dates: Vec<&Goal> = goals
         .iter()
         .filter(|g| {
-            g.status == ProgressStatus::Completed
+            is_completed_goal(g)
                 && g.completed_at.is_some()
                 && (g.start_date.is_some()
                     || g.created_at
@@ -1783,14 +1805,14 @@ where
 
 /// Calculates upcoming deadlines
 fn calculate_upcoming_deadlines(goals: &[&Goal], limit: usize) -> Vec<UpcomingDeadline> {
-    let today = Local::now().naive_local().date();
+    let today = Utc::now().date_naive();
 
     let mut deadlines: Vec<UpcomingDeadline> = goals
         .iter()
         .filter(|g| {
-            g.status == ProgressStatus::Active
+            is_active_goal(g)
                 && g.target_date.is_some()
-                && g.target_date.unwrap() > today
+                && g.target_date.unwrap() >= today
         })
         .map(|g| UpcomingDeadline {
             goal_id: g.id.clone(),
@@ -1904,6 +1926,64 @@ pub fn calculate_performance_score(
 mod tests {
     use super::*;
     use chrono::Duration;
+
+    #[test]
+    fn goal_analytics_uses_lifecycle_and_utc_boundaries() {
+        let today = Utc::now().date_naive();
+        let goals = vec![
+            Goal {
+                id: "overdue".into(),
+                user_id: "user-1".into(),
+                title: "Overdue".into(),
+                status: ProgressStatus::Completed,
+                lifecycle_status: Some("active".into()),
+                category: "study".into(),
+                priority: "high".into(),
+                target_date: Some(today - Duration::days(1)),
+                completed_at: None,
+                created_at: today.and_hms_opt(0, 0, 0).unwrap(),
+                start_date: None,
+                streak_count: 4,
+            },
+            Goal {
+                id: "today".into(),
+                user_id: "user-1".into(),
+                title: "Due today".into(),
+                status: ProgressStatus::InProgress,
+                lifecycle_status: None,
+                category: "study".into(),
+                priority: "low".into(),
+                target_date: Some(today),
+                completed_at: None,
+                created_at: today.and_hms_opt(0, 0, 0).unwrap(),
+                start_date: None,
+                streak_count: 0,
+            },
+            Goal {
+                id: "completed".into(),
+                user_id: "user-1".into(),
+                title: "Done".into(),
+                status: ProgressStatus::Active,
+                lifecycle_status: Some("completed".into()),
+                category: "study".into(),
+                priority: "low".into(),
+                target_date: Some(today + Duration::days(2)),
+                completed_at: Some(today.and_hms_opt(1, 0, 0).unwrap()),
+                created_at: today.and_hms_opt(0, 0, 0).unwrap(),
+                start_date: Some(today.and_hms_opt(0, 0, 0).unwrap()),
+                streak_count: 99,
+            },
+        ];
+
+        let analytics = calculate_goal_analytics(&goals, "user-1").unwrap();
+        assert_eq!(analytics.active_goals, 2);
+        assert_eq!(analytics.completed_goals, 1);
+        assert_eq!(analytics.overdue_goals, 1);
+        assert_eq!(analytics.current_streak, 4);
+        assert_eq!(analytics.longest_streak, 0);
+        assert_eq!(analytics.upcoming_deadlines.len(), 1);
+        assert_eq!(analytics.upcoming_deadlines[0].days_remaining, 0);
+    }
 
     #[test]
     fn daily_streak_uses_utc_days_and_accepts_activity_from_yesterday() {

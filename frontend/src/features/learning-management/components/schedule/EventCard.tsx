@@ -50,6 +50,10 @@ export function EventCard({
     : event.completed
       ? 'Mark as incomplete'
       : 'Mark as complete';
+  const canManageAppointment =
+    event.sourceType === 'appointment' ||
+    event.sourceType === 'generated' ||
+    event.sourceType === undefined;
 
   return (
     <div
@@ -67,6 +71,11 @@ export function EventCard({
             {event.title}
           </h3>
           <div className="flex gap-2 flex-wrap mt-1">
+            {event.sourceType && (
+              <Badge variant="outline" className="text-xs">
+                {event.sourceType.replace('_', ' ')}
+              </Badge>
+            )}
             {/* Priority Badge */}
             <Badge className={`text-xs ${getPriorityColor(event.priority)}`}>
               {formatPriority(event.priority)}
@@ -104,7 +113,7 @@ export function EventCard({
         </div>
 
         {/* Completion Button */}
-        {onToggleCompletion && event.status !== 'cancelled' && (
+        {onToggleCompletion && canManageAppointment && event.status !== 'cancelled' && (
           <button
             type="button"
             onClick={() => onToggleCompletion(event)}
@@ -196,22 +205,22 @@ export function EventCard({
       {/* Actions */}
       {showDetails && (
         <div className="flex gap-2 border-t pt-3 mt-3">
-          <Button
+          {canManageAppointment && <Button
             size="sm"
             variant="outline"
             onClick={() => onEdit(event)}
             className="text-xs"
           >
             Edit
-          </Button>
-          <Button
+          </Button>}
+          {canManageAppointment && <Button
             size="sm"
             variant="destructive"
             onClick={() => onDelete(event)}
             className="text-xs"
           >
             {event.isRecurring ? 'Delete series' : 'Delete'}
-          </Button>
+          </Button>}
         </div>
       )}
     </div>

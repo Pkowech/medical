@@ -14,6 +14,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
 export class CreateEventDto {
+  @ApiPropertyOptional({ description: 'Stable identity for generated or externally projected events' })
+  @IsString()
+  @IsOptional()
+  sourceKey?: string;
   @ApiProperty({ description: 'Title of the event' })
   @IsString()
   @IsNotEmpty()
@@ -147,6 +151,10 @@ export class CreateEventDto {
 }
 
 export class UpdateEventDto {
+  @ApiPropertyOptional({ description: 'Stable identity for generated or externally projected events' })
+  @IsString()
+  @IsOptional()
+  sourceKey?: string;
   @ApiPropertyOptional({ description: 'Title of the event' })
   @IsString()
   @IsOptional()

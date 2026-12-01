@@ -18,6 +18,8 @@ import { LearningPathProgressService } from '../services/learning-path-progress.
 import { LearningPathEligibilityService } from '../services/learning-path-eligibility.service';
 import { LearningPathsService } from '../services/learning-paths.service';
 import { LearningService } from '../services/learning.service';
+import { AcademicPlanningService } from '../services/academic-planning.service';
+import { AcademicPlanningController } from '../controllers/academic-planning.controller';
 
 import { XapiListeners } from '../listeners/xapi.listeners';
 
@@ -34,10 +36,12 @@ import { XapiListeners } from '../listeners/xapi.listeners';
     LearningController,
     LearningPathsController,
     LearningGoalsController,
+    AcademicPlanningController,
     XapiController,
   ],
   providers: [
     LearningGoalsService,
+    AcademicPlanningService,
     LearningPathEventsService,
     LearningPathIntegrationService,
     ProgressService,
@@ -51,6 +55,7 @@ import { XapiListeners } from '../listeners/xapi.listeners';
   ],
   exports: [
     LearningGoalsService,
+    AcademicPlanningService,
     LearningPathEventsService,
     LearningPathIntegrationService,
     ProgressService,

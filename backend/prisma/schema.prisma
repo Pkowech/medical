@@ -1774,6 +1774,7 @@ model LearningGoal {
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   status                  ProgressStatus         @default(notStarted)
+  lifecycleStatus         GoalLifecycleStatus    @default(planned)
   estimatedRemainingHours Float?                 @map("estimated_remaining_hours")
   escalationLevel         Int                    @default(0) @map("escalation_level")
   lastEscalatedAt         DateTime?              @map("last_escalated_at")
@@ -1805,6 +1806,10 @@ model LearningGoalProgress {
   id             String         @id @default(uuid())
   learningGoalId String         @map("learning_goal_id")
   userId         String         @map("user_id")
+  idempotencyKey String?        @unique @map("idempotency_key")
+  entryType      String?        @map("entry_type")
+  notes          String?
+  metadata       Json?
   status         ProgressStatus @default(notStarted)
   progress       Float          @default(0)
   completedAt    DateTime?      @map("completed_at")
@@ -1885,6 +1890,7 @@ model StudyEvent {
 
 model ScheduleEvent {
   id                String   @id @default(uuid())
+  sourceKey         String?  @unique @map("source_key")
   userId            String?  @map("user_id")
   title             String
   description       String?
@@ -3192,6 +3198,17 @@ enum GoalStatus {
   paused
   cancelled
   expired
+}
+
+enum GoalLifecycleStatus {
+  planned
+  active
+  paused
+  completed
+  cancelled
+  abandoned
+  expired
+  blocked
 }
 
 enum UserActivityType {

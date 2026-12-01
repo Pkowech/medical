@@ -1,6 +1,7 @@
 // backend/src/modules/education/events/services/events.service.ts
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -11,6 +12,7 @@ import { ScheduleEvent } from '@prisma/client';
 import {
   findOverlappingEvent,
   isValidEventWindow,
+  validateRecurrencePattern,
 } from '../utils/event-window';
 
 @Injectable()
@@ -29,8 +31,29 @@ export class EventsService {
         'The event end time must be after its start time.',
       );
     }
-
     await this.validateRelatedResources(userId, data);
+    try {
+      validateRecurrencePattern(
+        data.isRecurring ?? false,
+        data.recurrencePattern,
+        date,
+      );
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid recurrence pattern.',
+      );
+    }
+    if (typeof data.sourceKey === 'string' && data.sourceKey.trim()) {
+      const existing = await this.prisma.scheduleEvent.findUnique({
+        where: { sourceKey: data.sourceKey.trim() },
+      });
+      if (existing) {
+        if (existing.userId !== userId) {
+          throw new ForbiddenException('This generated event belongs to another user.');
+        }
+        return existing;
+      }
+    }
 
     const overlappingEvents = await this.prisma.scheduleEvent.findMany({
       where: {
@@ -45,16 +68,19 @@ export class EventsService {
     const conflict = findOverlappingEvent(overlappingEvents, date, endDate);
     if (conflict) {
       throw new BadRequestException(
-        `This session overlaps with "${conflict.title}" scheduled for ${conflict.date.toISOString()}.`,
+        `This session overlaps with "${(conflict as typeof conflict & { title: string }).title}" scheduled for ${conflict.date.toISOString()}.`,
       );
     }
     const status = data.status ?? (data.completed ? 'completed' : 'pending');
     const completed =
       data.status === undefined ? (data.completed ?? false) : status === 'completed';
 
-    return this.prisma.scheduleEvent.create({
-      data: {
+    const createData = {
         userId,
+        sourceKey:
+          typeof data.sourceKey === 'string' && data.sourceKey.trim()
+            ? data.sourceKey.trim()
+            : undefined,
         title: data.title,
         description: data.description,
         date,
@@ -69,7 +95,8 @@ export class EventsService {
         category: data.category ?? 'academic',
         color: data.color ?? '#6366F1',
         isRecurring: data.isRecurring ?? false,
-        recurrencePattern: data.recurrencePattern,
+        recurrencePattern:
+          data.isRecurring ? data.recurrencePattern : null,
         reminders: data.reminders ?? [15, 1440],
         attendees: data.attendees ?? [],
         metadata: data.metadata,
@@ -79,8 +106,38 @@ export class EventsService {
         unitId: data.unitId,
         goalId: data.goalId,
         studySessionId: data.studySessionId,
-      },
-    });
+      };
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      return (this.prisma as any).$transaction(
+        async (tx: any) => {
+          const concurrentEvents = await tx.scheduleEvent.findMany({
+            where: {
+              OR: [{ userId }, { userId: null }],
+              date: { lt: endDate },
+              endDate: { gt: date },
+              completed: false,
+              status: { notIn: ['completed', 'cancelled'] },
+            },
+            select: { title: true, date: true, endDate: true },
+          });
+          const concurrentConflict = findOverlappingEvent(
+            concurrentEvents,
+            date,
+            endDate,
+          );
+          if (concurrentConflict) {
+            throw new BadRequestException(
+              `This session overlaps with "${(concurrentConflict as typeof concurrentConflict & { title: string }).title}" scheduled for ${concurrentConflict.date.toISOString()}.`,
+            );
+          }
+          return tx.scheduleEvent.create({ data: createData });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    }
+
+    return this.prisma.scheduleEvent.create({ data: createData });
   }
 
   async findAll(
@@ -146,7 +203,7 @@ export class EventsService {
     const event = await this.findOne(id, userId);
 
     if (event.userId !== userId) {
-      throw new Error('You do not have permission to update this event');
+      throw new ForbiddenException('You do not have permission to update this event');
     }
 
     // Build update object dynamically to only include provided fields
@@ -188,6 +245,12 @@ export class EventsService {
     if (data.color !== undefined) {
       updateData.color = data.color;
     }
+    if (data.sourceKey !== undefined) {
+      updateData.sourceKey =
+        typeof data.sourceKey === 'string' && data.sourceKey.trim()
+          ? data.sourceKey.trim()
+          : null;
+    }
     if (data.isRecurring !== undefined) {
       updateData.isRecurring = data.isRecurring;
     }
@@ -202,6 +265,9 @@ export class EventsService {
     }
     if (data.metadata !== undefined) {
       updateData.metadata = data.metadata;
+    }
+    if (data.sourceKey !== undefined) {
+      updateData.sourceKey = data.sourceKey?.trim() || null;
     }
     if (data.topicId !== undefined) {
       updateData.topicId = data.topicId;
@@ -230,6 +296,7 @@ export class EventsService {
         'The event end time must be after its start time.',
       );
     }
+    this.validateStatus(data.status);
 
     await this.validateRelatedResources(userId, {
       courseId: data.courseId !== undefined ? data.courseId : event.courseId,
@@ -245,6 +312,17 @@ export class EventsService {
           ? data.studySessionId
           : event.studySessionId,
     });
+    try {
+      validateRecurrencePattern(
+        data.isRecurring ?? event.isRecurring,
+        data.recurrencePattern ?? event.recurrencePattern,
+        date,
+      );
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid recurrence pattern.',
+      );
+    }
 
     const effectiveStatus =
       data.status ??
@@ -282,9 +360,45 @@ export class EventsService {
       const conflict = findOverlappingEvent(overlappingEvents, date, endDate);
       if (conflict) {
         throw new BadRequestException(
-          `This session overlaps with "${conflict.title}" scheduled for ${conflict.date.toISOString()}.`,
+          `This session overlaps with "${(conflict as typeof conflict & { title: string }).title}" scheduled for ${conflict.date.toISOString()}.`,
         );
       }
+    }
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      return (this.prisma as any).$transaction(
+        async (tx: any) => {
+          if (
+            !effectiveCompleted &&
+            effectiveStatus !== 'completed' &&
+            effectiveStatus !== 'cancelled'
+          ) {
+            const concurrentEvents = await tx.scheduleEvent.findMany({
+              where: {
+                id: { not: id },
+                OR: [{ userId }, { userId: null }],
+                date: { lt: endDate },
+                endDate: { gt: date },
+                completed: false,
+                status: { notIn: ['completed', 'cancelled'] },
+              },
+              select: { title: true, date: true, endDate: true },
+            });
+            const concurrentConflict = findOverlappingEvent(
+              concurrentEvents,
+              date,
+              endDate,
+            );
+            if (concurrentConflict) {
+              throw new BadRequestException(
+                `This session overlaps with "${(concurrentConflict as typeof concurrentConflict & { title: string }).title}" scheduled for ${concurrentConflict.date.toISOString()}.`,
+              );
+            }
+          }
+          return tx.scheduleEvent.update({ where: { id }, data: updateData });
+        },
+        { isolationLevel: 'Serializable' },
+      );
     }
 
     return this.prisma.scheduleEvent.update({
@@ -297,12 +411,59 @@ export class EventsService {
     const event = await this.findOne(id, userId);
 
     if (event.userId !== userId) {
-      throw new Error('You do not have permission to delete this event');
+      throw new ForbiddenException('You do not have permission to delete this event');
     }
 
     await this.prisma.scheduleEvent.delete({
       where: { id },
     });
+  }
+
+  private validateStatus(status: string | undefined): void {
+    if (
+      status !== undefined &&
+      !['pending', 'in_progress', 'completed', 'cancelled'].includes(status)
+    ) {
+      throw new BadRequestException(
+        'Event status must be pending, in_progress, completed, or cancelled.',
+      );
+    }
+  }
+
+  private validateRecurrence(
+    isRecurring: boolean | undefined,
+    recurrencePattern: unknown,
+  ): void {
+    if (!isRecurring) return;
+    if (!recurrencePattern || typeof recurrencePattern !== 'object') {
+      throw new BadRequestException('A recurring event requires a recurrence pattern.');
+    }
+    const pattern = recurrencePattern as {
+      frequency?: unknown;
+      endDate?: unknown;
+      daysOfWeek?: unknown;
+    };
+    if (!['daily', 'weekly', 'monthly', 'yearly'].includes(String(pattern.frequency))) {
+      throw new BadRequestException('Invalid recurrence frequency.');
+    }
+    if (
+      pattern.frequency === 'weekly' &&
+      (!Array.isArray(pattern.daysOfWeek) ||
+        pattern.daysOfWeek.length === 0 ||
+        pattern.daysOfWeek.some((day) =>
+          typeof day !== 'number' || !Number.isInteger(day) || day < 0 || day > 6,
+        ))
+    ) {
+      throw new BadRequestException(
+        'Weekly recurrence requires at least one valid day of week.',
+      );
+    }
+    if (pattern.endDate !== undefined && pattern.endDate !== null) {
+      const endDate = new Date(String(pattern.endDate));
+      if (Number.isNaN(endDate.getTime())) {
+        throw new BadRequestException('Invalid recurrence end date.');
+      }
+    }
   }
 
   private async validateRelatedResources(
@@ -355,7 +516,17 @@ export class EventsService {
         references.studySessionId
           ? this.prisma.studySession.findFirst({
               where: { id: references.studySessionId, userId },
-              select: { id: true },
+              select: {
+                id: true,
+                topicId: true,
+                topic: {
+                  select: {
+                    id: true,
+                    unitId: true,
+                    unit: { select: { courseId: true } },
+                  },
+                },
+              },
             })
           : undefined,
       ]);
@@ -371,6 +542,23 @@ export class EventsService {
     }
     if (references.learningPathId && !learningPath) {
       throw new NotFoundException('The related learning path was not found.');
+    }
+    if (
+      references.learningPathId &&
+      typeof (this.prisma as any).learningPathProgress?.findFirst === 'function'
+    ) {
+      const progress = await (this.prisma as any).learningPathProgress.findFirst({
+        where: {
+          learningPathId: references.learningPathId,
+          userId,
+        },
+        select: { id: true },
+      });
+      if (!progress) {
+        throw new ForbiddenException(
+          'You do not have access to the related learning path.',
+        );
+      }
     }
     if (references.goalId && !goal) {
       throw new NotFoundException('The related learning goal was not found.');
@@ -391,6 +579,21 @@ export class EventsService {
     if (course && topic && topic.unit.courseId !== course.id) {
       throw new BadRequestException(
         'The related topic does not belong to the selected course.',
+      );
+    }
+    if (studySession && topic && studySession.topicId && studySession.topicId !== topic.id) {
+      throw new BadRequestException(
+        'The related study session does not belong to the selected topic.',
+      );
+    }
+    if (studySession && unit && studySession.topic?.unitId && studySession.topic.unitId !== unit.id) {
+      throw new BadRequestException(
+        'The related study session does not belong to the selected unit.',
+      );
+    }
+    if (studySession && course && studySession.topic?.unit.courseId && studySession.topic.unit.courseId !== course.id) {
+      throw new BadRequestException(
+        'The related study session does not belong to the selected course.',
       );
     }
   }

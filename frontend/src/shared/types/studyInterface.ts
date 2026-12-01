@@ -101,6 +101,8 @@ export interface ScheduleEvent {
   learningPathId?: string | null;
   goalId?: string;
   studySessionId?: string;
+  sourceType?: 'appointment' | 'deadline' | 'goal' | 'study_session' | 'study_group' | 'review' | 'generated';
+  sourceId?: string;
   metadata?: Record<string, unknown>;
 
   // Recurring events

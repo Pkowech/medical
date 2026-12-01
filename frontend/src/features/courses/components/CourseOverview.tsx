@@ -201,9 +201,13 @@ export function CourseOverview() {
             return {
               id: goal.id,
               title: goal.title,
-              status: typeof goal.status === 'string' ? goal.status : 'inProgress',
+              status: typeof goal.status === 'string'
+                ? goal.status as CourseGoalSummary['status']
+                : 'planned',
               description: typeof goal.description === 'string' ? goal.description : undefined,
-              progress: typeof goal.progress === 'number' ? goal.progress : undefined,
+              progress: typeof goal.progressPercentage === 'number'
+                ? goal.progressPercentage
+                : (typeof goal.progress === 'number' ? goal.progress : undefined),
               targetDate: typeof goal.targetDate === 'string' ? goal.targetDate : undefined,
               courseId: typeof goal.courseId === 'string' ? goal.courseId : undefined,
               topicId: typeof goal.topicId === 'string' ? goal.topicId : undefined,

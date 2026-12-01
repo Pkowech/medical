@@ -133,23 +133,63 @@ export class StudyService {
           'This scheduled study event is already in progress',
         );
       }
+      if (scheduledEvent.topicId && resolvedTopicId && scheduledEvent.topicId !== resolvedTopicId) {
+        throw new BadRequestException(
+          'The study topic does not match the scheduled event.',
+        );
+      }
+      if (scheduledEvent.unitId && context?.type === 'unit' && scheduledEvent.unitId !== context.id) {
+        throw new BadRequestException(
+          'The study unit does not match the scheduled event.',
+        );
+      }
+      if (scheduledEvent.courseId && context?.type === 'course' && scheduledEvent.courseId !== context.id) {
+        throw new BadRequestException(
+          'The study course does not match the scheduled event.',
+        );
+      }
       metadata.scheduledEventId = scheduledEvent.id;
       metadata.goalId = scheduledEvent.goalId;
       metadata.courseId = scheduledEvent.courseId;
     }
 
-    const createdSession = await this.prisma.studySession.create({
-      data: {
-        userId,
-        topicId: resolvedTopicId,
-        materialId: resolvedMaterialId,
-        startTime: new Date(),
-        duration: 0,
-        focusScore: 0,
-        activities: [] as any,
-        metadata,
-      },
-    });
+    const sessionData = {
+      userId,
+      topicId: resolvedTopicId,
+      materialId: resolvedMaterialId,
+      startTime: new Date(),
+      duration: 0,
+      focusScore: 0,
+      activities: [] as any,
+      metadata,
+    };
+
+    if (scheduledEventId && typeof (this.prisma as any).$transaction === 'function') {
+      return (this.prisma as any).$transaction(
+        async (tx: any) => {
+          const createdSession = await tx.studySession.create({ data: sessionData });
+          const claimed = await tx.scheduleEvent.updateMany({
+            where: {
+              id: scheduledEventId,
+              userId,
+              studySessionId: null,
+              completed: false,
+              status: { notIn: ['completed', 'cancelled'] },
+            },
+            data: { studySessionId: createdSession.id },
+          });
+          if (claimed.count !== 1) {
+            throw new BadRequestException(
+              'This scheduled study event is already linked to a study session.',
+            );
+          }
+          return createdSession;
+        },
+        { isolationLevel: 'Serializable' },
+      );
+    }
+
+    const createdSession = await this.prisma.studySession.create({ data: sessionData });
     if (scheduledEventId) {
       await this.prisma.scheduleEvent.update({
         where: { id: scheduledEventId },
@@ -497,15 +537,17 @@ export class StudyService {
         ? sessionMetadata.scheduledEventId
         : undefined;
 
-    const scheduledEvent = await this.prisma.scheduleEvent.findFirst({
-      where: {
-        OR: [
-          ...(scheduledEventId ? [{ id: scheduledEventId }] : []),
-          { studySessionId: session.id },
-        ],
-        userId,
-      },
-    });
+    const scheduledEvent = scheduledEventId
+      ? await this.prisma.scheduleEvent.findFirst({
+          where: {
+            id: scheduledEventId,
+            userId,
+            OR: [{ studySessionId: session.id }, { studySessionId: null }],
+          },
+        })
+      : await this.prisma.scheduleEvent.findFirst({
+          where: { studySessionId: session.id, userId },
+        });
     if (!scheduledEvent) return;
 
     await this.prisma.scheduleEvent.update({
@@ -551,11 +593,17 @@ export class StudyService {
     endDate?: Date,
   ): Promise<{
     scheduledSessions: number;
+    eligibleSessions: number;
+    futureSessions: number;
     completedSessions: number;
     missedSessions: number;
+    cancelledSessions: number;
     completionRate: number;
     plannedMinutes: number;
+    futurePlannedMinutes: number;
     actualMinutes: number;
+    matchedActualMinutes: number;
+    unscheduledActualMinutes: number;
     goalLinkedSessions: number;
   }> {
     if (
@@ -594,22 +642,41 @@ export class StudyService {
           isValid: true,
           endTime: { not: null, gte: rangeStart, lte: rangeEnd },
         },
-        select: { duration: true },
+        select: { id: true, duration: true, metadata: true },
       }),
     ]);
 
-    const scheduledSessions = events.length;
-    const completedSessions = events.filter(
+    const cancelledSessions = events.filter(
+      (event) => event.status === 'cancelled',
+    ).length;
+    const validEvents = events.filter(
+      (event) => event.status !== 'cancelled',
+    );
+    const scheduledSessions = validEvents.length;
+    const eligibleEvents = validEvents.filter(
+      (event) =>
+        event.completed ||
+        event.status === 'completed' ||
+        event.endDate <= now,
+    );
+    const futureEvents = validEvents.filter(
+      (event) =>
+        !event.completed &&
+        event.status !== 'completed' &&
+        event.endDate > now,
+    );
+    const eligibleSessions = eligibleEvents.length;
+    const futureSessions = futureEvents.length;
+    const completedSessions = eligibleEvents.filter(
       (event) => event.completed || event.status === 'completed',
     ).length;
-    const missedSessions = events.filter(
+    const missedSessions = eligibleEvents.filter(
       (event) =>
         !event.completed &&
         event.status !== 'cancelled' &&
-        event.status !== 'completed' &&
-        event.endDate < now,
+        event.status !== 'completed',
     ).length;
-    const plannedMinutes = events.reduce(
+    const plannedMinutes = eligibleEvents.reduce(
       (total, event) =>
         total +
         Math.max(
@@ -618,23 +685,56 @@ export class StudyService {
         ),
       0,
     );
-    const actualMinutes = sessions.reduce(
-      (total, session) => total + Math.max(0, session.duration ?? 0),
+    const futurePlannedMinutes = futureEvents.reduce(
+      (total, event) =>
+        total +
+        Math.max(
+          0,
+          Math.round((event.endDate.getTime() - event.date.getTime()) / 60000),
+        ),
       0,
     );
-    const goalLinkedSessions = events.filter((event) => !!event.goalId).length;
+    const matchedEventIds = new Set(validEvents.map((event) => event.id));
+    let matchedActualMinutes = 0;
+    let actualMinutes = 0;
+    for (const session of sessions) {
+      const duration = Math.max(0, session.duration ?? 0);
+      actualMinutes += duration;
+      const metadata =
+        session.metadata && typeof session.metadata === 'object'
+          ? (session.metadata as Record<string, unknown>)
+          : {};
+      const scheduledEventId =
+        typeof metadata.scheduledEventId === 'string'
+          ? metadata.scheduledEventId
+          : null;
+      if (scheduledEventId && matchedEventIds.has(scheduledEventId)) {
+        matchedActualMinutes += duration;
+      }
+    }
+    const unscheduledActualMinutes = Math.max(
+      0,
+      actualMinutes - matchedActualMinutes,
+    );
+    const goalLinkedSessions = validEvents.filter((event) => !!event.goalId).length;
     const completionRate =
-      scheduledSessions > 0
-        ? Math.round((completedSessions / scheduledSessions) * 100)
+      eligibleSessions > 0
+        ? Math.round((completedSessions / eligibleSessions) * 100)
         : 0;
 
     return {
       scheduledSessions,
+      eligibleSessions,
+      futureSessions,
       completedSessions,
       missedSessions,
+      cancelledSessions,
       completionRate,
       plannedMinutes,
+      futurePlannedMinutes,
       actualMinutes,
+      matchedActualMinutes,
+      unscheduledActualMinutes,
       goalLinkedSessions,
     };
   }
@@ -649,7 +749,7 @@ export class StudyService {
       isValid: true,
       endTime: { not: null },
     };
-    const [totalTimeResult, totalSessions] = await Promise.all([
+    const [totalTimeResult, totalSessions, assessmentAttempts] = await Promise.all([
       this.prisma.studySession.aggregate({
         where: completedSessionWhere,
         _sum: { duration: true },
@@ -657,13 +757,22 @@ export class StudyService {
       this.prisma.studySession.count({
         where: completedSessionWhere,
       }),
+      this.prisma.quizAttempt.findMany({
+        where: { userId, completedAt: { not: null } },
+        select: { percentage: true },
+      }),
     ]);
+
+    const averageScore = assessmentAttempts.length > 0
+      ? assessmentAttempts.reduce((sum, attempt) => sum + (attempt.percentage ?? 0), 0) /
+        assessmentAttempts.length
+      : null;
 
     return {
       totalTime: totalTimeResult._sum.duration || 0,
       coursesStudied: totalSessions,
-      assessmentsCompleted: 0,
-      averageScore: 0,
+      assessmentsCompleted: assessmentAttempts.length,
+      averageScore: averageScore ?? 0,
     };
   }
 

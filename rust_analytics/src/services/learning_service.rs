@@ -48,7 +48,8 @@ impl LearningService {
                 id, user_id, title, status::text AS status_str, 
                 category, COALESCE(priority, 0) AS priority,
                 target_date, completed_at, created_at, start_date,
-                COALESCE(streak_count, 0) AS streak_count
+                COALESCE(streak_count, 0) AS streak_count,
+                lifecycle_status::text AS lifecycle_status
             FROM learning_goals
             WHERE user_id = $1
         "#;
@@ -82,6 +83,7 @@ impl LearningService {
                 .map_err(|e| Status::internal(format!("Row error: {}", e)))?;
             let start_date: Option<NaiveDateTime> = row.try_get("start_date").ok();
             let streak_count: i32 = row.try_get("streak_count").unwrap_or(0);
+            let lifecycle_status: Option<String> = row.try_get("lifecycle_status").ok();
 
             let status = status_str
                 .parse::<ProgressStatus>()
@@ -99,6 +101,7 @@ impl LearningService {
                 created_at,
                 start_date,
                 streak_count,
+                lifecycle_status,
             });
         }
 
@@ -140,6 +143,7 @@ impl LearningService {
             user_id: g.user_id.clone(),
             title: g.title.clone(),
             status,
+            lifecycle_status: if g.lifecycle_status.is_empty() { None } else { Some(g.lifecycle_status.clone()) },
             category: g.category.clone(),
             priority: g.priority.clone(),
             target_date,
@@ -246,7 +250,16 @@ impl LearningService {
             current_streak: analytics.current_streak,
             longest_streak: analytics.longest_streak,
             streak_goal_ids: analytics.streak_goal_ids.clone(),
-            upcoming_deadlines: vec![],
+            upcoming_deadlines: analytics
+                .upcoming_deadlines
+                .iter()
+                .map(|deadline| crate::analytics_proto::UpcomingDeadline {
+                    goal_id: deadline.goal_id.clone(),
+                    title: deadline.title.clone(),
+                    target_date: deadline.target_date.format("%Y-%m-%d").to_string(),
+                    days_remaining: deadline.days_remaining,
+                })
+                .collect(),
         };
 
         Ok(Response::new(LearningGoalAnalyticsResponse {

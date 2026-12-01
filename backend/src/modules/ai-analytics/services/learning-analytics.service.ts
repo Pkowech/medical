@@ -28,6 +28,7 @@ import { PerformanceMetricsService } from '#infrastructure/monitoring/performanc
 import { getErrorMessage } from '#common/utils/error.utils';
 
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
+import { GoalLifecycleStatus, ProgressStatus } from '@prisma/client';
 
 export type RecommendationContext =
   | 'learning_path'
@@ -97,6 +98,29 @@ export class LearningAnalyticsService implements OnModuleInit {
     return cached as T;
   }
 
+  private isFallbackActiveGoal(goal: {
+    status: ProgressStatus;
+    lifecycleStatus?: GoalLifecycleStatus | null;
+  }): boolean {
+    if (goal.lifecycleStatus) {
+      return goal.lifecycleStatus === GoalLifecycleStatus.active;
+    }
+    return (
+      goal.status === ProgressStatus.active ||
+      goal.status === ProgressStatus.inProgress
+    );
+  }
+
+  private isFallbackCompletedGoal(goal: {
+    status: ProgressStatus;
+    lifecycleStatus?: GoalLifecycleStatus | null;
+  }): boolean {
+    if (goal.lifecycleStatus) {
+      return goal.lifecycleStatus === GoalLifecycleStatus.completed;
+    }
+    return goal.status === ProgressStatus.completed;
+  }
+
   /**
    * Get learning path analytics for a specific path
    */
@@ -160,42 +184,146 @@ export class LearningAnalyticsService implements OnModuleInit {
         return parsed;
       }
 
-      // Call Rust service via gRPC
-      const response = await this.callGrpc(
-        this.analyticsServiceGrpc.getGoalAnalytics({
-          userId: userId,
-          goals: [],
-        }),
-      );
-      const goalAnalytics = response.goalAnalytics;
-      if (!goalAnalytics) {
-        throw new Error('Analytics service returned no goal analytics payload');
+      let result: GoalAnalytics;
+      try {
+        // Call Rust service via gRPC
+        const response = await this.callGrpc(
+          this.analyticsServiceGrpc.getGoalAnalytics({
+            userId,
+            goals: [],
+          }),
+        );
+        const goalAnalytics = response.goalAnalytics;
+        if (!goalAnalytics) {
+          throw new Error('Analytics service returned no goal analytics payload');
+        }
+        result = {
+          userId: goalAnalytics.userId,
+          totalGoals: goalAnalytics.totalGoals,
+          activeGoals: goalAnalytics.activeGoals,
+          completedGoals: goalAnalytics.completedGoals,
+          overdueGoals: goalAnalytics.overdueGoals,
+          completionRate: goalAnalytics.completionRate,
+          averageCompletionTimeDays: goalAnalytics.averageCompletionTimeDays,
+          goalsByCategory: goalAnalytics.goalsByCategory,
+          goalsByPriority: goalAnalytics.goalsByPriority,
+          streakData: {
+            currentStreak: goalAnalytics.currentStreak,
+            longestStreak: goalAnalytics.longestStreak,
+          },
+          streakGoalIds: goalAnalytics.streakGoalIds,
+          upcomingDeadlines: goalAnalytics.upcomingDeadlines.map((deadline) => ({
+            goalId: deadline.goalId,
+            title: deadline.title,
+            targetDate: deadline.targetDate,
+            daysRemaining: deadline.daysRemaining,
+          })),
+        };
+      } catch (grpcError) {
+        this.logger.warn(
+          `Rust goal analytics unavailable; using Nest fallback for ${userId}: ${getErrorMessage(grpcError)}`,
+        );
+        const goals = await this.prisma.learningGoal.findMany({
+          where: { userId },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            lifecycleStatus: true,
+            category: true,
+            priority: true,
+            targetDate: true,
+            completedAt: true,
+            createdAt: true,
+            startDate: true,
+            streakCount: true,
+          },
+        });
+        const today = new Date();
+        const utcToday = Date.UTC(
+          today.getUTCFullYear(),
+          today.getUTCMonth(),
+          today.getUTCDate(),
+        );
+        const active = goals.filter((goal) => this.isFallbackActiveGoal(goal));
+        const completed = goals.filter((goal) => this.isFallbackCompletedGoal(goal));
+        const overdue = active.filter((goal) =>
+          goal.targetDate
+            ? Date.UTC(
+                goal.targetDate.getUTCFullYear(),
+                goal.targetDate.getUTCMonth(),
+                goal.targetDate.getUTCDate(),
+              ) < utcToday
+            : false,
+        ).length;
+        const upcoming = active
+          .filter((goal) => goal.targetDate)
+          .map((goal) => {
+            const target = goal.targetDate as Date;
+            const targetUtc = Date.UTC(
+              target.getUTCFullYear(),
+              target.getUTCMonth(),
+              target.getUTCDate(),
+            );
+            return {
+              goalId: goal.id,
+              title: goal.title,
+              targetDate: target.toISOString().slice(0, 10),
+              daysRemaining: Math.round((targetUtc - utcToday) / 86400000),
+            };
+          })
+          .filter((deadline) => deadline.daysRemaining >= 0)
+          .sort((a, b) => a.daysRemaining - b.daysRemaining)
+          .slice(0, 5);
+        const streakGoals = active.filter((goal) => (goal.streakCount ?? 0) > 0);
+        const completedDurations = completed
+          .filter((goal) => goal.completedAt)
+          .map((goal) => {
+            const start = goal.startDate ?? goal.createdAt;
+            return Math.max(
+              0,
+              (goal.completedAt!.getTime() - start.getTime()) / 86400000,
+            );
+          });
+        result = {
+          userId,
+          totalGoals: goals.length,
+          activeGoals: active.length,
+          completedGoals: completed.length,
+          overdueGoals: overdue,
+          completionRate: goals.length ? (completed.length / goals.length) * 100 : 0,
+          averageCompletionTimeDays: completedDurations.length
+            ? completedDurations.reduce((sum, days) => sum + days, 0) /
+              completedDurations.length
+            : 0,
+          goalsByCategory: Object.fromEntries(
+            goals.reduce((counts, goal) => {
+              const key = goal.category || '';
+              counts.set(key, (counts.get(key) ?? 0) + 1);
+              return counts;
+            }, new Map<string, number>()),
+          ),
+          goalsByPriority: Object.fromEntries(
+            goals.reduce((counts, goal) => {
+              const key = goal.priority === 4 ? 'critical'
+                : goal.priority === 3 ? 'high'
+                  : goal.priority === 2 ? 'medium'
+                    : 'low';
+              counts.set(key, (counts.get(key) ?? 0) + 1);
+              return counts;
+            }, new Map<string, number>()),
+          ),
+          streakData: {
+            currentStreak: streakGoals.reduce(
+              (max, goal) => Math.max(max, goal.streakCount ?? 0),
+              0,
+            ),
+            longestStreak: 0,
+          },
+          streakGoalIds: streakGoals.map((goal) => goal.id),
+          upcomingDeadlines: upcoming,
+        };
       }
-
-      // Transform Rust response to local interface
-      const result: GoalAnalytics = {
-        userId: goalAnalytics.userId,
-        totalGoals: goalAnalytics.totalGoals,
-        activeGoals: goalAnalytics.activeGoals,
-        completedGoals: goalAnalytics.completedGoals,
-        overdueGoals: goalAnalytics.overdueGoals,
-        completionRate: goalAnalytics.completionRate,
-        averageCompletionTimeDays:
-          goalAnalytics.averageCompletionTimeDays,
-        goalsByCategory: goalAnalytics.goalsByCategory,
-        goalsByPriority: goalAnalytics.goalsByPriority,
-        streakData: {
-          currentStreak: goalAnalytics.currentStreak,
-          longestStreak: goalAnalytics.longestStreak,
-        },
-        streakGoalIds: goalAnalytics.streakGoalIds,
-        upcomingDeadlines: goalAnalytics.upcomingDeadlines.map((deadline) => ({
-          goalId: deadline.goalId,
-          title: deadline.title,
-          targetDate: deadline.targetDate,
-          daysRemaining: deadline.daysRemaining,
-        })),
-      };
 
       // Cache the result
       await this.redisService.set(

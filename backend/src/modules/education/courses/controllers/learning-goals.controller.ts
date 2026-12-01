@@ -27,13 +27,21 @@ import {
   UpdateLearningGoalDto,
 } from '../../../../common/dto/learning-goals.dto';
 import type { AuthenticatedRequest } from '#common/dto/user.dto';
+import { AcademicPlanningService } from '../services/academic-planning.service';
+import {
+  AcademicPlanningApprovalDto,
+  AcademicPlanningPreviewDto,
+} from '../dto/academic-planning.dto';
 
 @ApiTags('Learning Goals')
 @Controller('learning-goals')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class LearningGoalsController {
-  constructor(private readonly learningGoalsService: LearningGoalsService) {}
+  constructor(
+    private readonly learningGoalsService: LearningGoalsService,
+    private readonly academicPlanningService: AcademicPlanningService,
+  ) {}
 
   // ==================== CRUD Operations ====================
   @Post()
@@ -108,6 +116,24 @@ export class LearningGoalsController {
     );
   }
 
+  @Post('planning/preview')
+  @ApiOperation({ summary: 'Preview workload-aware academic planning' })
+  previewAcademicPlan(
+    @Body() body: AcademicPlanningPreviewDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.academicPlanningService.preview(req.user.id, body);
+  }
+
+  @Post('planning/approve')
+  @ApiOperation({ summary: 'Approve an academic planning preview' })
+  approveAcademicPlan(
+    @Body() body: AcademicPlanningApprovalDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.academicPlanningService.approve(req.user.id, body);
+  }
+
   @Get('streak/:userId')
   @ApiOperation({ summary: 'Get user streak information' })
   @ApiResponse({
@@ -148,7 +174,7 @@ export class LearningGoalsController {
     @Param('id') id: string,
     @Request() req: AuthenticatedRequest,
   ) {
-    return await this.learningGoalsService.findOne(id, req.user.id);
+    return await this.learningGoalsService.findOnePublic(id, req.user.id);
   }
 
   @Put(':id')
@@ -265,7 +291,10 @@ export class LearningGoalsController {
     status: 200,
     description: 'Goal analytics retrieved successfully',
   })
-  async getAnalytics(@Param('id') id: string) {
-    return await this.learningGoalsService.getGoalAnalytics(id);
+  async getAnalytics(
+    @Param('id') id: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return await this.learningGoalsService.getGoalAnalytics(id, req.user.id);
   }
 }

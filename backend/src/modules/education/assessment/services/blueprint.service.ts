@@ -22,6 +22,11 @@ export interface BoardReadinessResult {
   topicBreakdown: TopicScore[];
   totalWeight: number;
   assessedAt: Date;
+  assessedWeight: number;
+  coveragePercentage: number;
+  insufficientEvidence: boolean;
+  confidence: number;
+  explanation: string;
 }
 
 @Injectable()
@@ -213,6 +218,23 @@ export class BlueprintService {
       evidenceWeight > 0
         ? Math.round((totalWeightedScore / evidenceWeight) * 100) / 100
         : 0;
+    const coveragePercentage =
+      totalWeight > 0
+        ? Math.round((evidenceWeight / totalWeight) * 10000) / 100
+        : 0;
+    const insufficientEvidence =
+      evidenceWeight === 0 || coveragePercentage < 50;
+    const evidenceCount = topicBreakdown.reduce(
+      (sum, topic) => sum + topic.evidenceCount,
+      0,
+    );
+    const confidence = Math.round(
+      Math.min(
+        100,
+        coveragePercentage * 0.7 +
+          Math.min(30, evidenceCount * 1),
+      ) * 100,
+    ) / 100;
 
     return {
       learningPathId,
@@ -221,6 +243,12 @@ export class BlueprintService {
       readinessScore,
       topicBreakdown,
       totalWeight,
+      assessedWeight: evidenceWeight,
+      coveragePercentage,
+      insufficientEvidence,
+      confidence,
+      explanation:
+        'Readiness is a weighted evidence score over assessed blueprint topics only; missing evidence is not scored as zero.',
       assessedAt: new Date(),
     };
   }

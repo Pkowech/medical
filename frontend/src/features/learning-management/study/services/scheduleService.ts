@@ -95,6 +95,7 @@ const expandRecurringEvents = (
       ? new Date(Math.min(pattern.endDate.getTime(), rangeEnd.getTime()))
       : rangeEnd;
     const cursor = new Date(event.date);
+    const monthlyAnchorDay = cursor.getDate();
 
     while (cursor <= limit) {
       if (cursor >= rangeStart && cursor <= rangeEnd) {
@@ -119,7 +120,12 @@ const expandRecurringEvents = (
         const nextDay = days.map(day => (day - currentIndex + 7) % 7 || 7).sort((a, b) => a - b)[0];
         cursor.setDate(cursor.getDate() + nextDay);
       } else if (pattern.frequency === 'monthly') {
-        cursor.setMonth(cursor.getMonth() + 1);
+        const nextMonth = new Date(cursor);
+        nextMonth.setDate(1);
+        nextMonth.setMonth(nextMonth.getMonth() + 1);
+        const lastDay = new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate();
+        nextMonth.setDate(Math.min(monthlyAnchorDay, lastDay));
+        cursor.setTime(nextMonth.getTime());
       } else {
         cursor.setFullYear(cursor.getFullYear() + 1);
       }
@@ -159,14 +165,16 @@ const scheduleService = {
     });
     const goalEvents = results[2].status === 'fulfilled' ? results[2].value : [];
     const goalEventKeys = new Set(
-      goalEvents.map(event => `${event.title}:${event.date.toISOString().slice(0, 10)}`)
+      goalEvents.map(event =>
+        `goal:${event.sourceId ?? event.goalId ?? event.id}:${event.date.toISOString().slice(0, 10)}`
+      )
     );
     const allEvents = results.flatMap((result, index) => {
       if (result.status !== 'fulfilled') return [];
       if (index !== 0) return result.value;
       return result.value.filter(event => {
         if (event.goalId) return false;
-        const key = `${event.title}:${event.date.toISOString().slice(0, 10)}`;
+        const key = `goal:${event.sourceId ?? event.goalId ?? event.id}:${event.date.toISOString().slice(0, 10)}`;
         return event.type !== 'goal' || !goalEventKeys.has(key);
       });
     });
@@ -209,6 +217,8 @@ const scheduleService = {
             unitId: review.unitId,
             topicId: review.topicId,
             completed: false,
+            sourceType: 'review' as const,
+            sourceId: `review:${review.date}:${review.courseId ?? 'general'}:${review.topicId ?? 'general'}`,
           };
         })
         .filter(review => !Number.isNaN(review.date.getTime()));
@@ -255,6 +265,8 @@ const scheduleService = {
             type: safeString(d.type, 'exam'),
             location: 'Academic Portal',
             completed: !!d.completed,
+            sourceType: 'deadline',
+            sourceId: safeString(d.id),
           } as ScheduleEvent;
         })
         .filter(Boolean) as ScheduleEvent[];
@@ -308,6 +320,8 @@ const scheduleService = {
             status: safeString(s.status, 'pending'),
             allDay: !!s.allDay,
             metadata,
+            sourceType: 'appointment',
+            sourceId: safeString(s.id),
             courseId:
               typeof s.courseId === 'string'
                 ? s.courseId
@@ -407,6 +421,8 @@ const scheduleService = {
             type: 'study',
             location: 'Virtual Classroom',
             completed: !!s.endTime,
+            sourceType: 'study_session',
+            sourceId: safeString(s.id),
             courseId: typeof s.courseId === 'string' ? s.courseId : null,
             topicId: typeof s.topicId === 'string' ? s.topicId : null,
           } as ScheduleEvent;
@@ -453,6 +469,8 @@ const scheduleService = {
             type: 'goal',
             location: safeString(g.category, 'Personal'),
             completed: safeString(g.status) === 'completed',
+            sourceType: 'goal',
+            sourceId: safeString(g.id),
             courseId: typeof g.courseId === 'string' ? g.courseId : null,
             goalId: safeString(g.id),
           } as ScheduleEvent;

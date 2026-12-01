@@ -14,6 +14,7 @@ import {
   GoalCategory,
   GoalPriority,
   GoalStatus,
+  GoalLifecycleStatus,
   GoalType,
   ProgressEntryType,
 } from '@prisma/client';
@@ -49,6 +50,18 @@ export class LearningGoalsService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  private async invalidateGoalAnalytics(userId: string): Promise<void> {
+    try {
+      if (this.learningAnalyticsService?.invalidateUserCaches) {
+        await this.learningAnalyticsService.invalidateUserCaches(userId);
+      }
+    } catch (error) {
+      (this.logger as Logger | undefined)?.warn(
+        `Goal analytics cache invalidation failed: ${getErrorMessage(error)}`,
+      );
+    }
+  }
+
   private mapPriorityToNumber(priority: GoalPriority): number {
     switch (priority) {
       case 'critical':
@@ -62,6 +75,74 @@ export class LearningGoalsService {
       default:
         return 1;
     }
+  }
+
+  private mapPriorityToPublic(priority: number | null): 'low' | 'medium' | 'high' | 'critical' {
+    switch (priority) {
+      case 4:
+        return 'critical';
+      case 3:
+        return 'high';
+      case 2:
+        return 'medium';
+      default:
+        return 'low';
+    }
+  }
+
+  private mapLifecycleStatus(goal: LearningGoal): GoalLifecycleStatus {
+    const lifecycle = (goal as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus;
+    if (lifecycle) return lifecycle;
+    if (goal.status === ProgressStatus.completed) return GoalLifecycleStatus.completed;
+    if (goal.status === ProgressStatus.dropped) return GoalLifecycleStatus.cancelled;
+    if (goal.status === ProgressStatus.inProgress || goal.status === ProgressStatus.active) {
+      return GoalLifecycleStatus.active;
+    }
+    return GoalLifecycleStatus.planned;
+  }
+
+  private mapGoalResponse(goal: any): Record<string, unknown> & {
+    progressPercentage: number;
+    status: GoalLifecycleStatus;
+    priority: 'low' | 'medium' | 'high' | 'critical';
+  } {
+    const metadata =
+      goal.metadata && typeof goal.metadata === 'object' && !Array.isArray(goal.metadata)
+        ? (goal.metadata as Prisma.JsonObject)
+        : {};
+    const targetCriteria =
+      (metadata.targetCriteria as Record<string, unknown> | undefined) ?? {
+        type: 'percentage',
+        targetValue: 100,
+        currentValue: goal.progress ?? 0,
+      };
+    const milestones = Array.isArray(metadata.milestones)
+      ? metadata.milestones
+      : [];
+
+    return {
+      ...goal,
+      status: this.mapLifecycleStatus(goal),
+      priority: this.mapPriorityToPublic(goal.priority),
+      progressPercentage: typeof goal.progress === 'number'
+        ? Math.min(100, Math.max(0, goal.progress))
+        : 0,
+      progress: undefined,
+      targetCriteria,
+      progressTracking:
+        (metadata.progressTracking as Record<string, unknown> | undefined) ?? null,
+      reminderSettings:
+        (metadata.reminderSettings as Record<string, unknown> | undefined) ?? null,
+      milestones,
+      smartCriteria:
+        (metadata.smartCriteria as Record<string, unknown> | undefined) ?? null,
+      learningPath: goal.learningPath
+        ? { id: goal.learningPath.id, title: goal.learningPath.title }
+        : null,
+      course: goal.course
+        ? { id: goal.course.id, title: goal.course.title }
+        : null,
+    };
   }
 
   private isActiveGoalStatus(status: ProgressStatus): boolean {
@@ -90,7 +171,7 @@ export class LearningGoalsService {
   async create(
     createDto: CreateLearningGoalDto,
     userId: string,
-  ): Promise<LearningGoal> {
+  ): Promise<any> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException('User not found');
@@ -154,6 +235,7 @@ export class LearningGoalsService {
           ...(orNull(createDto.dependsOnGoalId) ? { dependsOnGoalId: orNull(createDto.dependsOnGoalId) } : {}),
           streakCount: 0,
           status: ProgressStatus.inProgress,
+          lifecycleStatus: GoalLifecycleStatus.active,
           progress: 0,
           metadata: {
             milestones,
@@ -201,7 +283,9 @@ export class LearningGoalsService {
         { goalId: goal.id, type: 'goal_created' },
       );
 
-      return goal;
+      await this.invalidateGoalAnalytics(userId);
+
+      return this.mapGoalResponse(goal);
     } catch (error) {
       throw new BadRequestException(
         `Failed to create learning goal: ${getErrorMessage(error)}`,
@@ -236,7 +320,7 @@ export class LearningGoalsService {
   async findAll(
     userId: string,
     filters: Partial<GoalFiltersDto> = {},
-  ): Promise<LearningGoal[]> {
+  ): Promise<any[]> {
     const where: Prisma.LearningGoalWhereInput = { userId };
 
     // Handle status filter - "upcoming" is a special filter that checks targetDate
@@ -245,13 +329,8 @@ export class LearningGoalsService {
       where.targetDate = { gte: now };
       where.status = { not: ProgressStatus.completed };
     } else if (filters.status) {
-      if (filters.status === 'active') {
-        where.status = {
-          in: [ProgressStatus.inProgress, ProgressStatus.active],
-        };
-      } else {
-        where.status = this.normalizeGoalStatus(filters.status);
-      }
+      const lifecycleStatus = filters.status as unknown as GoalLifecycleStatus;
+      where.lifecycleStatus = lifecycleStatus;
     }
 
     if (filters.category) {
@@ -290,17 +369,15 @@ export class LearningGoalsService {
       // Temporarily simplify query to isolate the "(not available)" column error
       const goals = await this.prisma.learningGoal.findMany({
         where,
-        // include: {
-        //   course: true,
-        //   user: true,
-        //   LearningGoalProgress: {
-        //     orderBy: { createdAt: 'desc' },
-        //     take: 5,
-        //   },
-        // },
-        // orderBy: [{ priority: 'desc' }, { targetDate: 'asc' }],
+        include: {
+          course: true,
+          learningPath: true,
+          dependsOn: true,
+          dependencies: true,
+        },
+        orderBy: [{ priority: 'desc' }, { targetDate: 'asc' }],
       });
-      return goals;
+      return goals.map((goal) => this.mapGoalResponse(goal));
     } catch (error) {
       this.logger.error(`Error in findAll: ${getErrorMessage(error)}`, (error as any)?.stack);
       throw new BadRequestException(
@@ -336,6 +413,7 @@ export class LearningGoalsService {
           completedAt: true,
           createdAt: true,
           streakCount: true,
+          lifecycleStatus: true,
         },
       });
 
@@ -344,10 +422,18 @@ export class LearningGoalsService {
         (g) => g.status === ProgressStatus.completed,
       ).length;
       const activeGoals = goals.filter(
-        (g) => this.isActiveGoalStatus(g.status as ProgressStatus),
+        (g) =>
+          (g as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus ===
+            GoalLifecycleStatus.active ||
+          (!(g as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus &&
+            this.isActiveGoalStatus(g.status as ProgressStatus)),
       ).length;
       const overdue = goals.filter((g) => {
-        if (!this.isActiveGoalStatus(g.status as ProgressStatus)) {
+        const lifecycle = (g as typeof g & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus;
+        const isActive =
+          lifecycle === GoalLifecycleStatus.active ||
+          (!lifecycle && this.isActiveGoalStatus(g.status as ProgressStatus));
+        if (!isActive) {
           return false;
         }
         if (!g.targetDate) {
@@ -414,6 +500,19 @@ export class LearningGoalsService {
         totalGoals,
         completedGoals,
         activeGoals,
+        plannedGoals: goals.filter((g) =>
+          (g as typeof g & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus ===
+          GoalLifecycleStatus.planned,
+        ).length,
+        pausedGoals: goals.filter((g) =>
+          (g as typeof g & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus ===
+          GoalLifecycleStatus.paused,
+        ).length,
+        cancelledGoals: goals.filter((g) =>
+          ['cancelled', 'abandoned', 'expired'].includes(
+            String((g as typeof g & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus),
+          ),
+        ).length,
         overdueGoals: overdue,
         completionRate:
           totalGoals > 0 ? (completedGoals / totalGoals) * 100 : 0,
@@ -469,7 +568,7 @@ export class LearningGoalsService {
       return {
         ...goal,
         milestones,
-      };
+      } as LearningGoalWithMilestones;
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
@@ -480,11 +579,16 @@ export class LearningGoalsService {
     }
   }
 
+  async findOnePublic(id: string, userId: string): Promise<Record<string, unknown>> {
+    const goal = await this.findOne(id, userId);
+    return this.mapGoalResponse(goal);
+  }
+
   async update(
     id: string,
     updateDto: Partial<CreateLearningGoalDto>,
     userId: string,
-  ): Promise<LearningGoal> {
+  ): Promise<any> {
     const goal = await this.findOne(id, userId);
 
     await this.validateRelatedResources(updateDto as CreateLearningGoalDto);
@@ -510,6 +614,14 @@ export class LearningGoalsService {
       status !== undefined
         ? this.normalizeGoalStatus(status as unknown as GoalStatus)
         : undefined;
+    let lifecycleStatus: GoalLifecycleStatus | undefined;
+    if (status !== undefined) {
+      if (status === GoalStatus.active) lifecycleStatus = GoalLifecycleStatus.active;
+      if (status === GoalStatus.paused) lifecycleStatus = GoalLifecycleStatus.paused;
+      if (status === GoalStatus.completed) lifecycleStatus = GoalLifecycleStatus.completed;
+      if (status === GoalStatus.cancelled) lifecycleStatus = GoalLifecycleStatus.cancelled;
+      if (status === GoalStatus.expired) lifecycleStatus = GoalLifecycleStatus.expired;
+    }
 
     if (status && status !== goal.status) {
       if (status === GoalStatus.completed) {
@@ -554,6 +666,7 @@ export class LearningGoalsService {
       status === undefined
     ) {
       persistedStatus = ProgressStatus.inProgress;
+      lifecycleStatus = GoalLifecycleStatus.active;
       completedAt = null;
     }
 
@@ -606,6 +719,7 @@ export class LearningGoalsService {
           progress,
           completedAt,
           status: persistedStatus,
+          lifecycleStatus,
           updatedAt: new Date(),
           dependsOnGoalId: updateDto.dependsOnGoalId, // GOAL-005
           topicId: updateDto.topicId,
@@ -636,7 +750,9 @@ export class LearningGoalsService {
         changes: updateDto,
       });
 
-      return updatedGoal;
+      await this.invalidateGoalAnalytics(userId);
+
+      return this.mapGoalResponse(updatedGoal);
     } catch (error) {
       throw new BadRequestException(
         `Failed to update goal: ${getErrorMessage(error)}`,
@@ -714,6 +830,7 @@ export class LearningGoalsService {
         );
       }
 
+      await this.invalidateGoalAnalytics(userId);
       return updatedGoal;
     } catch (error) {
       throw new BadRequestException(
@@ -735,6 +852,7 @@ export class LearningGoalsService {
         userId,
         data: goal,
       });
+      await this.invalidateGoalAnalytics(userId);
     } catch (error) {
       throw new BadRequestException(
         `Failed to delete goal: ${getErrorMessage(error)}`,
@@ -752,6 +870,7 @@ export class LearningGoalsService {
       metadata?: Prisma.JsonValue;
       context?: Prisma.JsonValue;
       celebrationData?: Prisma.JsonValue;
+      idempotencyKey?: string;
     },
     isInternalEntry = false,
   ): Promise<LearningGoalProgress> {
@@ -799,39 +918,74 @@ export class LearningGoalsService {
     try {
       const goalPurpose =
         metadata.goalPurpose === 'competency' ? 'competency' : null;
-      const progressEntry = await this.prisma.learningGoalProgress.create({
-        data: {
-          learningGoalId: goalId,
-          userId,
-          progress: progressPercentage,
-          status:
-            goalPurpose !== 'competency' && progressPercentage >= 100
-              ? ProgressStatus.completed
-              : ProgressStatus.inProgress,
-          completedAt: progressPercentage >= 100 ? new Date() : null,
-        },
-      });
-
       const isCompleted =
         goalPurpose !== 'competency' && progressPercentage >= 100;
-      await this.prisma.learningGoal.update({
-        where: { id: goalId },
-        data: {
-          progress: progressPercentage,
-          status: isCompleted
-            ? ProgressStatus.completed
-            : goal.status === ProgressStatus.completed
-              ? ProgressStatus.inProgress
-              : undefined,
-          completedAt: isCompleted
-            ? new Date()
-            : goal.status === ProgressStatus.completed
-              ? null
-              : undefined,
-          metadata: updatedMetadata,
-          updatedAt: new Date(),
-        },
-      });
+      const now = new Date();
+
+      if (progressData.idempotencyKey) {
+        const existing = await this.prisma.learningGoalProgress.findUnique({
+          where: { idempotencyKey: progressData.idempotencyKey },
+        });
+        if (existing) {
+          if (existing.learningGoalId !== goalId || existing.userId !== userId) {
+            throw new BadRequestException('Idempotency key was used for another goal.');
+          }
+          return existing;
+        }
+      }
+
+      const persistEntry = async (tx: PrismaService) => {
+        const progressEntry = await tx.learningGoalProgress.create({
+          data: {
+            learningGoalId: goalId,
+            userId,
+            idempotencyKey: progressData.idempotencyKey,
+            entryType: progressData.entryType,
+            notes: progressData.notes,
+            metadata: progressData.metadata as Prisma.InputJsonValue | undefined,
+            progress: progressPercentage,
+            status:
+              goalPurpose !== 'competency' && progressPercentage >= 100
+                ? ProgressStatus.completed
+                : ProgressStatus.inProgress,
+            completedAt: progressPercentage >= 100 ? now : null,
+          },
+        });
+
+        await tx.learningGoal.update({
+          where: { id: goalId },
+          data: {
+            progress: progressPercentage,
+            status: isCompleted
+              ? ProgressStatus.completed
+              : goal.status === ProgressStatus.completed
+                ? ProgressStatus.inProgress
+                : goal.status,
+            lifecycleStatus: isCompleted
+              ? GoalLifecycleStatus.completed
+              : goal.status === ProgressStatus.completed
+                ? GoalLifecycleStatus.active
+                : undefined,
+            completedAt: isCompleted
+              ? now
+              : goal.status === ProgressStatus.completed
+                ? null
+                : undefined,
+            metadata: updatedMetadata,
+            updatedAt: now,
+          },
+        });
+        return progressEntry;
+      };
+
+      const result =
+        typeof (this.prisma as PrismaService & {
+          $transaction?: unknown;
+        }).$transaction === 'function'
+          ? await (this.prisma as PrismaService).$transaction(
+              (tx) => persistEntry(tx as PrismaService),
+            )
+          : await persistEntry(this.prisma);
 
       if (isCompleted) {
         this.eventEmitter.emit('learning-goal.completed', {
@@ -850,16 +1004,18 @@ export class LearningGoalsService {
 
       this.checkMilestoneAchievements(goal, progressValue);
 
-      void this.updateStreak(goal);
+      await this.updateStreak(goal);
 
       this.eventEmitter.emit('learning-goal.progress.added', {
         goalId,
         userId,
-        progressEntry,
+        progressEntry: result,
         newProgress: progressPercentage,
       });
 
-      return progressEntry;
+      await this.invalidateGoalAnalytics(userId);
+
+      return result;
     } catch (error) {
       throw new BadRequestException(
         `Failed to add progress entry: ${getErrorMessage(error)}`,
@@ -1117,9 +1273,17 @@ export class LearningGoalsService {
     if (!lastUpdate) {
       streakCount = 1;
     } else {
-      const daysDiff = Math.floor(
-        (today.getTime() - lastUpdate.getTime()) / (1000 * 60 * 60 * 24),
+      const todayUtc = Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate(),
       );
+      const lastUtc = Date.UTC(
+        lastUpdate.getUTCFullYear(),
+        lastUpdate.getUTCMonth(),
+        lastUpdate.getUTCDate(),
+      );
+      const daysDiff = Math.floor((todayUtc - lastUtc) / 86400000);
       if (daysDiff === 1) {
         streakCount += 1;
       } else if (daysDiff > 1) {
@@ -1582,11 +1746,11 @@ export class LearningGoalsService {
     return true; // No cycle
   }
 
-  async getActiveGoals(userId: string): Promise<LearningGoal[]> {
+  async getActiveGoals(userId: string): Promise<any[]> {
     return this.findAll(userId, { status: 'active' });
   }
 
-  async getCompletedGoals(userId: string): Promise<LearningGoal[]> {
+  async getCompletedGoals(userId: string): Promise<any[]> {
     return this.findAll(userId, { status: 'completed' });
   }
 
@@ -1595,19 +1759,19 @@ export class LearningGoalsService {
     return analytics.streakData;
   }
 
-  async startGoal(id: string, userId: string): Promise<LearningGoal> {
+  async startGoal(id: string, userId: string): Promise<any> {
     return this.update(id, { status: GoalStatus.active }, userId);
   }
 
-  async pauseGoal(id: string, userId: string): Promise<LearningGoal> {
+  async pauseGoal(id: string, userId: string): Promise<any> {
     return this.update(id, { status: GoalStatus.paused }, userId);
   }
 
-  async completeGoal(id: string, userId: string): Promise<LearningGoal> {
+  async completeGoal(id: string, userId: string): Promise<any> {
     return this.update(id, { status: 'completed' }, userId);
   }
 
-  async abandonGoal(id: string, userId: string): Promise<LearningGoal> {
+  async abandonGoal(id: string, userId: string): Promise<any> {
     return this.update(id, { status: GoalStatus.cancelled }, userId);
   }
 
@@ -1620,12 +1784,20 @@ export class LearningGoalsService {
       entryType: updateDto.entryType || ProgressEntryType.manual,
       progressValue: Number(updateDto.progressValue || updateDto.progress_value || 0),
       notes: updateDto.notes,
+      idempotencyKey:
+        typeof updateDto.idempotencyKey === 'string'
+          ? updateDto.idempotencyKey
+          : undefined,
+      metadata:
+        updateDto.metadata && typeof updateDto.metadata === 'object'
+          ? updateDto.metadata
+          : undefined,
     });
   }
 
-  async getGoalAnalytics(goalId: string): Promise<any> {
-    const goal = await this.prisma.learningGoal.findUnique({
-      where: { id: goalId },
+  async getGoalAnalytics(goalId: string, userId: string): Promise<any> {
+    const goal = await this.prisma.learningGoal.findFirst({
+      where: { id: goalId, userId },
       include: { LearningGoalProgress: true },
     });
     if (!goal) {

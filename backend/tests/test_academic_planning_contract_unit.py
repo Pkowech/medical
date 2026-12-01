@@ -1,0 +1,102 @@
+from ts_runtime import run_typescript
+
+
+def test_academic_planning_preview_is_workload_bounded_and_idempotent():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AcademicPlanningService } =
+  require('./src/modules/education/courses/services/academic-planning.service.ts');
+
+const topic = {
+  id: 'topic-1',
+  name: 'Antibiotics',
+  unitId: 'unit-1',
+  estimatedMinutes: 90,
+  unit: { courseId: 'course-1' },
+};
+const prisma = {
+  topic: { findUnique: async () => topic },
+  scheduleEvent: {
+    findMany: async () => [],
+  },
+};
+const service = new AcademicPlanningService(prisma);
+
+(async () => {
+  const request = {
+    topicId: 'topic-1',
+    startDate: '2026-12-01T00:00:00.000Z',
+    targetDate: '2026-12-08T00:00:00.000Z',
+    weeklyHours: 2,
+    sessionMinutes: 45,
+  };
+  const previewA = await service.preview('user-1', request);
+  const previewB = await service.preview('user-1', request);
+
+  assert.equal(previewA.approvalStatus, 'preview');
+  assert.equal(previewA.proposalId, previewB.proposalId);
+  assert.equal(previewA.items.length, previewB.items.length);
+  assert.equal(previewA.items.length, 2);
+  assert(previewA.items.every(item =>
+    item.estimatedMinutes <= 45 &&
+    item.sourceKey.startsWith(previewA.proposalId)));
+  assert(previewA.workload.scheduledMinutes <= previewA.workload.weeklyCapacityMinutes);
+})();
+""",
+    )
+
+
+def test_academic_planning_approval_upserts_stable_sources():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AcademicPlanningService } =
+  require('./src/modules/education/courses/services/academic-planning.service.ts');
+
+const calls = { events: [], goals: [], deadlines: [], deletes: [] };
+const tx = {
+  scheduleEvent: {
+    deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
+    upsert: async (args) => { calls.events.push(args); return args.create; },
+  },
+  learningGoal: {
+    deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
+    upsert: async (args) => { calls.goals.push(args); return args.create; },
+  },
+  deadline: {
+    deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
+    upsert: async (args) => { calls.deadlines.push(args); return args.create; },
+  },
+};
+const prisma = {
+  $transaction: async (operation) => operation(tx),
+};
+const service = new AcademicPlanningService(prisma);
+
+(async () => {
+  const item = {
+    sourceKey: 'academic-plan:user-1:unit:unit-1:unit:unit-1:session:1',
+    goalSourceKey: 'academic-plan:user-1:unit:unit-1:goal:unit:unit-1',
+    deadlineSourceKey: 'academic-plan:user-1:unit:unit-1:deadline:unit-1',
+    kind: 'unit',
+    resourceId: 'unit-1',
+    title: 'Study Unit One',
+    date: '2026-12-02T09:00:00.000Z',
+    endDate: '2026-12-02T10:00:00.000Z',
+    estimatedMinutes: 60,
+  };
+  const result = await service.approve('user-1', {
+    proposalId: 'academic-plan:user-1:unit:unit-1',
+    unitId: 'unit-1',
+    items: [item, item],
+  });
+
+  assert.equal(result.approvalStatus, 'approved');
+  assert.equal(result.approvedEvents, 2);
+  assert.equal(calls.events.length, 2);
+  assert.equal(calls.goals[0].where.sourceKey, item.goalSourceKey);
+  assert.equal(calls.deadlines[0].where.sourceKey, item.deadlineSourceKey);
+})();
+""",
+    )
