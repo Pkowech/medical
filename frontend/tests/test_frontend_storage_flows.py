@@ -408,10 +408,14 @@ def test_backend_proxy_forwards_progress_protocol_headers():
 
 def test_unit_material_preview_navigation_stays_within_the_current_topic():
     unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    material_preview_props = unit_layout.split("<MaterialPreviewModal", 1)[1].split(
+        "/>", 1
+    )[0]
 
     assert "selectedMaterialBelongsToCurrentTopic" in unit_layout
     assert "materials={materialNavigationList}" in unit_layout
     assert "materials={allResources}" not in unit_layout
+    assert "\n                inline" not in material_preview_props
 
 
 def test_login_form_exposes_browser_password_manager_autofill_fields():

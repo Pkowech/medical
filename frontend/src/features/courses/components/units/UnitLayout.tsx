@@ -813,7 +813,6 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     : String(typedCurrentTopic.id)
                 }
                 studySessionId={activeSession?.id}
-                inline
               />
             ) : activeCoursePanel === 'unit-quiz' ? (
               <div className="animate-in fade-in slide-in-from-right-4 duration-500">
