@@ -43,9 +43,7 @@ import scheduleService from '@/features/learning-management/study/services/sched
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent } from '@/shared/components/ui/dialog';
 import { toast } from 'sonner';
-import {
-  useCourseStudySession,
-} from '@/features/learning-management/study/components/CourseStudySessionProvider';
+import { useCourseStudySession } from '@/features/learning-management/study/components/CourseStudySessionProvider';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -99,25 +97,24 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const selectedTopicId = searchParams.get('topicId') || (params?.topicId as string | undefined);
 
   // ── Global UI state ────────────────────────────────────────────────────
-  const {
-    activeCoursePanel,
-    toggleCoursePanel,
-    closeCoursePanel,
-  } = useLayoutStore();
+  const { activeCoursePanel, toggleCoursePanel, closeCoursePanel } = useLayoutStore();
 
   // ── Page header ────────────────────────────────────────────────────────
   const { setHeader } = usePageHeader();
   const queryClient = useQueryClient();
-  const {
-    activeSession,
-    ensureCourseSession,
-    pauseCourseSession,
-    recordCourseActivity,
-  } = useCourseStudySession();
+  const { activeSession, ensureCourseSession, pauseCourseSession, recordCourseActivity } =
+    useCourseStudySession();
 
   // ── Progress store ─────────────────────────────────────────────────────
-  const { progress, bookmarks, notes, markLessonComplete, toggleLessonComplete, toggleBookmark, saveNote } =
-    useCourseProgressStore();
+  const {
+    progress,
+    bookmarks,
+    notes,
+    markLessonComplete,
+    toggleLessonComplete,
+    toggleBookmark,
+    saveNote,
+  } = useCourseProgressStore();
 
   // ── Local state ────────────────────────────────────────────────────────
   const [offlineMode, setOfflineMode] = useState(false);
@@ -167,14 +164,15 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         courseId,
         activeSession?.topicId ?? String(typedCurrentTopic.id),
         undefined,
-        id,
+        id
       );
     }
     updateRouteQuery('materialId', id);
   };
-  const getScheduleMaterialsForTopic = (
-    selectedTopic: { id: string | number; resources?: Material[] },
-  ): NormalisedMaterial[] => {
+  const getScheduleMaterialsForTopic = (selectedTopic: {
+    id: string | number;
+    resources?: Material[];
+  }): NormalisedMaterial[] => {
     const topicId = String(selectedTopic.id);
     const lessonResources = (selectedTopic.resources || []) as Material[];
     const linkedResources = ((unitData?.resources || []) as Material[]).filter(material => {
@@ -204,14 +202,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     setScheduleTopicId(topicId);
     setScheduledStart(getNextStudyStart());
 
-    const selectedChapter = (unitData?.chapters || []).find(chapter =>
-      String(chapter.id) === topicId ||
-      String(chapter.lessons[0]?.id) === topicId,
+    const selectedChapter = (unitData?.chapters || []).find(
+      chapter => String(chapter.id) === topicId || String(chapter.lessons[0]?.id) === topicId
     );
     const selectedTopic = selectedChapter?.lessons[0];
     if (selectedTopic) {
       const availableIds = getScheduleMaterialsForTopic(selectedTopic).map(material =>
-        String(material.id),
+        String(material.id)
       );
       setScheduleMaterialIds(availableIds);
     } else {
@@ -230,9 +227,9 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       return;
     }
 
-    const selectedChapter = (unitData?.chapters || []).find(chapter =>
-      String(chapter.id) === scheduleTopicId ||
-      String(chapter.lessons[0]?.id) === scheduleTopicId,
+    const selectedChapter = (unitData?.chapters || []).find(
+      chapter =>
+        String(chapter.id) === scheduleTopicId || String(chapter.lessons[0]?.id) === scheduleTopicId
     );
     const selectedTopic = selectedChapter?.lessons[0];
     if (!selectedTopic) return;
@@ -243,7 +240,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     }
 
     const scheduledMaterials = availableMaterials.filter(material =>
-      scheduleMaterialIds.includes(String(material.id)),
+      scheduleMaterialIds.includes(String(material.id))
     );
     const materialDescription = scheduledMaterials.length
       ? ` Materials: ${scheduledMaterials.map(material => material.title).join(', ')}.`
@@ -316,7 +313,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
 
   // ── Data fetching ──────────────────────────────────────────────────────
   // useUnitData now returns chapters = one chapter per topic.
-  const { data: unitData, isLoading: isUnitLoading, error: unitError, refetch: refetchUnit } = useUnitData(unitId, courseId);
+  const {
+    data: unitData,
+    isLoading: isUnitLoading,
+    error: unitError,
+    refetch: refetchUnit,
+  } = useUnitData(unitId, courseId);
 
   // ── Navigation (chapter = topic, lesson = topic itself) ────────────────
   const {
@@ -334,7 +336,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     unitData?.chapters || [],
     unitId,
     selectedTopicId,
-    courseId || unitData?.courseId,
+    courseId || unitData?.courseId
   );
 
   const selectTopic = (chapterIndex: number, lessonIndex: number) => {
@@ -370,9 +372,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
       const isTopicReading = hasSelectedTopic && !selectedMaterialId;
       setHeader({
         title: unitData.title,
-        mobileTitle: hasSelectedTopic
-          ? typedCurrentTopic?.title || 'Topic'
-          : undefined,
+        mobileTitle: hasSelectedTopic ? typedCurrentTopic?.title || 'Topic' : undefined,
         description: unitData.description || 'Unit content and materials',
         canResumeStudySession: isTopicReading,
         presentation: isTopicReading ? 'compact' : 'header',
@@ -394,11 +394,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   ]);
   useEffect(() => {
     if (!hasSelectedTopic || !courseId || typedCurrentTopic?.id == null) return;
-    void ensureCourseSession(
-      courseId,
-      String(typedCurrentTopic.id),
-      typedCurrentTopic.title,
-    );
+    void ensureCourseSession(courseId, String(typedCurrentTopic.id), typedCurrentTopic.title);
     return () => pauseCourseSession('navigation');
   }, [
     courseId,
@@ -432,9 +428,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const isTopicComplete = (chapterIndex: number) => {
     const chapter = chapters[chapterIndex];
     const topic = chapter?.lessons[0];
-    return Boolean(
-      topic?.masteryUnlocked === true,
-    );
+    return Boolean(topic?.masteryUnlocked === true);
   };
   const completedTopicCount = chapters.filter((_, index) => isTopicComplete(index)).length;
   const unitProgressPercentage = chapters.length
@@ -446,12 +440,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   });
   const currentTopicIndex = hasSelectedTopic ? currentChapterIndex : nextTopicIndex;
   const nextScheduledStudy = topicSchedule.events
-    .filter(event =>
-      event.topicId != null &&
-      String(event.topicId) === String(typedCurrentTopic?.id) &&
-      event.completed !== true &&
-      event.status !== 'cancelled' &&
-      event.date.getTime() >= Date.now(),
+    .filter(
+      event =>
+        event.topicId != null &&
+        String(event.topicId) === String(typedCurrentTopic?.id) &&
+        event.completed !== true &&
+        event.status !== 'cancelled' &&
+        event.date.getTime() >= Date.now()
     )
     .sort((first, second) => first.date.getTime() - second.date.getTime())[0];
   const scheduledStudyLabel = nextScheduledStudy
@@ -503,13 +498,19 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
         topicId: (m as Material & { topicId?: string | number }).topicId,
       }));
   }, [unitData, typedCurrentTopic]);
+  const selectedMaterialBelongsToCurrentTopic =
+    selectedMaterialId != null &&
+    materialsForCurrentTopic.some(material => String(material.id) === selectedMaterialId);
+  const materialNavigationList = selectedMaterialBelongsToCurrentTopic
+    ? materialsForCurrentTopic
+    : selectedMaterialId
+      ? [{ id: selectedMaterialId }]
+      : [];
 
-  const scheduleSelectedTopic = (unitData?.chapters || [])
-    .find(chapter =>
-      String(chapter.id) === scheduleTopicId ||
-      String(chapter.lessons[0]?.id) === scheduleTopicId,
-    )
-    ?.lessons[0];
+  const scheduleSelectedTopic = (unitData?.chapters || []).find(
+    chapter =>
+      String(chapter.id) === scheduleTopicId || String(chapter.lessons[0]?.id) === scheduleTopicId
+  )?.lessons[0];
   const scheduleTopicMaterials = scheduleSelectedTopic
     ? getScheduleMaterialsForTopic(scheduleSelectedTopic)
     : [];
@@ -607,14 +608,17 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const topicMaterialIds = new Set<string>();
   (unitData.chapters || []).forEach(chapter => {
     chapter.lessons.forEach(lesson => {
-      const topicResources = (lesson as typeof lesson & {
-        resources?: Array<{ id: string | number }>;
-      }).resources ?? [];
+      const topicResources =
+        (
+          lesson as typeof lesson & {
+            resources?: Array<{ id: string | number }>;
+          }
+        ).resources ?? [];
       topicResources.forEach(resource => topicMaterialIds.add(String(resource.id)));
     });
   });
-  const unitResources = allResources.filter(resource =>
-    resource.topicId == null && !topicMaterialIds.has(String(resource.id)),
+  const unitResources = allResources.filter(
+    resource => resource.topicId == null && !topicMaterialIds.has(String(resource.id))
   );
 
   // ── Render ─────────────────────────────────────────────────────────────
@@ -622,32 +626,30 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     <div
       className={cn(
         'relative flex w-full flex-1 flex-col bg-background/50 dark:bg-card',
-        selectedMaterialId
-          ? 'h-full min-h-0'
-          : 'min-h-full lg:h-full lg:min-h-0',
+        selectedMaterialId ? 'h-full min-h-0' : 'min-h-full lg:h-full lg:min-h-0'
       )}
     >
       <div
         className={cn(
           'relative flex min-w-0 flex-1',
-          selectedMaterialId
-            ? 'min-h-0 overflow-hidden'
-            : 'lg:min-h-0 lg:overflow-hidden',
+          selectedMaterialId ? 'min-h-0 overflow-hidden' : 'lg:min-h-0 lg:overflow-hidden'
         )}
       >
-
         {/* Main content area */}
-        <main className={cn(
-          'min-w-0 flex-1 overscroll-contain scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-700',
-          selectedMaterialId
-            ? 'flex min-h-0 overflow-hidden p-0'
-            : 'overflow-visible px-4 py-4 sm:px-6 sm:py-6 lg:min-h-0 lg:overflow-y-auto lg:p-8',
-        )}>
-          <div className={cn(
-            'max-w-6xl mx-auto space-y-6 md:space-y-8 pb-20',
-            selectedMaterialId && 'flex h-full w-full max-w-none flex-1 flex-col space-y-0 pb-0',
-          )}>
-
+        <main
+          className={cn(
+            'min-w-0 flex-1 overscroll-contain scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-700',
+            selectedMaterialId
+              ? 'flex min-h-0 overflow-hidden p-0'
+              : 'overflow-visible px-4 py-4 sm:px-6 sm:py-6 lg:min-h-0 lg:overflow-y-auto lg:p-8'
+          )}
+        >
+          <div
+            className={cn(
+              'max-w-6xl mx-auto space-y-6 md:space-y-8 pb-20',
+              selectedMaterialId && 'flex h-full w-full max-w-none flex-1 flex-col space-y-0 pb-0'
+            )}
+          >
             {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
               <header className="space-y-4 border-b border-border pb-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -656,10 +658,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                       items={[
                         { label: 'Courses', href: '/courses' },
                         ...(courseId
-                          ? [{
-                              label: unitData.courseName || 'Course',
-                              href: `/courses/${courseId}`,
-                            }]
+                          ? [
+                              {
+                                label: unitData.courseName || 'Course',
+                                href: `/courses/${courseId}`,
+                              },
+                            ]
                           : []),
                         ...(hasSelectedTopic
                           ? [
@@ -671,7 +675,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                               },
                               {
                                 label: getTopicBreadcrumbTitle(
-                                  typedCurrentTopic?.title || unitData.title,
+                                  typedCurrentTopic?.title || unitData.title
                                 ),
                               },
                             ]
@@ -681,7 +685,9 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     {hasSelectedTopic && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <Link
-                          href={courseId ? `/courses/${courseId}/units/${unitId}` : `/unit/${unitId}`}
+                          href={
+                            courseId ? `/courses/${courseId}/units/${unitId}` : `/unit/${unitId}`
+                          }
                           className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary hover:underline"
                         >
                           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
@@ -692,7 +698,11 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                           size="sm"
                           variant={activeCoursePanel === 'notes' ? 'default' : 'outline'}
                           aria-pressed={activeCoursePanel === 'notes'}
-                          aria-label={activeCoursePanel === 'notes' ? 'Return to topic' : 'Open notes for this topic'}
+                          aria-label={
+                            activeCoursePanel === 'notes'
+                              ? 'Return to topic'
+                              : 'Open notes for this topic'
+                          }
                           onClick={() => openCoursePanel('notes')}
                           className="min-h-10"
                         >
@@ -759,7 +769,11 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                         }
                         toggleCoursePanel('unit-quiz');
                       }}
-                      aria-label={activeCoursePanel === 'unit-quiz' ? 'Return to unit content' : 'Open unit assessment'}
+                      aria-label={
+                        activeCoursePanel === 'unit-quiz'
+                          ? 'Return to unit content'
+                          : 'Open unit assessment'
+                      }
                       aria-pressed={activeCoursePanel === 'unit-quiz'}
                     >
                       <ClipboardCheck className="mr-2 h-4 w-4" />
@@ -771,7 +785,9 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                 {hasSelectedTopic && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Unit progress · {completedTopicCount} of {chapters.length} topics</span>
+                      <span>
+                        Unit progress · {completedTopicCount} of {chapters.length} topics
+                      </span>
                       <span>{unitProgressPercentage}%</span>
                     </div>
                     <ProgressBar value={unitProgressPercentage} className="h-1.5" />
@@ -792,12 +808,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                 materialId={selectedMaterialId}
                 isOpen={Boolean(selectedMaterialId)}
                 onClose={closeMaterial}
-                materials={allResources}
+                materials={materialNavigationList}
                 onNavigate={id => updateRouteQuery('materialId', id)}
                 unitId={unitId}
                 courseId={courseId}
                 topicId={
-                  typedCurrentTopic?.id == null
+                  !selectedMaterialBelongsToCurrentTopic || typedCurrentTopic?.id == null
                     ? undefined
                     : String(typedCurrentTopic.id)
                 }
@@ -846,12 +862,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     const isLocked = chapterIndex > 0 && previousTopic?.nextTopicUnlocked !== true;
                     const isCurrent = !isComplete && chapterIndex === currentTopicIndex;
                     const topic = chapter.lessons[0];
-                    const scheduledEvent = topicSchedule.events.find(event =>
-                      event.topicId != null &&
-                      String(event.topicId) === String(topic?.id) &&
-                      event.completed !== true &&
-                      event.status !== 'cancelled' &&
-                      event.date.getTime() >= Date.now(),
+                    const scheduledEvent = topicSchedule.events.find(
+                      event =>
+                        event.topicId != null &&
+                        String(event.topicId) === String(topic?.id) &&
+                        event.completed !== true &&
+                        event.status !== 'cancelled' &&
+                        event.date.getTime() >= Date.now()
                     );
 
                     return (
@@ -859,17 +876,23 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                         key={chapter.id}
                         className={cn(
                           'flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between',
-                          isLocked ? 'border-border bg-muted/20' : 'border-border bg-card',
+                          isLocked ? 'border-border bg-muted/20' : 'border-border bg-card'
                         )}
                       >
                         <div className="flex min-w-0 items-start gap-3">
                           <span className="mt-0.5 shrink-0 text-muted-foreground">
                             {isComplete ? (
-                              <CheckCircle aria-label="Completed" className="h-5 w-5 text-emerald-600" />
+                              <CheckCircle
+                                aria-label="Completed"
+                                className="h-5 w-5 text-emerald-600"
+                              />
                             ) : isLocked ? (
                               <Lock aria-label="Locked" className="h-5 w-5" />
                             ) : (
-                              <PlayCircle aria-label={isCurrent ? 'Current topic' : 'Available topic'} className="h-5 w-5 text-blue-600" />
+                              <PlayCircle
+                                aria-label={isCurrent ? 'Current topic' : 'Available topic'}
+                                className="h-5 w-5 text-blue-600"
+                              />
                             )}
                           </span>
                           <div className="min-w-0">
@@ -920,7 +943,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                             onClick={() => selectTopic(chapterIndex, 0)}
                             className="w-full shrink-0 sm:w-auto"
                           >
-                            {isComplete ? 'Review topic' : isCurrent ? (selectedTopicId ? 'Continue topic' : 'Start topic') : 'Open topic'}
+                            {isComplete
+                              ? 'Review topic'
+                              : isCurrent
+                                ? selectedTopicId
+                                  ? 'Continue topic'
+                                  : 'Start topic'
+                                : 'Open topic'}
                             {!isLocked && <ChevronRight className="ml-2 h-4 w-4" />}
                           </Button>
                         </div>
@@ -954,9 +983,9 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                       markLessonComplete(String(typedCurrentTopic.id));
                     }
                   }}
-                  onNextTopic={(nextTopicId) => {
+                  onNextTopic={nextTopicId => {
                     const nextIndex = (unitData.chapters || []).findIndex(
-                      chapter => String(chapter.id) === String(nextTopicId),
+                      chapter => String(chapter.id) === String(nextTopicId)
                     );
                     if (nextIndex >= 0) {
                       toggleCoursePanel('quiz');
@@ -999,7 +1028,6 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                       : () => openTopicSchedule(String(typedCurrentTopic.id))
                   }
                 />
-
               </>
             )}
 
@@ -1030,9 +1058,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
           </div>
         </main>
       </div>
-      <Dialog open={isScheduleOpen} onOpenChange={open => {
-        if (!isScheduling) setIsScheduleOpen(open);
-      }}>
+      <Dialog
+        open={isScheduleOpen}
+        onOpenChange={open => {
+          if (!isScheduling) setIsScheduleOpen(open);
+        }}
+      >
         <DialogContent className="max-w-md">
           <form onSubmit={saveTopicSchedule} className="space-y-5">
             <div>
@@ -1074,7 +1105,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                             setScheduleMaterialIds(current =>
                               event.target.checked
                                 ? [...new Set([...current, materialId])]
-                                : current.filter(id => id !== materialId),
+                                : current.filter(id => id !== materialId)
                             );
                           }}
                           className="h-4 w-4 rounded border-border"
@@ -1082,7 +1113,9 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                         <span className="min-w-0">
                           <span className="block truncate font-medium">{material.title}</span>
                           {material.type && (
-                            <span className="block text-xs text-muted-foreground">{material.type}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {material.type}
+                            </span>
                           )}
                         </span>
                       </label>
@@ -1112,7 +1145,12 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
               </select>
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setIsScheduleOpen(false)} disabled={isScheduling}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsScheduleOpen(false)}
+                disabled={isScheduling}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={isScheduling}>

@@ -36,13 +36,13 @@ async function forward(request: NextRequest, path: string[]) {
   let targetUrl: URL;
   try {
     targetUrl = new URL(
-      `${backendBaseUrl()}/${path.map(segment => encodeURIComponent(segment)).join('/')}`,
+      `${backendBaseUrl()}/${path.map(segment => encodeURIComponent(segment)).join('/')}`
     );
   } catch (error) {
     console.error('[Backend Proxy] Invalid backend configuration:', error);
     return NextResponse.json(
       { success: false, message: 'Backend API is not configured' },
-      { status: 500 },
+      { status: 500 }
     );
   }
 
@@ -57,10 +57,14 @@ async function forward(request: NextRequest, path: string[]) {
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   const accept = request.headers.get('accept');
+  const clientTimestamp = request.headers.get('x-client-timestamp');
+  const expectedRevision = request.headers.get('x-expected-revision');
   const idempotencyKey = request.headers.get('x-idempotency-key');
 
   if (contentType) headers.set('content-type', contentType);
   if (accept) headers.set('accept', accept);
+  if (clientTimestamp) headers.set('x-client-timestamp', clientTimestamp);
+  if (expectedRevision) headers.set('x-expected-revision', expectedRevision);
   if (idempotencyKey) headers.set('x-idempotency-key', idempotencyKey);
   if (token?.accessToken) {
     headers.set('authorization', `Bearer ${token.accessToken}`);
@@ -73,9 +77,10 @@ async function forward(request: NextRequest, path: string[]) {
     const response = await fetch(targetUrl, {
       method: request.method,
       headers,
-      body: request.method === 'GET' || request.method === 'HEAD'
-        ? undefined
-        : await request.arrayBuffer(),
+      body:
+        request.method === 'GET' || request.method === 'HEAD'
+          ? undefined
+          : await request.arrayBuffer(),
       signal: controller.signal,
       cache: 'no-store',
     });
@@ -93,9 +98,10 @@ async function forward(request: NextRequest, path: string[]) {
       headers: responseHeaders,
     });
   } catch (error) {
-    const message = error instanceof Error && error.name === 'AbortError'
-      ? 'Backend request timed out'
-      : 'Backend request failed';
+    const message =
+      error instanceof Error && error.name === 'AbortError'
+        ? 'Backend request timed out'
+        : 'Backend request failed';
     console.error('[Backend Proxy] Request failed:', error);
     return NextResponse.json({ success: false, message }, { status: 502 });
   } finally {

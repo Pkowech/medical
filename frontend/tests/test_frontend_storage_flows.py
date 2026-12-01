@@ -382,6 +382,7 @@ def test_user_progress_requests_use_authenticated_progress_service():
         "src/features/learning-management/services/progressService.ts"
     )
     unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    backend_proxy = read_frontend("src/app/api/backend/[...path]/route.ts")
     topic_viewer = read_frontend("src/features/courses/components/TopicViewer.tsx")
 
     assert "getAllProgressData: userId is required" in progress
@@ -394,6 +395,23 @@ def test_user_progress_requests_use_authenticated_progress_service():
     assert "isOfflineQueuedError(error)" in topic_viewer
     assert "offlineProgressSync.addToQueue" in unit_layout
     assert "offlineProgressSync.addToQueue" in topic_viewer
+
+
+def test_backend_proxy_forwards_progress_protocol_headers():
+    backend_proxy = read_frontend("src/app/api/backend/[...path]/route.ts")
+
+    assert "request.headers.get('x-client-timestamp')" in backend_proxy
+    assert "headers.set('x-client-timestamp', clientTimestamp)" in backend_proxy
+    assert "request.headers.get('x-expected-revision')" in backend_proxy
+    assert "headers.set('x-expected-revision', expectedRevision)" in backend_proxy
+
+
+def test_unit_material_preview_navigation_stays_within_the_current_topic():
+    unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+
+    assert "selectedMaterialBelongsToCurrentTopic" in unit_layout
+    assert "materials={materialNavigationList}" in unit_layout
+    assert "materials={allResources}" not in unit_layout
 
 
 def test_login_form_exposes_browser_password_manager_autofill_fields():
