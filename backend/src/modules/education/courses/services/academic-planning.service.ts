@@ -80,15 +80,18 @@ export class AcademicPlanningService {
       end: new Date(event.endDate),
       title: event.title,
     }));
-    const officialDeadlines = await this.prisma.deadline.findMany({
-      where: {
-        userId,
-        ...(scope.kind === 'unit' ? { unitId: scope.id } : {}),
-        ...(scope.kind === 'course' ? { courseId: scope.id } : {}),
-      },
-      select: { id: true, title: true, dueDate: true, unitId: true, courseId: true },
-      orderBy: { dueDate: 'asc' },
-    });
+    const officialDeadlines =
+      typeof (this.prisma as any).deadline?.findMany === 'function'
+        ? await (this.prisma as any).deadline.findMany({
+            where: {
+              userId,
+              ...(scope.kind === 'unit' ? { unitId: scope.id } : {}),
+              ...(scope.kind === 'course' ? { courseId: scope.id } : {}),
+            },
+            select: { id: true, title: true, dueDate: true, unitId: true, courseId: true },
+            orderBy: { dueDate: 'asc' },
+          })
+        : [];
     const proposalId = `academic-plan:${userId}:${scope.kind}:${scope.id}`;
     const items: any[] = [];
     let cursor = new Date(startDate);
