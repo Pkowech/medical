@@ -418,8 +418,11 @@ def test_unit_material_preview_navigation_stays_within_the_current_topic():
     assert "\n                inline" not in material_preview_props
 
 
-def test_unit_resources_and_assessment_wrap_as_a_single_action_group():
+def test_unit_header_uses_full_width_toolbar_and_keeps_actions_paired():
     unit_layout = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    unit_header = unit_layout.split(
+        '<header className="space-y-3 border-b border-border pb-3">', 1
+    )[1].split("</header>", 1)[0]
     action_group_start = unit_layout.index(
         '<div className="flex shrink-0 items-center gap-1.5">'
     )
@@ -428,6 +431,8 @@ def test_unit_resources_and_assessment_wrap_as_a_single_action_group():
     )
     action_group = unit_layout[action_group_start:action_group_end]
 
+    assert '<div className="flex flex-col gap-2">' in unit_header
+    assert '<div className="flex flex-wrap items-center gap-1.5">' in unit_header
     assert "Unit resources ({unitResources.length})" in action_group
     assert "Open unit assessment" in action_group
 

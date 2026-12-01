@@ -660,7 +660,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
 
             {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
               <header className="space-y-3 border-b border-border pb-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2">
                   <div className="min-w-0">
                     <Breadcrumb
                       items={[
@@ -690,7 +690,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {hasSelectedTopic && (
                       <>
                         <Link
