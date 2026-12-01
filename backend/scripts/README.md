@@ -14,6 +14,7 @@ Check for an existing course/instructor before seeding. The seed stores Drive fi
 
 ```bash
 pnpm seed:ppa511:preflight
+pnpm seed:ppa511:expand-topic-quizzes
 pnpm seed:ppa511:link-drive-viewers
 pnpm seed:ppa511:verify
 pnpm seed:ppa511:remove-r2-duplicates
@@ -21,6 +22,8 @@ pnpm seed:ppa511:verify
 ```
 
 The eight approved PDFs are shown in an embedded Google Drive preview; the app records material opens, active study time, and manual completion, but Drive embeds do not expose page-level reading data. The material links and quiz/assessment records remain in the database. `seed:ppa511:remove-r2-duplicates` deletes only the eight known PPA-511 R2 objects and their dedicated file rows after confirming the published course and Drive references; it does not delete the Drive originals or course materials. The seed deliberately excludes `PPA511 CAT 1.pdf` because the submitted assignment contains student-identifying information. The publish-simulation command removes user-facing test labels but keeps instructor review pending; it is not academic or production clearance. Test data cleanup before launch is not automatic.
+
+`seed:ppa511:expand-topic-quizzes` safely adds the seed's missing topic questions to the existing published course without rerunning the full seeder. It also updates each topic's configured quiz-question count and creates a flashcard for each question. Run `seed:ppa511:verify` afterward to review the per-topic counts.
 
 Usage
 -----

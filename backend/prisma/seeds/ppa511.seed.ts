@@ -281,6 +281,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Environmental monitoring supports process control and investigation; it does not by itself prove the sterility of every finished unit.',
       'reference-hugo-russell-ch23',
     ),
+    question(
+      'What does a cleanroom particle classification specify?',
+      'Maximum permitted airborne-particle concentrations for specified particle sizes per cubic metre',
+      [
+        'The number of staff permitted to work during a shift',
+        'The sterility of every finished product unit',
+        'The temperature range of the storage warehouse',
+      ],
+      'The cleanroom lecture defines classification by maximum allowable concentrations of specified airborne particle sizes.',
+      'lecture-cleanroom-design',
+    ),
+    question(
+      'In cleanroom occupancy terminology, what does the at-rest state mean?',
+      'No personnel are present in the cleanroom',
+      [
+        'The room is under construction and services are incomplete',
+        'The room is operating with the specified number of staff working',
+        'The room has no environmental controls in operation',
+      ],
+      'The lecture distinguishes at-rest, with no personnel present, from operational conditions with staff working.',
+      'lecture-cleanroom-design',
+    ),
+    question(
+      'Which conditions, in addition to airborne particles, are controlled in a cleanroom?',
+      'Temperature, humidity, and pressure',
+      [
+        'Product price, batch size, and expiry date',
+        'Staff seniority, shift length, and workload',
+        'Lighting colour, wall decoration, and room occupancy alone',
+      ],
+      'The cleanroom definition identifies temperature, humidity, and pressure as controlled environmental parameters.',
+      'lecture-cleanroom-design',
+    ),
   ],
   'cleanroom-personnel-and-contamination-control': [
     question(
@@ -303,6 +336,35 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
         'To prevent all contamination under any circumstances',
       ],
       'Personnel are a significant potential source of particles and microorganisms. Gowning reduces, but does not eliminate, that contribution.',
+      'lecture-cleanroom-people-aspect',
+    ),
+    question(
+      'Which source is identified as the largest contributor to cleanroom contamination in the introductory lecture?',
+      'People',
+      ['Room structure', 'Ventilation', 'Equipment'],
+      'The lecture identifies people as the largest listed source, emphasizing the importance of personnel controls.',
+      'lecture-cleanroom-people-aspect',
+    ),
+    question(
+      'What should an operator do if a cleanroom garment is soiled or visibly worn?',
+      'Change it before continuing work in the cleanroom',
+      [
+        'Cover the affected area with ordinary adhesive tape',
+        'Continue working if the garment still feels comfortable',
+        'Remove it and place it in an unapproved storage area',
+      ],
+      'The cleanroom protocol says garments should be changed when soiled or showing visible signs of wear.',
+      'lecture-cleanroom-people-aspect',
+    ),
+    question(
+      'How should personnel move from the gowning area into the clean area through an airlock?',
+      'One person at a time, moving slowly',
+      [
+        'As a group, moving quickly to reduce time in the airlock',
+        'With the door held open to improve ventilation',
+        'Without using their individual access controls',
+      ],
+      'The lecture calls for one person at a time and slow movement to reduce particle migration between areas.',
       'lecture-cleanroom-people-aspect',
     ),
   ],
@@ -329,6 +391,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Water quality can change within a system, so its production and distribution require suitable controls and monitoring.',
       'assignment-june-2024-pharmaceutical-water',
     ),
+    question(
+      'What should be done with the first portion of distillate during the WFI preparation process described in the sterile-products lecture?',
+      'Discard it',
+      [
+        'Use it to rinse the final product containers',
+        'Add it back after the remaining distillate is collected',
+        'Store it as the sterile WFI product',
+      ],
+      'The lecture states that the first portion of distillate is discarded and the remainder is collected under controlled conditions.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'When may a non-aqueous vehicle be considered for a parenteral formulation?',
+      'When the drug has limited water solubility or is susceptible to hydrolysis',
+      [
+        'Whenever a product is intended for intravenous use',
+        'To avoid assessing vehicle compatibility and safety',
+        'Whenever the formulation must be made isotonic',
+      ],
+      'The lecture notes that non-aqueous vehicles may be considered for limited water solubility or susceptibility to hydrolysis, with careful compatibility and safety assessment.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'Which set contains dosage forms that may be used for parenteral preparations?',
+      'Solutions, suspensions, emulsions, and powders for reconstitution',
+      [
+        'Only compressed tablets and capsules',
+        'Only topical creams and ointments',
+        'Only unprocessed raw materials',
+      ],
+      'The sterile-products lecture lists parenteral preparations as solutions, suspensions, emulsions, or powders for reconstitution.',
+      'lecture-sterile-products',
+    ),
   ],
   'ophthalmic-preparations': [
     question(
@@ -353,6 +448,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Tonicity can influence comfort, but it is one of several formulation considerations and does not substitute for sterility or stability controls.',
       'course-outline-week-11',
     ),
+    question(
+      'Why can instilling a volume larger than the eye can retain reduce the dose available at the ocular surface?',
+      'Excess solution can overflow or drain through the nasolacrimal system',
+      [
+        'The cornea immediately converts the excess into active drug',
+        'The excess permanently increases tear production',
+        'The drug becomes more concentrated as the volume increases',
+      ],
+      'The ophthalmic lecture notes that the eye retains only a small volume, so excess drops may be expelled or drained away.',
+      'lecture-ophthalmic-products',
+    ),
+    question(
+      'Why may a viscosity-increasing agent be included in an ophthalmic solution?',
+      'To prolong contact time with the eye and potentially enhance absorption',
+      [
+        'To replace the need for sterility controls',
+        'To make every solution isotonic without calculation',
+        'To guarantee that the active ingredient cannot degrade',
+      ],
+      'The lecture describes viscosity enhancers as a way to increase ocular residence time.',
+      'lecture-ophthalmic-products',
+    ),
+    question(
+      'What particle-size target is stated in the lecture for ophthalmic suspensions?',
+      'About 90% of particles should be smaller than 10 micrometres',
+      [
+        'All particles should be larger than 100 micrometres',
+        'Particle size does not affect an ophthalmic suspension',
+        'About 90% of particles should be larger than 1 millimetre',
+      ],
+      'The lecture gives an optimum suspension target of 90% of particles below 10 micrometres.',
+      'lecture-ophthalmic-products',
+    ),
   ],
   'ophthalmic-ointments-and-implants': [
     question(
@@ -364,6 +492,50 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
         'The release rate is determined only by package colour',
       ],
       'Implant design must account for the material, drug release, compatibility, and intended duration of delivery.',
+      'lecture-implants',
+    ),
+    question(
+      'Which is a stated advantage of a drug implant?',
+      'Improved patient compliance',
+      [
+        'The ability to stop drug delivery instantly without removal',
+        'Elimination of all insertion-site reactions',
+        'Removal of the need to assess release performance',
+      ],
+      'The implants lecture lists improved patient compliance among the advantages of implant systems.',
+      'lecture-implants',
+    ),
+    question(
+      'What is a potential disadvantage of an implant-based drug delivery system?',
+      'A minor surgical procedure may be needed for insertion',
+      [
+        'The drug can never be released in a controlled manner',
+        'Implants always require daily oral dosing',
+        'The dosage form cannot provide prolonged delivery',
+      ],
+      'The lecture identifies the need for minor surgery as a disadvantage of implants.',
+      'lecture-implants',
+    ),
+    question(
+      'Which property is desirable for an implant material?',
+      'Biocompatibility with an appropriate, controlled drug-release profile',
+      [
+        'Uncontrolled release and strong tissue irritation',
+        'Incompatibility with the surrounding tissue',
+        'Rapid degradation regardless of the intended release period',
+      ],
+      'The lecture lists biocompatibility and controlled release among desirable implant properties.',
+      'lecture-implants',
+    ),
+    question(
+      'What may happen if the membrane of a non-biodegradable implant ruptures?',
+      'The drug may be released rapidly, causing dose dumping',
+      [
+        'The implant automatically becomes biodegradable',
+        'The drug release stops permanently without any exposure',
+        'The membrane is immediately replaced by new tissue',
+      ],
+      'The implants lecture warns that membrane rupture in a non-biodegradable system may cause dose dumping.',
       'lecture-implants',
     ),
     question(
@@ -401,6 +573,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Sterilization must achieve the required assurance level while preserving product quality and compatibility with the container system.',
       'course-outline-week-5',
     ),
+    question(
+      'Which methods are listed as non-thermal sterilization approaches in the sterile-products lecture?',
+      'Ultraviolet light and ionizing radiation',
+      [
+        'Steam under pressure and dry heat',
+        'Boiling and hot-air drying',
+        'Refrigeration and freezing',
+      ],
+      'The lecture distinguishes thermal methods such as dry and moist heat from non-thermal methods including UV and ionizing radiation.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What must happen after a sterile bulk solution is sterilized by filtration?',
+      'The filtrate must be collected aseptically and subdivided into sterile containers',
+      [
+        'It can be exposed to the room environment before filling',
+        'It must be mixed with unsterilized vehicle',
+        'It no longer needs sterile closures',
+      ],
+      'The lecture describes sterile collection after filtration followed by aseptic subdivision and application of sterile closures.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'When is terminal moist-heat sterilization a reasonable option?',
+      'When the product and container can tolerate a validated heat process',
+      [
+        'For every formulation, regardless of heat sensitivity',
+        'Only when the product has already been contaminated',
+        'Whenever no compatibility assessment is available',
+      ],
+      'A sterilization process must be compatible with the formulation and packaging; terminal heat is not suitable for every product.',
+      'lecture-sterile-products',
+    ),
   ],
   'multidose-preservation': [
     question(
@@ -423,6 +628,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
         'Whether it masks visible contamination',
       ],
       'Preservative suitability depends on compatibility with the formulation and packaging, safety, and demonstrated performance in the finished product.',
+      'lecture-preservation',
+    ),
+    question(
+      'How can partitioning into oil or surfactant micelles affect an antimicrobial preservative?',
+      'It can reduce the unbound amount available in the aqueous phase',
+      [
+        'It guarantees that the preservative remains fully active',
+        'It converts the preservative into a sterilizing process',
+        'It prevents any interaction with formulation ingredients',
+      ],
+      'The preservation lecture notes that formulation phases can bind or partition preservative, leaving less unbound material in the aqueous phase.',
+      'lecture-preservation',
+    ),
+    question(
+      'Which form is associated with the activity of weak-acid preservatives in the lecture?',
+      'The unionized form',
+      [
+        'Only the fully ionized form',
+        'A form bound irreversibly to the container',
+        'A form that has been converted to a surfactant micelle',
+      ],
+      'The lecture associates weak-acid preservative activity with unionized molecules, whose availability depends on product pH.',
+      'lecture-preservation',
+    ),
+    question(
+      'How does a preservative efficacy test assess a multidose product?',
+      'It challenges the product with specified microorganisms and monitors survival or reduction over time',
+      [
+        'It checks only the product colour at release',
+        'It confirms that the product is sterile without testing',
+        'It measures the active ingredient concentration once',
+      ],
+      'The lecture describes challenge testing with defined organisms and monitoring microbial counts over time, commonly up to 28 days.',
       'lecture-preservation',
     ),
   ],
@@ -449,6 +687,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Sterility testing samples only a portion of a batch. Sterility assurance depends on validated manufacturing controls, not on the test alone.',
       'cat1-topics-sterility-tests',
     ),
+    question(
+      'What is the basic principle of a culture-based sterility test?',
+      'Place the sample in a suitable growth medium and look for microbial growth',
+      [
+        'Measure the product pH and infer sterility from it',
+        'Inspect the sample colour without incubation',
+        'Count visible particles and treat that as a sterility result',
+      ],
+      'The sterile-products lecture describes providing microorganisms with suitable medium and conditions so growth can indicate viable contamination.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What can cause a false-negative result in a direct-inoculation sterility test?',
+      'Antimicrobial activity in the product may inhibit organisms in the test',
+      [
+        'A correctly prepared growth medium',
+        'A properly controlled testing environment',
+        'A clearly labelled sample container',
+      ],
+      'The lecture notes that inherent antibacterial activity can suppress growth and produce a false-negative direct-inoculation result.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What is a possible cause of a false-positive sterility-test result?',
+      'Contamination introduced accidentally during the test',
+      [
+        'Using trained staff in a controlled environment',
+        'Testing a representative sample from the batch',
+        'Following the validated test procedure',
+      ],
+      'The lecture identifies inadvertent contamination during testing as a potential source of false-positive results.',
+      'lecture-sterile-products',
+    ),
   ],
   'pyrogen-and-endotoxin-testing': [
     question(
@@ -473,6 +744,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'Pyrogens and viable microorganisms are distinct quality concerns. The appropriate testing and control strategy depends on the product and applicable standards.',
       'cat1-topics-pyrogen-tests',
     ),
+    question(
+      'What biological material is used in the Limulus amebocyte lysate (LAL) test?',
+      'Lysate from horseshoe-crab amebocytes',
+      [
+        'Rabbit red blood cells',
+        'A culture of human skin cells',
+        'A suspension of Gram-positive bacteria',
+      ],
+      'The sterile-products lecture describes LAL as using lysate from amebocytes of the horseshoe crab.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What visible endpoint is described for a positive gel-clot LAL reaction?',
+      'Formation of a firm gel after incubation with endotoxin',
+      [
+        'Complete evaporation of the sample',
+        'A colour change caused by viable bacteria multiplying',
+        'Formation of gas bubbles in the container',
+      ],
+      'The lecture explains that endotoxin can trigger firm gel formation in the LAL assay under the stated test conditions.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What response is measured in the rabbit pyrogen test described in the lecture?',
+      'A rise in the animal temperature after administration of the test sample',
+      [
+        'A decrease in the sample viscosity',
+        'A change in the container-closure seal',
+        'A reduction in the product particle count',
+      ],
+      'The lecture describes the rabbit test as a biological test based on a temperature rise following administration.',
+      'lecture-sterile-products',
+    ),
   ],
   'product-stability-and-container-design': [
     question(
@@ -485,6 +789,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       ],
       'A suitable sterile container system protects product quality and helps maintain integrity during storage and use.',
       'course-outline-week-10',
+    ),
+    question(
+      'Which item is an example of primary packaging for a sterile product?',
+      'A vial or ampoule that directly contains the product',
+      [
+        'An outer shipping carton',
+        'A warehouse pallet',
+        'A printed course handout',
+      ],
+      'The sterile-products lecture lists ampoules, vials, syringes, and closures among primary packaging components.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'What is the purpose of a leaker test for a sealed ampoule?',
+      'To detect an incomplete seal or small opening',
+      [
+        'To determine the active ingredient identity',
+        'To measure the product tonicity',
+        'To confirm the preservative concentration',
+      ],
+      'The lecture describes the leaker test as a way to identify incompletely sealed ampoules.',
+      'lecture-sterile-products',
+    ),
+    question(
+      'Why are sterile product containers visually inspected against a contrasting background?',
+      'To help detect visible particles and defects',
+      [
+        'To demonstrate that the product is pyrogen-free',
+        'To replace the sterility test',
+        'To calculate the amount of preservative in the product',
+      ],
+      'The lecture describes inspection under good lighting and contrasting backgrounds to improve detection of visible particles.',
+      'lecture-sterile-products',
     ),
     question(
       'What is a potential consequence of choosing a sterilization process that is incompatible with a formulation?',
@@ -521,8 +858,39 @@ const TOPIC_QUIZZES: Record<string, QuestionSpec[]> = {
       'All relevant dissolved components contribute to the formulation’s osmotic properties, so adjustment must account for the complete formula.',
       'course-outline-week-11',
     ),
+    question(
+      'What sodium chloride concentration is used as the isotonic reference for ophthalmic solutions in the lecture?',
+      '0.9% sodium chloride',
+      ['0.09% sodium chloride', '9% sodium chloride', '18% sodium chloride'],
+      'The ophthalmic lecture defines isotonicity by equivalence to a 0.9% sodium chloride solution.',
+      'lecture-ophthalmic-products',
+    ),
+    question(
+      'Which type of adjustment may be used when an ophthalmic solution is hypotonic?',
+      'Add a suitable tonicity-adjusting ingredient such as sodium chloride or mannitol',
+      [
+        'Add an antimicrobial preservative regardless of compatibility',
+        'Increase the container size without changing the formulation',
+        'Remove all dissolved ingredients from the solution',
+      ],
+      'The lecture lists sodium chloride and mannitol among ingredients used to adjust hypotonic ophthalmic solutions.',
+      'lecture-ophthalmic-products',
+    ),
+    question(
+      'What does the freezing-point-depression method use to help assess solution tonicity?',
+      'The change in freezing point caused by dissolved substances',
+      [
+        'The colour intensity of the finished solution',
+        'The number of particles visible to the naked eye',
+        'The rate at which the container closure opens',
+      ],
+      'The course outline includes freezing-point depression as an isotonicity-adjustment topic; dissolved solutes lower a solution’s freezing point.',
+      'course-outline-week-11',
+    ),
   ],
 };
+
+const MIN_QUESTIONS_PER_TOPIC = 5;
 
 const READINESS_CHECKS = [
   {
@@ -597,6 +965,348 @@ const legacyR2Key = (material: (typeof MATERIALS)[number]): string =>
   `courses/ppa-511/${String(material.topicOrder ?? 0).padStart(2, '0')}-${slugify(material.filename)}`;
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--expand-topic-quizzes')) {
+    const { pool, prisma } = createSeedPrisma();
+    try {
+      const result = await prisma.$transaction(
+        async (tx) => {
+          const [instructor, course] = await Promise.all([
+            tx.user.findUnique({
+              where: { email: INSTRUCTOR_EMAIL },
+              select: { id: true },
+            }),
+            tx.course.findUnique({
+              where: { id: COURSE_ID },
+              select: { id: true, createdById: true, status: true, tags: true },
+            }),
+          ]);
+          if (
+            !instructor ||
+            !course ||
+            course.createdById !== instructor.id ||
+            course.status !== CourseStatus.published ||
+            course.tags.includes('ppa511-test-seed')
+          ) {
+            throw new Error(
+              'Refusing to expand PPA 511 quizzes: the published course identity or status does not match.',
+            );
+          }
+
+          const [unit, instructorAssignment] = await Promise.all([
+            tx.unit.findUnique({
+              where: {
+                courseId_slug: { courseId: course.id, slug: UNIT_SLUG },
+              },
+              select: { id: true, isPublished: true },
+            }),
+            tx.courseInstructor.findUnique({
+              where: {
+                courseId_userId: {
+                  courseId: course.id,
+                  userId: instructor.id,
+                },
+              },
+              select: { userId: true },
+            }),
+          ]);
+          if (!unit?.isPublished || !instructorAssignment) {
+            throw new Error(
+              'Refusing to expand PPA 511 quizzes: the published unit or instructor assignment was not found.',
+            );
+          }
+
+          const topics = await tx.topic.findMany({
+            where: { unitId: unit.id },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+            },
+          });
+          if (topics.length !== TOPICS.length) {
+            throw new Error(
+              `Expected ${TOPICS.length} PPA 511 topics, found ${topics.length}.`,
+            );
+          }
+
+          const topicIds = topics.map(({ id }) => id);
+          const quizRecords = await tx.quiz.findMany({
+            where: { unitId: unit.id, topicId: { in: topicIds } },
+            select: {
+              id: true,
+              title: true,
+              topicId: true,
+              isPublished: true,
+              questions: { select: { questionId: true } },
+            },
+          });
+          const stableTags = TOPICS.flatMap((topic) =>
+            TOPIC_QUIZZES[topic.slug].map(
+              (_, index) => `ppa511-${topic.slug}-v1-q${index + 1}`,
+            ),
+          );
+          const existingQuestions = await tx.question.findMany({
+            where: { tags: { hasSome: stableTags } },
+            select: {
+              id: true,
+              tags: true,
+              isActive: true,
+              courseId: true,
+              unitId: true,
+              topicIds: true,
+            },
+          });
+          const questionByStableTag = new Map<
+            string,
+            (typeof existingQuestions)[number]
+          >();
+          for (const stableTag of stableTags) {
+            const matches = existingQuestions.filter(({ tags }) =>
+              tags.includes(stableTag),
+            );
+            if (matches.length > 1) {
+              throw new Error(
+                `Multiple PPA 511 questions use the stable tag ${stableTag}.`,
+              );
+            }
+            if (matches[0]) questionByStableTag.set(stableTag, matches[0]);
+          }
+
+          const topicResults: Array<{
+            topic: string;
+            topicId: string;
+            quizId: string;
+            questionCount: number;
+            questionsAdded: number;
+          }> = [];
+          const questionAssignments: Array<{
+            questionId: string;
+            quizId: string;
+            order: number;
+            topicSlug: string;
+            topicName: string;
+            spec: QuestionSpec;
+          }> = [];
+          let questionsAdded = 0;
+
+          for (const topicSpec of TOPICS) {
+            const topic = topics.find(({ slug }) => slug === topicSpec.slug);
+            const specs = TOPIC_QUIZZES[topicSpec.slug];
+            if (
+              !topic ||
+              topic.status !== AcademicContentStatus.published ||
+              !specs ||
+              specs.length < MIN_QUESTIONS_PER_TOPIC
+            ) {
+              throw new Error(
+                `Refusing to expand quizzes: published topic or at least ${MIN_QUESTIONS_PER_TOPIC} questions are required for ${topicSpec.slug}.`,
+              );
+            }
+
+            const quizMatches = quizRecords.filter(
+              ({ topicId, title }) =>
+                topicId === topic.id &&
+                title === `PPA 511: ${topicSpec.name} Quiz`,
+            );
+            if (quizMatches.length !== 1 || !quizMatches[0].isPublished) {
+              throw new Error(
+                `Refusing to expand ${topicSpec.slug}: expected one published topical quiz.`,
+              );
+            }
+            const quiz = quizMatches[0];
+            const questionIds: string[] = [];
+            let topicQuestionsAdded = 0;
+
+            for (const [index, spec] of specs.entries()) {
+              const stableTag = `ppa511-${topicSpec.slug}-v1-q${index + 1}`;
+              const existingQuestion = questionByStableTag.get(stableTag);
+              let questionId: string;
+
+              if (existingQuestion) {
+                if (
+                  !existingQuestion.isActive ||
+                  existingQuestion.courseId !== course.id ||
+                  existingQuestion.unitId !== unit.id ||
+                  !existingQuestion.topicIds.includes(topic.id) ||
+                  existingQuestion.tags.includes('ppa511-test-seed')
+                ) {
+                  await tx.question.update({
+                    where: { id: existingQuestion.id },
+                    data: {
+                      isActive: true,
+                      courseId: course.id,
+                      unitId: unit.id,
+                      topicIds: [topic.id],
+                      tags: [
+                        ...new Set([
+                          ...existingQuestion.tags.filter(
+                            (tag) => tag !== 'ppa511-test-seed',
+                          ),
+                          'ppa511',
+                        ]),
+                      ],
+                    },
+                  });
+                }
+                questionId = existingQuestion.id;
+              } else {
+                const options = [...spec.distractors];
+                options.splice(1, 0, spec.answer);
+                const questionRecord = await tx.question.create({
+                  data: {
+                    text: spec.prompt,
+                    type: QuestionType.multiple_choice,
+                    difficulty: spec.difficulty,
+                    category: QuestionCategory.pharmaceutics,
+                    explanation: spec.explanation,
+                    conceptsCovered: [topicSpec.name],
+                    tags: ['ppa511', stableTag, spec.sourceTag],
+                    points: 1,
+                    isActive: true,
+                    metadata: { sourceTopic: spec.sourceTag },
+                    createdBy: instructor.id,
+                    courseId: course.id,
+                    unitId: unit.id,
+                    topicIds: [topic.id],
+                    options: {
+                      create: options.map((text, optionOrder) => ({
+                        text,
+                        isCorrect: optionOrder === 1,
+                        explanation:
+                          optionOrder === 1 ? spec.explanation : null,
+                        order: optionOrder,
+                      })),
+                    },
+                  },
+                  select: { id: true },
+                });
+                questionId = questionRecord.id;
+                topicQuestionsAdded += 1;
+                questionsAdded += 1;
+              }
+
+              questionIds.push(questionId);
+              questionAssignments.push({
+                questionId,
+                quizId: quiz.id,
+                order: index + 1,
+                topicSlug: topicSpec.slug,
+                topicName: topicSpec.name,
+                spec,
+              });
+            }
+
+            const questionCount = new Set([
+              ...quiz.questions.map(({ questionId }) => questionId),
+              ...questionIds,
+            ]).size;
+            if (questionCount < MIN_QUESTIONS_PER_TOPIC) {
+              throw new Error(
+                `Quiz ${quiz.id} has only ${questionCount} linked questions after expansion.`,
+              );
+            }
+
+            topicResults.push({
+              topic: topicSpec.slug,
+              topicId: topic.id,
+              quizId: quiz.id,
+              questionCount,
+              questionsAdded: topicQuestionsAdded,
+            });
+          }
+
+          await tx.quizQuestion.createMany({
+            data: questionAssignments.map(({ quizId, questionId, order }) => ({
+              quizId,
+              questionId,
+              order,
+            })),
+            skipDuplicates: true,
+          });
+
+          const questionIds = questionAssignments.map(
+            ({ questionId }) => questionId,
+          );
+          const existingFlashcards = await tx.flashcard.findMany({
+            where: { questionId: { in: questionIds } },
+            select: { questionId: true },
+          });
+          const flashcardsByQuestionId = new Set(
+            existingFlashcards.map(({ questionId }) => questionId),
+          );
+          const flashcardsToCreate = questionAssignments
+            .filter(({ questionId }) => !flashcardsByQuestionId.has(questionId))
+            .map(({ questionId, topicSlug, topicName, spec }) => ({
+              questionId,
+              front: spec.prompt,
+              back: `${spec.answer}\n\n${spec.explanation}`,
+              hints: [topicName],
+              tags: ['ppa511', topicSlug, 'instructor-review-required'],
+              difficulty: spec.difficulty,
+            }));
+          if (flashcardsToCreate.length > 0) {
+            await tx.flashcard.createMany({
+              data: flashcardsToCreate,
+              skipDuplicates: true,
+            });
+          }
+
+          const topicCountGroups = new Map<
+            number,
+            { topicIds: string[]; quizIds: string[] }
+          >();
+          for (const { topicId, quizId, questionCount } of topicResults) {
+            const group = topicCountGroups.get(questionCount) ?? {
+              topicIds: [],
+              quizIds: [],
+            };
+            group.topicIds.push(topicId);
+            group.quizIds.push(quizId);
+            topicCountGroups.set(questionCount, group);
+          }
+          await Promise.all(
+            [...topicCountGroups].map(([questionCount, group]) =>
+              Promise.all([
+                tx.topic.updateMany({
+                  where: { id: { in: group.topicIds } },
+                  data: { quizQuestionCount: questionCount },
+                }),
+                tx.quiz.updateMany({
+                  where: { id: { in: group.quizIds } },
+                  data: { questionCount },
+                }),
+              ]),
+            ),
+          );
+
+          return {
+            courseCode: COURSE_CODE,
+            topicsUpdated: topicResults.length,
+            questionsAdded,
+            totalTopicQuizQuestions: topicResults.reduce(
+              (total, topic) => total + topic.questionCount,
+              0,
+            ),
+            topicResults: topicResults.map(
+              ({ topic, questionCount, questionsAdded }) => ({
+                topic,
+                questionCount,
+                questionsAdded,
+              }),
+            ),
+          };
+        },
+        { maxWait: 10_000, timeout: 120_000 },
+      );
+      console.log(JSON.stringify(result, null, 2));
+    } finally {
+      await prisma.$disconnect();
+      await pool.end();
+    }
+    return;
+  }
+
   if (process.argv.includes('--remove-r2-duplicates')) {
     const bucket = requiredEnv('R2_BUCKET_NAME');
     const client = new S3Client({
@@ -766,10 +1476,23 @@ async function main(): Promise<void> {
   }
 
   if (process.argv.includes('--check')) {
+    const topicQuestionCounts = TOPICS.map((topic) => ({
+      topic: topic.slug,
+      questionCount: TOPIC_QUIZZES[topic.slug]?.length ?? 0,
+    }));
     const questionCount = Object.values(TOPIC_QUIZZES).reduce(
       (total, items) => total + items.length,
       0,
     );
+    if (
+      topicQuestionCounts.some(
+        ({ questionCount: count }) => count < MIN_QUESTIONS_PER_TOPIC,
+      )
+    ) {
+      throw new Error(
+        `Every PPA 511 topic must have at least ${MIN_QUESTIONS_PER_TOPIC} quiz questions.`,
+      );
+    }
     console.log(
       JSON.stringify(
         {
@@ -781,6 +1504,8 @@ async function main(): Promise<void> {
           topicCount: TOPICS.length,
           quizCount: Object.keys(TOPIC_QUIZZES).length,
           questionCount,
+          minimumQuestionsPerTopic: MIN_QUESTIONS_PER_TOPIC,
+          topicQuestionCounts,
           flashcardCount: questionCount,
           materialCount: MATERIALS.length,
           readinessChecks: READINESS_CHECKS,
@@ -1118,7 +1843,13 @@ async function main(): Promise<void> {
           }),
           prisma.topic.findMany({
             where: { unitId: unit.id },
-            select: { id: true, status: true },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+              quizQuestionCount: true,
+            },
           }),
           prisma.material.findMany({
             where: { courseId: course.id },
@@ -1135,9 +1866,12 @@ async function main(): Promise<void> {
             where: { unitId: unit.id },
             select: {
               id: true,
+              title: true,
               description: true,
               isPublished: true,
+              topicId: true,
               questionCount: true,
+              questions: { select: { questionId: true } },
             },
           }),
           prisma.question.findMany({
@@ -1155,6 +1889,21 @@ async function main(): Promise<void> {
       });
       const flashcards = await prisma.flashcard.count({
         where: { questionId: { in: questions.map(({ id }) => id) } },
+      });
+      const topicQuizQuestionCounts = TOPICS.map((topicSpec) => {
+        const topic = topics.find(({ slug }) => slug === topicSpec.slug);
+        const topicQuizzes = topic
+          ? quizzes.filter(({ topicId }) => topicId === topic.id)
+          : [];
+        return {
+          topic: topicSpec.slug,
+          quizCount: topicQuizzes.length,
+          questionCount: topicQuizzes.reduce(
+            (total, quiz) => total + quiz.questions.length,
+            0,
+          ),
+          configuredQuestionCount: topic?.quizQuestionCount ?? null,
+        };
       });
 
       console.log(
@@ -1216,9 +1965,16 @@ async function main(): Promise<void> {
               ({ isPublished }) => !isPublished,
             ).length,
             quizQuestionCount: quizzes.reduce(
-              (total, quiz) => total + quiz.questionCount,
+              (total, quiz) => total + quiz.questions.length,
               0,
             ),
+            quizQuestionCountMismatches: quizzes.filter(
+              (quiz) => quiz.questionCount !== quiz.questions.length,
+            ).length,
+            topicQuizQuestionCounts,
+            topicsBelowMinimumQuestionCount: topicQuizQuestionCounts.filter(
+              ({ questionCount }) => questionCount < MIN_QUESTIONS_PER_TOPIC,
+            ).length,
             questionCount: questions.length,
             inactiveQuestionCount: questions.filter(({ isActive }) => !isActive)
               .length,
@@ -1352,6 +2108,8 @@ async function main(): Promise<void> {
           name: topic.name,
           slug: topic.slug,
           description: topic.description,
+          quizQuestionCount:
+            TOPIC_QUIZZES[topic.slug]?.length ?? MIN_QUESTIONS_PER_TOPIC,
           learningObjectives: topic.outcomes.map(
             (outcome) => LEARNING_OUTCOMES[outcome - 1],
           ),
@@ -1363,6 +2121,8 @@ async function main(): Promise<void> {
           name: topic.name,
           slug: topic.slug,
           description: topic.description,
+          quizQuestionCount:
+            TOPIC_QUIZZES[topic.slug]?.length ?? MIN_QUESTIONS_PER_TOPIC,
           learningObjectives: topic.outcomes.map(
             (outcome) => LEARNING_OUTCOMES[outcome - 1],
           ),
