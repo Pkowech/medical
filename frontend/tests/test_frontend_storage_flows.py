@@ -457,20 +457,21 @@ def test_material_preview_has_a_native_fullscreen_toggle_with_viewer_controls():
     assert expanded_header.count("onClick={() => void toggleFullscreen()}") == 1
 
 
-def test_drive_pdf_preview_uses_embeddable_viewer_and_allows_its_origin():
+def test_drive_pdf_preview_uses_the_authorized_same_origin_reader():
     material_preview = read_frontend(
         "src/features/courses/components/MaterialPreviewModal.tsx"
     )
-    next_config = read_frontend("next.config.js")
-    nginx_config = read_frontend("../nginx/nginx.conf")
-
-    assert "drive.google.com/uc?export=download&id=${fileId}" in material_preview
-    assert (
-        "https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(downloadUrl)}"
-        in material_preview
+    material_service = read_frontend("src/features/courses/services/materialService.ts")
+    materials_controller = read_frontend(
+        "../backend/src/modules/education/courses/controllers/materials.controller.ts"
     )
-    assert "https://docs.google.com" in next_config.split("frame-src", 1)[1]
-    assert nginx_config.count("https://docs.google.com") == 2
+
+    assert "materialService.getMaterialPreviewContent(" in material_preview
+    assert "if (isPdf)" in material_preview
+    assert "Boolean(pdfContent)" in material_preview
+    assert "if (drivePreviewUrl && !isVideo && !isPdfRenderable)" in material_preview
+    assert "`/materials/${id}/preview`" in material_service
+    assert "@Get(':id/preview')" in materials_controller
     assert "Open in Drive" in material_preview
 
 

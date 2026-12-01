@@ -70,10 +70,7 @@ const getDriveFileUrl = (fileId?: string): string | undefined =>
 
 const getDrivePreviewUrl = (fileId?: string): string | undefined => {
   const fileUrl = getDriveFileUrl(fileId);
-  if (!fileUrl || !fileId) return undefined;
-
-  const downloadUrl = `https://drive.google.com/uc?export=download&id=${fileId}`;
-  return `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(downloadUrl)}`;
+  return fileUrl ? `${fileUrl.replace(/\/view$/, '')}/preview` : undefined;
 };
 
 export const MaterialPreviewModal = ({
@@ -285,7 +282,7 @@ export const MaterialPreviewModal = ({
           driveMimeType === 'application/pdf' ||
           driveMimeType.startsWith('application/vnd.google-apps.') ||
           isDriveOfficeDocument;
-        if (isPdf && !data.metadata?.driveFileId) {
+        if (isPdf) {
           const content = await materialService.getMaterialPreviewContent(
             materialId,
             controller.signal
@@ -556,6 +553,15 @@ export const MaterialPreviewModal = ({
       ? `${URLS.API_BASE}${effectiveUrl.replace(/^\/api/, '')}`
       : effectiveUrl;
     const drivePreviewUrl = getDrivePreviewUrl(material.metadata?.driveFileId);
+    const isPdfRenderable =
+      Boolean(pdfContent) ||
+      material.type?.toLowerCase() === 'pdf' ||
+      Boolean(material.previewFileUrl) ||
+      [material.fileUrl, material.url].some(url =>
+        url?.split('?')[0].toLowerCase().endsWith('.pdf')
+      ) ||
+      material.metadata?.driveMimeType === 'application/pdf' ||
+      material.metadata?.driveMimeType?.startsWith('application/vnd.google-apps.');
 
     if (isVideo && resolvedEffectiveUrl) {
       return (
@@ -576,7 +582,7 @@ export const MaterialPreviewModal = ({
       );
     }
 
-    if (drivePreviewUrl && !isVideo) {
+    if (drivePreviewUrl && !isVideo && !isPdfRenderable) {
       return (
         <div className="flex h-full min-h-0 flex-col overflow-hidden">
           <iframe
@@ -601,14 +607,7 @@ export const MaterialPreviewModal = ({
       );
     }
 
-    const isPdfRenderable =
-      material.type?.toLowerCase() === 'pdf' ||
-      Boolean(material.previewFileUrl) ||
-      [material.fileUrl, material.url].some(url =>
-        url?.split('?')[0].toLowerCase().endsWith('.pdf')
-      );
-
-    if (material.metadata?.driveWebViewLink && !isVideo) {
+    if (material.metadata?.driveWebViewLink && !isVideo && !isPdfRenderable) {
       return (
         <div className="flex h-full min-h-[16rem] items-center justify-center p-6">
           <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
