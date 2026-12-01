@@ -12,6 +12,11 @@ export interface TopicScore {
   evidenceCount: number;
   lastAssessedAt: Date | null;
   evidenceType: 'none' | 'formative' | 'timed_practice' | 'mock' | 'historical_paper';
+  assessedQuestions: number;
+  sampleSize: number;
+  evidenceStatus: 'no_evidence' | 'insufficient_evidence' | 'low_performance' | 'stable' | 'improving' | 'declining';
+  missingEvidence: boolean;
+  confidenceLimitations: string;
 }
 
 export interface BoardReadinessResult {
@@ -114,6 +119,7 @@ export class BlueprintService {
                 maxScore: true,
                 completedAt: true,
                 timeTaken: true,
+                quizId: true,
                 quiz: {
                   select: {
                     timeLimit: true,
@@ -127,6 +133,9 @@ export class BlueprintService {
             question: {
               select: {
                 topicIds: true,
+                quizQuestions: {
+                  select: { quizId: true, marks: true, points: true },
+                },
               },
             },
           },
@@ -140,6 +149,7 @@ export class BlueprintService {
         score: number | null;
         createdAt: Date;
         attemptMaxScore: number;
+        questionMaxScore: number;
         evidenceType: 'formative' | 'timed_practice' | 'mock' | 'historical_paper';
       }>
     >();
@@ -148,11 +158,21 @@ export class BlueprintService {
       for (const topicId of topicIds) {
         if (!response.question.topicIds.includes(topicId)) continue;
         const bucket = evidenceByTopic.get(topicId) ?? [];
+        const quizQuestion = response.question.quizQuestions.find(
+          (candidate: { quizId: string }) => candidate.quizId === response.attempt.quizId,
+        );
+        const questionMaxScore =
+          quizQuestion?.marks ??
+          quizQuestion?.points ??
+          (response.attempt.maxScore > 0
+            ? response.attempt.maxScore / Math.max(1, 1)
+            : 1);
         bucket.push({
           isCorrect: response.isCorrect,
           score: response.score,
           createdAt: response.attempt.completedAt ?? response.createdAt,
           attemptMaxScore: response.attempt.maxScore,
+          questionMaxScore,
           evidenceType: this.classifyEvidence(response.attempt),
         });
         evidenceByTopic.set(topicId, bucket);
@@ -173,10 +193,10 @@ export class BlueprintService {
 
       if (evidence.length > 0) {
         const percentages = evidence.map((item) => {
-          if (item.attemptMaxScore > 0 && item.score !== null) {
+          if (item.questionMaxScore > 0 && item.score !== null) {
             return Math.max(
               0,
-              Math.min(100, (item.score / item.attemptMaxScore) * 100),
+              Math.min(100, (item.score / item.questionMaxScore) * 100),
             );
           }
           return item.isCorrect ? 100 : 0;
@@ -196,6 +216,29 @@ export class BlueprintService {
         rawScore === null ? 0 : rawScore * mapping.weight;
       totalWeightedScore += weightedScore;
 
+      let evidenceStatus:
+        TopicScore['evidenceStatus'] = evidence.length === 0
+          ? 'no_evidence'
+          : evidence.length < 3
+            ? 'insufficient_evidence'
+            : 'stable';
+      if (evidence.length >= 4) {
+        const ordered = [...evidence].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+        const midpoint = Math.floor(ordered.length / 2);
+        const scoreOf = (items: typeof evidence) =>
+          items.reduce((sum, item) =>
+            sum + (item.questionMaxScore > 0 && item.score !== null
+              ? Math.max(0, Math.min(100, item.score / item.questionMaxScore * 100))
+              : item.isCorrect ? 100 : 0), 0) / items.length;
+        const older = scoreOf(ordered.slice(0, midpoint));
+        const newer = scoreOf(ordered.slice(midpoint));
+        if (newer - older >= 10) evidenceStatus = 'improving';
+        else if (older - newer >= 10) evidenceStatus = 'declining';
+        else if ((rawScore ?? 0) < 50) evidenceStatus = 'low_performance';
+      } else if (evidence.length >= 3 && (rawScore ?? 0) < 50) {
+        evidenceStatus = 'low_performance';
+      }
+
       topicBreakdown.push({
         topicId: mapping.topicId,
         topicName: mapping.topic.name,
@@ -210,6 +253,14 @@ export class BlueprintService {
           evidence.length > 0
             ? evidence[evidence.length - 1].evidenceType
             : 'none',
+        assessedQuestions: evidence.length,
+        sampleSize: evidence.length,
+        evidenceStatus,
+        missingEvidence: evidence.length === 0,
+        confidenceLimitations:
+          evidence.length < 3
+            ? 'Limited sample size; this result is heuristic and not a pass prediction.'
+            : 'Evidence confidence remains limited by available assessment records.',
       });
     }
 

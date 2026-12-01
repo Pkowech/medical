@@ -9,7 +9,7 @@ export interface LearningGoal {
   type: 'short_term' | 'long_term' | 'exam' | 'skill_mastery' | 'certification';
   category: string;
   priority: 'high' | 'medium' | 'low';
-  status: 'active' | 'paused' | 'completed' | 'abandoned';
+  status: 'planned' | 'active' | 'paused' | 'completed' | 'cancelled' | 'abandoned' | 'expired' | 'blocked';
   targetDate: string;
   startDate?: string;
   completedAt?: string;
@@ -76,6 +76,22 @@ export interface GoalStats {
 
 class LearningGoalsService {
   private readonly BASE_URL = '/learning-goals';
+
+  async previewAcademicPlan(payload: Record<string, unknown>): Promise<any> {
+    const response = await apiService.post<ApiResponse<Record<string, unknown>>>(
+      `${this.BASE_URL}/planning/preview`,
+      payload,
+    );
+    return response.data?.data || response.data;
+  }
+
+  async approveAcademicPlan(payload: Record<string, unknown>): Promise<any> {
+    const response = await apiService.post<ApiResponse<Record<string, unknown>>>(
+      `${this.BASE_URL}/planning/approve`,
+      payload,
+    );
+    return response.data?.data || response.data;
+  }
 
   // ==================== CRUD Operations ====================
   async createGoal(goal: Partial<LearningGoal>): Promise<LearningGoal> {

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { createHmac, createHash } from 'node:crypto';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import {
   GoalLifecycleStatus,
@@ -79,6 +80,15 @@ export class AcademicPlanningService {
       end: new Date(event.endDate),
       title: event.title,
     }));
+    const officialDeadlines = await this.prisma.deadline.findMany({
+      where: {
+        userId,
+        ...(scope.kind === 'unit' ? { unitId: scope.id } : {}),
+        ...(scope.kind === 'course' ? { courseId: scope.id } : {}),
+      },
+      select: { id: true, title: true, dueDate: true, unitId: true, courseId: true },
+      orderBy: { dueDate: 'asc' },
+    });
     const proposalId = `academic-plan:${userId}:${scope.kind}:${scope.id}`;
     const items: any[] = [];
     let cursor = new Date(startDate);
@@ -122,6 +132,7 @@ export class AcademicPlanningService {
               : undefined,
           metadata: {
             approvalStatus: 'preview',
+            phase: 'reading',
             blueprintWeight: resource.blueprintWeight ?? null,
             courseId: resource.courseId ?? null,
             unitId: resource.unitId ?? null,
@@ -150,15 +161,65 @@ export class AcademicPlanningService {
           Math.max(1, Math.ceil((targetDate.getTime() - startDate.getTime()) / (7 * 24 * 60 * 60 * 1000))) -
           scheduledMinutes,
       ),
+      overload: scheduledMinutes >
+        weeklyCapacityMinutes *
+          Math.max(1, Math.ceil((targetDate.getTime() - startDate.getTime()) / (7 * 24 * 60 * 60 * 1000))),
+      requestedWorkloadMinutes: resources.reduce(
+        (sum, resource) => sum + this.workloadMinutes(resource),
+        0,
+      ),
     };
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    const proposalSignature = this.signProposal({
+      proposalId,
+      expiresAt: expiresAt.toISOString(),
+      scope,
+      items,
+    });
 
     return {
       proposalId,
+      expiresAt: expiresAt.toISOString(),
+      proposalSignature,
       approvalStatus: 'preview',
       scope: { kind: scope.kind, id: scope.id },
       startDate: startDate.toISOString(),
       targetDate: targetDate.toISOString(),
       workload,
+      phases: [
+        {
+          type: 'reading',
+          title: 'Reading and content coverage',
+          status: 'planned',
+          resources: resources.map((resource) => ({
+            kind: resource.kind,
+            id: resource.id,
+            title: resource.title,
+            estimatedMinutes: this.workloadMinutes(resource),
+          })),
+        },
+        {
+          type: 'cat',
+          title: 'CAT preparation',
+          status: 'requires_verified_deadline',
+          deadlines: officialDeadlines.filter((deadline) =>
+            /cat/i.test(deadline.title),
+          ),
+        },
+        {
+          type: 'examination',
+          title: 'End-semester examination preparation',
+          status: 'requires_verified_deadline',
+          deadlines: officialDeadlines.filter((deadline) =>
+            /exam|semester|end/i.test(deadline.title),
+          ),
+        },
+        {
+          type: 'adaptive_revision',
+          title: 'Adaptive revision',
+          status: 'planned_from_progress_and_assessment_evidence',
+        },
+      ],
       items,
     };
   }
@@ -169,6 +230,15 @@ export class AcademicPlanningService {
   ): Promise<Record<string, unknown>> {
     if (!approval.proposalId || !Array.isArray(approval.items)) {
       throw new BadRequestException('A proposal ID and item list are required.');
+    }
+    if (!approval.proposalId.startsWith(`academic-plan:${userId}:`)) {
+      throw new BadRequestException('The proposal does not belong to the authenticated user.');
+    }
+    if (approval.expiresAt) {
+      const expiresAt = new Date(approval.expiresAt);
+      if (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
+        throw new BadRequestException('The academic planning proposal has expired.');
+      }
     }
     if (approval.items.length === 0) {
       throw new BadRequestException('At least one proposed study session is required.');
@@ -196,6 +266,28 @@ export class AcademicPlanningService {
         'The approval items do not belong to the submitted proposal.',
       );
     }
+    if (approval.proposalSignature || approval.expiresAt) {
+      if (!approval.proposalSignature || !approval.expiresAt) {
+        throw new BadRequestException('Proposal expiry and signature must be submitted together.');
+      }
+      const scopeType = approval.learningPathId
+        ? 'learningPath'
+        : approval.courseId
+          ? 'course'
+          : approval.unitId
+            ? 'unit'
+            : 'topic';
+      const expectedScopeId = scopeId;
+      const signature = this.signProposal({
+        proposalId: approval.proposalId,
+        expiresAt: approval.expiresAt,
+        scope: { kind: scopeType, id: expectedScopeId },
+        items: approval.items,
+      });
+      if (signature !== approval.proposalSignature) {
+        throw new BadRequestException('The approved plan does not match the stored proposal.');
+      }
+    }
 
     const prefix = `${approval.proposalId}:`;
     const approvedSourceKeys = approval.items.map((item) => item.sourceKey);
@@ -211,15 +303,64 @@ export class AcademicPlanningService {
     };
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.scheduleEvent.deleteMany({
-        where: { userId, sourceKey: { startsWith: prefix } },
-      });
-      await tx.learningGoal.deleteMany({
-        where: { userId, sourceKey: { startsWith: prefix } },
-      });
-      await tx.deadline.deleteMany({
-        where: { userId, sourceKey: { startsWith: prefix } },
-      });
+      const itemsHash = createHash('sha256')
+        .update(JSON.stringify(approval.items.map((item) => ({
+          sourceKey: item.sourceKey,
+          kind: item.kind,
+          resourceId: item.resourceId,
+          title: item.title,
+          date: item.date,
+          endDate: item.endDate,
+          estimatedMinutes: item.estimatedMinutes,
+          goalSourceKey: item.goalSourceKey,
+          deadlineSourceKey: item.deadlineSourceKey,
+        })).sort((a, b) => a.sourceKey.localeCompare(b.sourceKey))))
+        .digest('hex');
+      const approvalModel = (tx as any).academicPlanApproval;
+      if (approvalModel) {
+        const scopeType = approval.learningPathId ? 'learningPath'
+          : approval.courseId ? 'course'
+            : approval.unitId ? 'unit'
+              : 'topic';
+        const existingApproval = await approvalModel.findUnique({
+          where: { proposalId: approval.proposalId },
+        });
+        if (existingApproval) {
+          if (existingApproval.userId !== userId || existingApproval.itemsHash !== itemsHash) {
+            throw new BadRequestException('Proposal replay does not match the original approval.');
+          }
+          if (existingApproval.consumedAt) {
+            return;
+          }
+        } else {
+          try {
+            await approvalModel.create({
+              data: {
+                proposalId: approval.proposalId,
+                userId,
+                scopeType,
+                scopeId: scopeId,
+                itemsHash,
+                expiresAt: approval.expiresAt
+                  ? new Date(approval.expiresAt)
+                  : new Date(Date.now() + 30 * 60 * 1000),
+              },
+            });
+          } catch (error: any) {
+            if (error?.code !== 'P2002') throw error;
+            const raced = await approvalModel.findUnique({
+              where: { proposalId: approval.proposalId },
+            });
+            if (
+              !raced ||
+              raced.userId !== userId ||
+              raced.itemsHash !== itemsHash
+            ) {
+              throw new BadRequestException('Proposal replay conflicts with an existing approval.');
+            }
+          }
+        }
+      }
 
       for (const item of approval.items) {
         const planningMetadata: Record<string, unknown> =
@@ -229,7 +370,25 @@ export class AcademicPlanningService {
           approvalStatus: 'approved',
           academicPlanningProposalId: planningScope.proposalId,
         };
-        await tx.scheduleEvent.upsert({
+        const existingEvent = typeof tx.scheduleEvent.findUnique === 'function'
+          ? await tx.scheduleEvent.findUnique({ where: { sourceKey: item.sourceKey } })
+          : null;
+        if (existingEvent && existingEvent.userId !== userId) {
+          throw new BadRequestException('A generated source key belongs to another user.');
+        }
+        const preserveEvent =
+          existingEvent &&
+          (
+            existingEvent.completed ||
+            existingEvent.status === 'completed' ||
+            existingEvent.status === 'cancelled' ||
+            Boolean(existingEvent.studySessionId) ||
+            Boolean((existingEvent.metadata as any)?.userModified)
+          );
+        if (preserveEvent) {
+          approvedEvents++;
+        } else {
+          await tx.scheduleEvent.upsert({
           where: { sourceKey: item.sourceKey },
           create: {
             sourceKey: item.sourceKey,
@@ -264,8 +423,9 @@ export class AcademicPlanningService {
               planningScope.learningPathId ??
               (planningMetadata.learningPathId as string | undefined),
           },
-        });
-        approvedEvents++;
+          });
+          approvedEvents++;
+        }
 
         const goalSourceKey =
           item.goalSourceKey ??
@@ -274,7 +434,29 @@ export class AcademicPlanningService {
           new Date(item.endDate).getTime() > Date.now()
             ? new Date(item.endDate)
             : new Date();
-        await tx.learningGoal.upsert({
+        const existingGoal = typeof tx.learningGoal.findUnique === 'function'
+          ? await tx.learningGoal.findUnique({
+              where: { sourceKey: goalSourceKey },
+              include: { LearningGoalProgress: { select: { id: true }, take: 1 } },
+            })
+          : null;
+        if (existingGoal && existingGoal.userId !== userId) {
+          throw new BadRequestException('A generated goal source key belongs to another user.');
+        }
+        const preserveGoal =
+          existingGoal &&
+          (
+            existingGoal.lifecycleStatus === GoalLifecycleStatus.completed ||
+            existingGoal.lifecycleStatus === GoalLifecycleStatus.cancelled ||
+            existingGoal.lifecycleStatus === GoalLifecycleStatus.abandoned ||
+            existingGoal.lifecycleStatus === GoalLifecycleStatus.paused ||
+            existingGoal.LearningGoalProgress.length > 0 ||
+            Boolean((existingGoal.metadata as any)?.userModified)
+          );
+        if (preserveGoal) {
+          approvedGoals++;
+        } else {
+          await tx.learningGoal.upsert({
           where: { sourceKey: goalSourceKey },
           create: {
             sourceKey: goalSourceKey,
@@ -313,10 +495,18 @@ export class AcademicPlanningService {
             },
           },
         });
+        }
         approvedGoals++;
 
         if (item.deadlineSourceKey && item.kind === 'unit') {
-          await tx.deadline.upsert({
+          const existingDeadline = typeof tx.deadline.findUnique === 'function'
+            ? await tx.deadline.findUnique({ where: { sourceKey: item.deadlineSourceKey } })
+            : null;
+          if (existingDeadline && existingDeadline.userId !== userId) {
+            throw new BadRequestException('A generated deadline source key belongs to another user.');
+          }
+          if (!existingDeadline?.completed) {
+            await tx.deadline.upsert({
             where: { sourceKey: item.deadlineSourceKey },
             create: {
               sourceKey: item.deadlineSourceKey,
@@ -343,9 +533,48 @@ export class AcademicPlanningService {
                 type: 'academic_plan',
               },
             },
-          });
-          approvedDeadlines++;
+            });
+            approvedDeadlines++;
+          } else {
+            approvedDeadlines++;
+          }
         }
+      }
+
+      const obsoleteEvents = typeof tx.scheduleEvent.findMany === 'function'
+        ? await tx.scheduleEvent.findMany({
+            where: {
+              userId,
+              sourceKey: { startsWith: prefix },
+              status: { notIn: ['completed', 'cancelled'] },
+              completed: false,
+              studySessionId: null,
+              date: { gt: new Date() },
+            },
+            select: { id: true, sourceKey: true, metadata: true },
+          })
+        : [];
+      for (const event of obsoleteEvents) {
+        if (!approvedSourceKeys.includes(event.sourceKey as string)) {
+          const metadata = event.metadata && typeof event.metadata === 'object'
+            ? event.metadata as Record<string, unknown>
+            : {};
+          if (!metadata.userModified) {
+            if (typeof tx.scheduleEvent.update === 'function') {
+              await tx.scheduleEvent.update({
+                where: { id: event.id },
+                data: { status: 'cancelled', metadata: { ...metadata, supersededByReplanning: true } },
+              });
+            }
+          }
+        }
+      }
+
+      if ((tx as any).academicPlanApproval) {
+        await (tx as any).academicPlanApproval.updateMany({
+          where: { proposalId: approval.proposalId, userId, consumedAt: null },
+          data: { consumedAt: new Date(), result: { approvedEvents, approvedGoals, approvedDeadlines } },
+        });
       }
     });
 
@@ -384,6 +613,7 @@ export class AcademicPlanningService {
         include: { unit: true },
       });
       if (!topic) throw new NotFoundExceptionForPlanning('Topic');
+      await this.assertCourseAccess(userId, topic.unit?.courseId);
       return [
         {
           kind: 'topic',
@@ -404,6 +634,7 @@ export class AcademicPlanningService {
         include: { topics: { orderBy: { order: 'asc' } } },
       });
       if (!unit) throw new NotFoundExceptionForPlanning('Unit');
+      await this.assertCourseAccess(userId, unit.courseId);
       if (unit.topics?.length) {
         return unit.topics.map((topic) => ({
           kind: 'topic',
@@ -438,6 +669,7 @@ export class AcademicPlanningService {
         },
       });
       if (!course) throw new NotFoundExceptionForPlanning('Course');
+      await this.assertCourseAccess(userId, course.id);
       const resources: PlanningResource[] = [];
       for (const unit of course.units ?? []) {
         if (unit.topics?.length) {
@@ -487,6 +719,13 @@ export class AcademicPlanningService {
       },
     });
     if (!path) throw new NotFoundExceptionForPlanning('Learning path');
+    if (
+      path.status !== 'published' &&
+      path.createdBy !== userId &&
+      !path.isTemplate
+    ) {
+      throw new NotFoundExceptionForPlanning('Learning path');
+    }
 
     const resources = new Map<string, PlanningResource>();
     for (const mapping of path.blueprintMappings ?? []) {
@@ -563,6 +802,23 @@ export class AcademicPlanningService {
     return date;
   }
 
+  private async assertCourseAccess(userId: string, courseId: string | null | undefined): Promise<void> {
+    if (!courseId) return;
+    if (!(this.prisma as any).course?.findUnique) return;
+    const course = await (this.prisma as any).course.findUnique({
+      where: { id: courseId },
+      select: { status: true, createdBy: true },
+    });
+    if (!course) throw new NotFoundExceptionForPlanning('Course');
+    if (course.createdBy === userId || String(course.status) === 'published') return;
+    if (!(this.prisma as any).courseEnrollment?.findFirst) return;
+    const enrollment = await (this.prisma as any).courseEnrollment.findFirst({
+      where: { userId, courseId, status: { in: ['active', 'completed'] as any } },
+      select: { id: true },
+    });
+    if (!enrollment) throw new NotFoundExceptionForPlanning('Course');
+  }
+
   private findNextSlot(
     cursor: Date,
     duration: number,
@@ -572,10 +828,16 @@ export class AcademicPlanningService {
     items: any[],
   ): Date | null {
     const candidate = new Date(cursor);
+    const requestedHour = candidate.getHours();
+    const requestedMinute = candidate.getMinutes();
+    const requestedSecond = candidate.getSeconds();
+    const requestedMillisecond = candidate.getMilliseconds();
     let guard = 0;
-    while (candidate < targetDate && guard++ < 366) {
+    while (candidate < targetDate && guard++ < 3660) {
       if (candidate.getDay() === 0 || candidate.getDay() === 6) {
         candidate.setDate(candidate.getDate() + 1);
+        candidate.setHours(requestedHour, requestedMinute, requestedSecond, requestedMillisecond);
+        continue;
       }
       const weekStart = this.weekStart(candidate);
       const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -586,17 +848,18 @@ export class AcademicPlanningService {
         })
         .reduce((sum, item) => sum + item.estimatedMinutes, 0);
       if (scheduledThisWeek + duration <= weeklyCapacityMinutes) {
-        candidate.setHours(9, 0, 0, 0);
         const end = new Date(candidate.getTime() + duration * 60 * 1000);
-        const hasConflict = occupied.some(
-          (event) =>
-            candidate < event.end &&
-            end > event.start,
-        );
-        if (!hasConflict && end <= targetDate) return new Date(candidate);
+        const conflicts = occupied
+          .filter((event) => candidate < event.end && end > event.start)
+          .sort((a, b) => b.end.getTime() - a.end.getTime());
+        if (!conflicts.length && end <= targetDate) return new Date(candidate);
+        if (conflicts.length) {
+          candidate.setTime(conflicts[0].end.getTime());
+          continue;
+        }
       }
       candidate.setDate(candidate.getDate() + 1);
-      candidate.setHours(9, 0, 0, 0);
+      candidate.setHours(requestedHour, requestedMinute, requestedSecond, requestedMillisecond);
     }
     return null;
   }
@@ -606,6 +869,36 @@ export class AcademicPlanningService {
     start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
     return start;
+  }
+
+  private signProposal(payload: {
+    proposalId: string;
+    expiresAt: string;
+    scope: { kind: string; id: string };
+    items: any[];
+  }): string {
+    const canonical = JSON.stringify({
+      proposalId: payload.proposalId,
+      expiresAt: payload.expiresAt,
+      scope: payload.scope,
+      items: payload.items
+        .map((item) => ({
+          sourceKey: item.sourceKey,
+          kind: item.kind,
+          resourceId: item.resourceId,
+          title: item.title,
+          date: item.date,
+          endDate: item.endDate,
+          estimatedMinutes: item.estimatedMinutes,
+          goalSourceKey: item.goalSourceKey,
+          deadlineSourceKey: item.deadlineSourceKey,
+        }))
+        .sort((a, b) => a.sourceKey.localeCompare(b.sourceKey)),
+    });
+    const secret =
+      process.env.ACADEMIC_PLAN_SIGNING_SECRET ??
+      'medtrack-academic-plan-development-signing-key';
+    return createHmac('sha256', secret).update(canonical).digest('hex');
   }
 }
 

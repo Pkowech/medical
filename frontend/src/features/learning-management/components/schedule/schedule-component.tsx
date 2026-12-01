@@ -39,6 +39,7 @@ import CalendarGrid from './CalendarGrid';
 import { EventEditor } from './EventEditor';
 import { EventCard } from './EventCard';
 import { toast } from 'sonner';
+import { learningGoalsService } from '../../services/learningGoalsService';
 
 const EVENT_TYPES = {
   lecture: { label: 'Lecture', color: 'bg-blue-100 text-blue-700', icon: GraduationCap },
@@ -86,6 +87,11 @@ export default function ScheduleComponent() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [overlapError, setOverlapError] = useState<string | null>(null);
+  const [isPlanOpen, setIsPlanOpen] = useState(false);
+  const [planScopeId, setPlanScopeId] = useState('');
+  const [planPreview, setPlanPreview] = useState<Record<string, any> | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newEvent, setNewEvent] = useState<Partial<Event>>({
     title: '',
@@ -213,20 +219,10 @@ export default function ScheduleComponent() {
       delete updatePayload.recurrenceInstance;
 
       if (recurrenceInstance) {
-        const startChange = startDate.getTime() - selectedEvent.date.getTime();
-        const endChange = endDate.getTime() - selectedEvent.endDate.getTime();
-        if (startChange === 0) {
-          delete updatePayload.date;
-        } else {
-          updatePayload.date = new Date(recurrenceInstance.baseDate.getTime() + startChange);
-        }
-        if (endChange === 0) {
-          delete updatePayload.endDate;
-        } else {
-          updatePayload.endDate = new Date(
-            recurrenceInstance.baseEndDate.getTime() + endChange
-          );
-        }
+        Object.assign(updatePayload, {
+          updateScope: 'single',
+          occurrenceDate: selectedEvent.date.toISOString(),
+        });
       }
 
       await updateEvent(recurrenceInstance?.eventId ?? selectedEvent.id, updatePayload);
@@ -242,7 +238,16 @@ export default function ScheduleComponent() {
 
   const handleDeleteEvent = async (event: Event) => {
     try {
-      await deleteEvent(event.recurrenceInstance?.eventId ?? event.id);
+      if (event.recurrenceInstance) {
+        await updateEvent(event.recurrenceInstance.eventId, {
+          updateScope: 'single',
+          occurrenceDate: event.date.toISOString(),
+          status: 'cancelled',
+          completed: false,
+        } as Partial<Event>);
+      } else {
+        await deleteEvent(event.id);
+      }
       setIsDetailsOpen(false);
     } catch (error) {
       console.error('Failed to delete event:', error);
@@ -257,6 +262,49 @@ export default function ScheduleComponent() {
         console.error('Event deleted, but its notification failed:', notificationError);
         toast.warning('Event deleted, but its notification could not be sent.');
       }
+    }
+  };
+
+  const previewAcademicPlan = async () => {
+    if (!planScopeId.trim()) {
+      setPlanError('Enter a unit, course, topic, or learning-path ID.');
+      return;
+    }
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      const preview = await learningGoalsService.previewAcademicPlan({
+        unitId: planScopeId.trim(),
+        startDate: new Date().toISOString(),
+      });
+      setPlanPreview(preview);
+    } catch (error) {
+      setPlanError(getScheduleErrorMessage(error, 'The academic plan could not be previewed.'));
+    } finally {
+      setPlanLoading(false);
+    }
+  };
+
+  const approveAcademicPlan = async () => {
+    if (!planPreview) return;
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      await learningGoalsService.approveAcademicPlan({
+        proposalId: planPreview.proposalId,
+        expiresAt: planPreview.expiresAt,
+        proposalSignature: planPreview.proposalSignature,
+        unitId: planScopeId.trim(),
+        items: planPreview.items,
+      });
+      await fetchEvents();
+      toast.success('Academic plan approved.');
+      setIsPlanOpen(false);
+      setPlanPreview(null);
+    } catch (error) {
+      setPlanError(getScheduleErrorMessage(error, 'The academic plan could not be approved.'));
+    } finally {
+      setPlanLoading(false);
     }
   };
 
@@ -356,6 +404,56 @@ export default function ScheduleComponent() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Action Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <Dialog open={isPlanOpen} onOpenChange={setIsPlanOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" disabled={planLoading}>
+                <Target className="w-4 h-4 mr-2" />
+                Preview Academic Plan
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[640px] max-h-[80vh] overflow-auto">
+              <DialogHeader>
+                <DialogTitle>Unit Study Plan</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <input
+                  className="w-full rounded-md border px-3 py-2 text-sm"
+                  value={planScopeId}
+                  onChange={(event) => setPlanScopeId(event.target.value)}
+                  placeholder="Unit ID"
+                />
+                {planError && <p className="text-sm text-red-600">{planError}</p>}
+                <Button onClick={previewAcademicPlan} disabled={planLoading}>
+                  {planLoading ? 'Working...' : 'Preview'}
+                </Button>
+                {planPreview && (
+                  <div className="space-y-3">
+                    {Array.isArray(planPreview.phases) && (
+                      <div className="space-y-2">
+                        {(planPreview.phases as Array<Record<string, unknown>>).map((phase) => (
+                          <div key={String(phase.type)} className="rounded-md border p-3">
+                            <p className="font-medium">{String(phase.title)}</p>
+                            <p className="text-xs text-muted-foreground">{String(phase.status)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {planPreview.workload && (
+                      <p className="text-sm">
+                        Scheduled {(planPreview.workload as Record<string, number>).scheduledMinutes} minutes
+                        {(planPreview.workload as Record<string, boolean>).overload
+                          ? ' — workload exceeds available capacity.'
+                          : '.'}
+                      </p>
+                    )}
+                    <Button onClick={approveAcademicPlan} disabled={planLoading}>
+                      Approve Plan
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
           <Dialog open={isAddOpen} onOpenChange={(open) => {
             if (!open) {
               setNewEvent({

@@ -11,6 +11,7 @@ import {
   Request,
   HttpStatus,
   HttpCode,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -140,8 +141,14 @@ export class LearningGoalsController {
     status: 200,
     description: 'Streak information retrieved successfully',
   })
-  async getStreak(@Param('userId') userId: string) {
-    return await this.learningGoalsService.getUserStreakInfo(userId);
+  async getStreak(
+    @Param('userId') userId: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    if (userId !== req.user.id) {
+      throw new ForbiddenException('You may only inspect your own streak.');
+    }
+    return await this.learningGoalsService.getUserStreakInfo(req.user.id);
   }
 
   @Get('active')

@@ -100,8 +100,28 @@ const expandRecurringEvents = (
     while (cursor <= limit) {
       if (cursor >= rangeStart && cursor <= rangeEnd) {
         const start = new Date(cursor);
+        const metadata =
+          event.metadata && typeof event.metadata === 'object'
+            ? event.metadata as Record<string, unknown>
+            : {};
+        const cancelledOccurrences = Array.isArray(metadata.cancelledOccurrences)
+          ? metadata.cancelledOccurrences as string[]
+          : [];
+        const overrides =
+          metadata.occurrenceOverrides && typeof metadata.occurrenceOverrides === 'object'
+            ? metadata.occurrenceOverrides as Record<string, Record<string, unknown>>
+            : {};
+        const override = overrides[start.toISOString()];
+        if (cancelledOccurrences.includes(start.toISOString()) || override?.cancelled) {
+          // cancelled: do not emit an instance
+        } else {
         instances.push({
           ...event,
+          ...(override?.title ? { title: String(override.title) } : {}),
+          ...(override?.description ? { description: String(override.description) } : {}),
+          ...(override?.location ? { location: String(override.location) } : {}),
+          ...(override?.status ? { status: String(override.status) } : {}),
+          ...(typeof override?.completed === 'boolean' ? { completed: override.completed } : {}),
           id: `${event.id}:${start.toISOString()}`,
           recurrenceInstance: {
             eventId: event.id,
@@ -110,7 +130,10 @@ const expandRecurringEvents = (
           },
           date: start,
           endDate: new Date(start.getTime() + duration),
+          ...(override?.date ? { date: new Date(String(override.date)) } : {}),
+          ...(override?.endDate ? { endDate: new Date(String(override.endDate)) } : {}),
         });
+        }
       }
       if (pattern.frequency === 'daily') {
         cursor.setDate(cursor.getDate() + 1);

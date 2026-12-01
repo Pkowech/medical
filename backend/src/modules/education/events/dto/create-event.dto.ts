@@ -7,6 +7,7 @@ import {
   IsBoolean,
   IsInt,
   IsArray,
+  IsIn,
   Min,
   Max,
 } from 'class-validator';
@@ -18,6 +19,10 @@ export class CreateEventDto {
   @IsString()
   @IsOptional()
   sourceKey?: string;
+  @ApiPropertyOptional({ description: 'Recurring series identity' })
+  @IsString()
+  @IsOptional()
+  seriesId?: string;
   @ApiProperty({ description: 'Title of the event' })
   @IsString()
   @IsNotEmpty()
@@ -45,6 +50,11 @@ export class CreateEventDto {
   @IsString()
   @IsOptional()
   location?: string;
+
+  @ApiPropertyOptional({ description: 'IANA timezone identifier for the appointment' })
+  @IsString()
+  @IsOptional()
+  timeZone?: string;
 
   @ApiPropertyOptional({ description: 'Instructor name' })
   @IsString()
@@ -148,6 +158,14 @@ export class CreateEventDto {
   @IsString()
   @IsOptional()
   studySessionId?: string;
+  @ApiPropertyOptional({ description: 'Update scope: single occurrence or entire series' })
+  @IsIn(['single', 'series'])
+  @IsOptional()
+  updateScope?: 'single' | 'series';
+  @ApiPropertyOptional({ description: 'UTC ISO date of the occurrence being edited' })
+  @IsDateString()
+  @IsOptional()
+  occurrenceDate?: string;
 }
 
 export class UpdateEventDto {
@@ -184,6 +202,11 @@ export class UpdateEventDto {
   @IsString()
   @IsOptional()
   location?: string;
+
+  @ApiPropertyOptional({ description: 'IANA timezone identifier for the appointment' })
+  @IsString()
+  @IsOptional()
+  timeZone?: string;
 
   @ApiPropertyOptional({ description: 'Instructor name' })
   @IsString()
@@ -291,4 +314,12 @@ export class UpdateEventDto {
   @IsString()
   @IsOptional()
   studySessionId?: string;
+  @ApiPropertyOptional({ description: 'Update scope: single occurrence or entire series' })
+  @IsIn(['single', 'series'])
+  @IsOptional()
+  updateScope?: 'single' | 'series';
+  @ApiPropertyOptional({ description: 'UTC ISO date of the occurrence being edited' })
+  @IsDateString()
+  @IsOptional()
+  occurrenceDate?: string;
 }

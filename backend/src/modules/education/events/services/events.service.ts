@@ -81,12 +81,16 @@ export class EventsService {
           typeof data.sourceKey === 'string' && data.sourceKey.trim()
             ? data.sourceKey.trim()
             : undefined,
+        seriesId: data.isRecurring
+          ? (data.seriesId?.trim() || data.sourceKey?.trim() || undefined)
+          : null,
         title: data.title,
         description: data.description,
         date,
         endDate,
         type: data.type,
         location: data.location,
+        timeZone: data.timeZone,
         instructor: data.instructor,
         completed,
         allDay: data.allDay ?? false,
@@ -206,6 +210,38 @@ export class EventsService {
       throw new ForbiddenException('You do not have permission to update this event');
     }
 
+    if (event.isRecurring && data.updateScope === 'single') {
+      if (!data.occurrenceDate) {
+        throw new BadRequestException('occurrenceDate is required for a single-occurrence edit.');
+      }
+      const occurrenceDate = new Date(data.occurrenceDate);
+      if (Number.isNaN(occurrenceDate.getTime())) {
+        throw new BadRequestException('A valid occurrenceDate is required.');
+      }
+      const baseMetadata =
+        event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
+          ? event.metadata as Record<string, unknown>
+          : {};
+      const overrides =
+        baseMetadata.occurrenceOverrides && typeof baseMetadata.occurrenceOverrides === 'object'
+          ? baseMetadata.occurrenceOverrides as Record<string, unknown>
+          : {};
+      overrides[occurrenceDate.toISOString()] = {
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.date !== undefined ? { date: data.date } : {}),
+        ...(data.endDate !== undefined ? { endDate: data.endDate } : {}),
+        ...(data.location !== undefined ? { location: data.location } : {}),
+        ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.completed !== undefined ? { completed: data.completed } : {}),
+        ...(data.status === 'cancelled' ? { cancelled: true } : {}),
+      };
+      return this.prisma.scheduleEvent.update({
+        where: { id },
+        data: { metadata: { ...baseMetadata, occurrenceOverrides: overrides } as any },
+      });
+    }
+
     // Build update object dynamically to only include provided fields
     const updateData: Record<string, unknown> = {};
 
@@ -226,6 +262,9 @@ export class EventsService {
     }
     if (data.location !== undefined) {
       updateData.location = data.location;
+    }
+    if (data.timeZone !== undefined) {
+      updateData.timeZone = data.timeZone;
     }
     if (data.instructor !== undefined) {
       updateData.instructor = data.instructor;

@@ -57,6 +57,10 @@ export class AcademicPlanningItemDto {
 
 export class AcademicPlanningApprovalDto {
   @IsString() proposalId!: string;
+  @IsOptional() @IsString()
+  expiresAt?: string;
+  @IsOptional() @IsString()
+  proposalSignature?: string;
 
   @IsOptional() @IsString()
   learningPathId?: string;

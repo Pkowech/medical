@@ -503,6 +503,7 @@ model User {
   cpdActivities                   CPDActivity[]
   cpdCycles                       CPDCycle[]
   deadlines                       Deadline[]                      @relation("UserDeadlines")
+  academicPlanApprovals          AcademicPlanApproval[]
   discussionMessages              DiscussionMessage[]
   directConversationParticipants  DirectConversationParticipant[]
   sentDirectMessages              DirectMessage[]                 @relation("DirectMessageSender")
@@ -1891,6 +1892,8 @@ model StudyEvent {
 model ScheduleEvent {
   id                String   @id @default(uuid())
   sourceKey         String?  @unique @map("source_key")
+  seriesId          String?  @map("series_id")
+  cancelledOccurrences Json? @map("cancelled_occurrences")
   userId            String?  @map("user_id")
   title             String
   description       String?
@@ -1898,6 +1901,7 @@ model ScheduleEvent {
   endDate           DateTime @map("end_date")
   type              String?
   location          String?
+  timeZone          String?  @map("time_zone")
   instructor        String?
   completed         Boolean  @default(false)
   allDay            Boolean  @default(false)
@@ -2329,6 +2333,24 @@ model Deadline {
   @@index([courseId])
   @@index([unitId])
   @@map("deadlines")
+}
+
+model AcademicPlanApproval {
+  id          String    @id @default(uuid())
+  proposalId  String    @unique @map("proposal_id")
+  userId      String    @map("user_id")
+  scopeType   String    @map("scope_type")
+  scopeId     String    @map("scope_id")
+  itemsHash   String    @map("items_hash")
+  expiresAt   DateTime  @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  result      Json?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("academic_plan_approvals")
 }
 
 model UserLearningAnalytics {
