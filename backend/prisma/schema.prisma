@@ -2751,6 +2751,7 @@ enum ProgressStatus {
   notStarted @map("not_started")
   inProgress @map("in_progress")
   completed
+  paused
   active
   skipped
   dropped

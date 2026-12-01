@@ -27,6 +27,7 @@ import {
   AssignPermissionDto,
   CreatePermissionDto,
 } from '../../../common/dto/roles.dto';
+import { RolesService } from '../services/roles.service';
 
 @Controller('roles')
 @UseGuards(JwtAuthGuard, RoleGuard)
@@ -37,6 +38,7 @@ export class RolesController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
+    private readonly rolesService: RolesService,
   ) {}
 
   @Get()
@@ -71,16 +73,11 @@ export class RolesController {
     @Req() req: AuthenticatedRequest,
   ) {
     try {
-      const role = await this.prisma.role.create({
-        data: {
-          name: roleData.name as any,
-          description: roleData.description,
-          color: roleData.color,
-          hierarchyLevel: roleData.hierarchyLevel || 0,
-          isActive: true,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
+      const role = await this.rolesService.createRole({
+        name: roleData.name as RoleName,
+        description: roleData.description,
+        color: roleData.color,
+        hierarchyLevel: roleData.hierarchyLevel,
       });
       await this.auditLogService.log(
         securityEventTypes.suspiciousActivity,
@@ -106,17 +103,12 @@ export class RolesController {
     @Req() req: AuthenticatedRequest,
   ) {
     try {
-      const role = await this.prisma.role.update({
-        where: { id },
-        data: {
-          name: updateData.name as any,
-          description: updateData.description,
-          color: updateData.color,
-          hierarchyLevel: updateData.hierarchyLevel,
-          isActive:
-            updateData.isActive !== undefined ? updateData.isActive : undefined,
-          updatedAt: new Date(),
-        },
+      const role = await this.rolesService.updateRole(id, {
+        name: updateData.name as RoleName | undefined,
+        description: updateData.description,
+        color: updateData.color,
+        hierarchyLevel: updateData.hierarchyLevel,
+        isActive: updateData.isActive,
       });
       await this.auditLogService.log(
         securityEventTypes.suspiciousActivity,

@@ -1175,9 +1175,14 @@ export class CoursesService {
 
       if (
         existingEnrollment &&
-        existingEnrollment.status !== EnrollmentStatus.dropped
+        (existingEnrollment.status === EnrollmentStatus.completed ||
+          existingEnrollment.status === EnrollmentStatus.dropped)
       ) {
-        this.logger.warn('User already enrolled', { courseId, userId });
+        throw new BadRequestException(
+          'A completed or withdrawn course enrollment cannot be reactivated',
+        );
+      }
+      if (existingEnrollment?.status === EnrollmentStatus.active) {
         throw new BadRequestException('User already enrolled in this course');
       }
 

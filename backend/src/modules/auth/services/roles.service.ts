@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { Role, Permission } from '@prisma/client';
 import { Role as RoleEnum } from '../constants/role.constants';
@@ -101,5 +101,74 @@ export class RolesService {
       );
       return [];
     }
+  }
+
+  async createRole(roleData: {
+    name: RoleEnum;
+    description?: string;
+    color?: string;
+    hierarchyLevel?: number;
+  }): Promise<Role> {
+    return this.prisma.role.create({
+      data: {
+        name: roleData.name,
+        description: roleData.description,
+        color: roleData.color,
+        hierarchyLevel: roleData.hierarchyLevel ?? 0,
+        isActive: true,
+      },
+    });
+  }
+
+  async updateRole(
+    id: string,
+    roleData: {
+      name?: RoleEnum;
+      description?: string;
+      color?: string;
+      hierarchyLevel?: number;
+      isActive?: boolean;
+    },
+  ): Promise<Role> {
+    const role = await this.prisma.role.findUnique({ where: { id } });
+    if (!role) {
+      throw new NotFoundException(`Role '${id}' was not found.`);
+    }
+    return this.prisma.role.update({
+      where: { id },
+      data: {
+        name: roleData.name,
+        description: roleData.description,
+        color: roleData.color,
+        hierarchyLevel: roleData.hierarchyLevel,
+        isActive: roleData.isActive,
+      },
+    });
+  }
+
+  async deleteRole(id: string): Promise<Role> {
+    const role = await this.prisma.role.findUnique({
+      where: { id },
+      include: {
+        userRoles: {
+          where: { user: { isActive: true, isLocked: false } },
+        },
+      },
+    });
+    if (!role) {
+      throw new NotFoundException(`Role '${id}' was not found.`);
+    }
+    if (role.isSystem) {
+      throw new BadRequestException('System roles cannot be deactivated.');
+    }
+    if (role.name === 'admin' && role.userRoles.length > 0) {
+      throw new BadRequestException(
+        'The administrator role cannot be deactivated while active administrators are assigned.',
+      );
+    }
+    return this.prisma.role.update({
+      where: { id },
+      data: { isActive: false },
+    });
   }
 }

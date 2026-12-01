@@ -923,7 +923,7 @@ export class ProgressService {
             order: true,
             topics: {
               where: { status: 'published' },
-              select: { id: true },
+              select: { id: true, isMandatory: true },
             },
           },
         }),
@@ -1992,36 +1992,36 @@ export class ProgressService {
       }
 
       if (unit.topics.length) {
+        const mandatoryTopics = unit.topics.filter((topic: any) => topic.isMandatory);
+        const topicsToAggregate =
+          mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
         const topicProgress = await this.prisma.progress.findMany({
           where: {
             userId,
-            topicId: { in: unit.topics.map((topic) => topic.id) },
+            topicId: { in: topicsToAggregate.map((topic: any) => topic.id) },
             materialId: null,
           },
-          select: { topicId: true, quizScores: true },
+          select: { topicId: true, status: true, progressPercentage: true, isCompleted: true },
         });
-        const masteredTopicIds = new Set(
-          topicProgress.flatMap((progress) => {
-            const quizScores =
-              progress.quizScores &&
-              typeof progress.quizScores === 'object' &&
-              !Array.isArray(progress.quizScores)
-                ? (progress.quizScores as Record<string, unknown>)
-                : {};
-            return quizScores.masteryUnlocked === true && progress.topicId
-              ? [progress.topicId]
-              : [];
-          }),
+        const completedTopicIds = new Set(
+          topicProgress
+            .filter((progress) =>
+              progress.isCompleted ||
+              progress.status === ProgressStatus.completed ||
+              progress.progressPercentage >= 100,
+            )
+            .map((progress) => progress.topicId)
+            .filter((topicId): topicId is string => Boolean(topicId)),
         );
-        const completedTopics = unit.topics.filter((topic) =>
-          masteredTopicIds.has(topic.id),
+        const completedTopics = topicsToAggregate.filter((topic: any) =>
+          completedTopicIds.has(topic.id),
         ).length;
         const progressPercentage = Math.round(
-          (completedTopics / unit.topics.length) * 100,
+          (completedTopics / topicsToAggregate.length) * 100,
         );
         return {
           progressPercentage,
-          isCompleted: completedTopics === unit.topics.length,
+          isCompleted: completedTopics === topicsToAggregate.length,
         };
       }
 
@@ -2108,6 +2108,12 @@ export class ProgressService {
       });
 
       if (unit?.courseId) {
+        const canonical = await this.calculateUnitProgress(userId, unitId);
+        if (!canonical.isCompleted) {
+          throw new BadRequestException(
+            'Unit completion requires all applicable published topic/material evidence.',
+          );
+        }
         const completedAt = new Date();
         await this.writeUnitProgress(
           userId,
@@ -2133,6 +2139,12 @@ export class ProgressService {
       }
     } catch (error) {
       this.logger.error(`Error tracking unit completion for ${unitId}:`, error);
+      if (
+        error instanceof BadRequestException ||
+        error instanceof NotFoundException
+      ) {
+        throw error;
+      }
     }
   }
 

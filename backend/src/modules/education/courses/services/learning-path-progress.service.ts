@@ -187,22 +187,6 @@ export class LearningPathProgressService {
     learningPathId: string,
     dto: LearningPathUpdateDto,
   ): Promise<LearningPathProgress> {
-    const progress = await this.prisma.learningPathProgress.findFirst({
-      where: { userId, learningPathId },
-      include: {
-        learningPath: {
-          include: {
-            phases: {
-              include: { modules: { orderBy: { order: 'asc' } } },
-              orderBy: { order: 'asc' },
-            },
-          },
-        },
-      },
-    });
-    if (!progress) {
-      throw new NotFoundException('Learning path progress not found');
-    }
     if (
       typeof dto.idempotencyKey !== 'string' ||
       dto.idempotencyKey.trim().length === 0 ||
@@ -212,26 +196,6 @@ export class LearningPathProgressService {
         'An idempotency key of at most 200 characters is required for learning-path progress updates.',
       );
     }
-
-    const initialStructure = this.createProgressStructure(
-      progress.learningPath.phases,
-    );
-    const existingModules = mapProgressByKey<ModuleProgress>(
-      progress.moduleProgress,
-      'moduleId',
-    );
-    const existingPhases = mapProgressByKey<PhaseProgress>(
-      progress.phaseProgress,
-      'phaseId',
-    );
-    progress.moduleProgress = initialStructure.moduleProgress.map((module) => ({
-      ...module,
-      ...existingModules[module.moduleId],
-    }));
-    progress.phaseProgress = initialStructure.phaseProgress.map((phase) => ({
-      ...phase,
-      ...existingPhases[phase.phaseId],
-    })) as unknown as Prisma.JsonArray;
 
     const now = new Date();
     if (
@@ -255,9 +219,6 @@ export class LearningPathProgressService {
       dto.clientTimestamp !== undefined
         ? new Date(dto.clientTimestamp)
         : now;
-    const wasCompleted = progress.status === ProgressStatus.completed;
-    let progressChanged = false;
-    let newlyAchievedMilestones: LearningPathMilestone[] = [];
 
     if (!dto.moduleId) {
       throw new BadRequestException(
@@ -265,85 +226,82 @@ export class LearningPathProgressService {
       );
     }
 
-    const moduleProgress = normalizeProgressArray<ModuleProgress>(
-      progress.moduleProgress,
-    );
-    const m = moduleProgress.find((x) => x.moduleId === dto.moduleId);
-    if (!m) {
-      throw new NotFoundException(
-        `Module ${dto.moduleId} is not part of learning path ${learningPathId}`,
-      );
-    }
-    if (dto.phaseId && dto.phaseId !== m.phaseId) {
-      throw new BadRequestException(
-        `Module ${dto.moduleId} does not belong to phase ${dto.phaseId}`,
-      );
-    }
-    if (dto.moduleStatus) {
-      if (dto.moduleStatus === 'notStarted') {
-        m.status = 'notStarted';
-      } else if (dto.moduleStatus === 'inProgress') {
-        m.status = 'inProgress';
-      } else {
-        m.status = dto.moduleStatus;
-      }
-    }
-    if (dto.progressPercentage !== undefined) {
-      m.progressPercentage = dto.progressPercentage;
-    }
-    if (dto.timeSpentMinutes) {
-      m.timeSpentMinutes = (m.timeSpentMinutes ?? 0) + dto.timeSpentMinutes;
-      progress.totalTimeSpentMinutes += dto.timeSpentMinutes;
-    }
-    if (dto.score !== undefined) {
-      m.best_score = Math.max(m.best_score || 0, dto.score);
-    }
-    if (dto.notes) {
-      m.notes = dto.notes;
-    }
-    m.attempts = (m.attempts || 0) + 1;
-    progressChanged = true;
-
-    await this.updatePhaseProgress(
-      progress,
-      dto.phaseId || this.getPhaseIdForModule(progress, dto.moduleId),
-    );
-
-    if (progressChanged) {
-      progress.overallProgressPercentage =
-        this.calculateOverallProgress(progress);
-      progress.lastAccessedAt = occurredAt;
-      this.updateStreak(progress);
-      newlyAchievedMilestones =
-        await this.checkMilestoneAchievements(progress);
-      this.addStudySession(progress, dto.timeSpentMinutes || 0, dto.moduleId);
-      if (progress.overallProgressPercentage >= 100) {
-        progress.overallProgressPercentage = 100;
-        progress.status = ProgressStatus.completed;
-        progress.completedAt ??= now;
-      } else {
-        progress.status = ProgressStatus.inProgress;
-        progress.completedAt = null;
-      }
-    }
+    const sourceFingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({
+          moduleId: dto.moduleId,
+          phaseId: dto.phaseId,
+          moduleStatus: dto.moduleStatus,
+          progressPercentage: dto.progressPercentage,
+          timeSpentMinutes: dto.timeSpentMinutes,
+          score: dto.score,
+          notes: dto.notes,
+          clientTimestamp: dto.clientTimestamp,
+        }),
+      )
+      .digest('hex');
 
     const updatedProgress = await this.prisma.$transaction(async (tx) => {
+      const progressClient = tx.learningPathProgress;
+      const progress =
+        typeof progressClient.findFirst === 'function'
+          ? await progressClient.findFirst({
+              where: { userId, learningPathId },
+              include: {
+                learningPath: {
+                  include: {
+                    phases: {
+                      include: { modules: { orderBy: { order: 'asc' } } },
+                      orderBy: { order: 'asc' },
+                    },
+                  },
+                },
+              },
+            })
+          : typeof progressClient.findUnique === 'function'
+            ? await progressClient.findUnique({
+                where: { userId_learningPathId: { userId, learningPathId } },
+                include: {
+                  learningPath: {
+                    include: {
+                      phases: {
+                        include: { modules: { orderBy: { order: 'asc' } } },
+                        orderBy: { order: 'asc' },
+                      },
+                    },
+                  },
+                },
+              })
+            : await this.prisma.learningPathProgress.findFirst({
+                where: { userId, learningPathId },
+                include: {
+                  learningPath: {
+                    include: {
+                      phases: {
+                        include: { modules: { orderBy: { order: 'asc' } } },
+                        orderBy: { order: 'asc' },
+                      },
+                    },
+                  },
+                },
+              });
+      if (!progress) {
+        throw new NotFoundException('Learning path progress not found');
+      }
+      if (progress.status === ProgressStatus.completed) {
+        return progress;
+      }
+      if (
+        progress.status === ProgressStatus.dropped ||
+        progress.status === ProgressStatus.paused
+      ) {
+        throw new BadRequestException(
+          'Paused or withdrawn learning paths must be resumed before progress updates.',
+        );
+      }
+
       const sourceKey =
         `learning-path-progress:${userId}:${learningPathId}:${dto.idempotencyKey}`;
-      const sourceFingerprint = createHash('sha256')
-        .update(
-          JSON.stringify({
-            moduleId: dto.moduleId,
-            phaseId: dto.phaseId,
-            moduleStatus: dto.moduleStatus,
-            progressPercentage: dto.progressPercentage,
-            timeSpentMinutes: dto.timeSpentMinutes,
-            score: dto.score,
-            notes: dto.notes,
-            clientTimestamp: dto.clientTimestamp,
-          }),
-        )
-        .digest('hex');
       const activity = await tx.userActivity.createMany({
         data: [
           {
@@ -385,6 +343,212 @@ export class LearningPathProgressService {
         return tx.learningPathProgress.findUniqueOrThrow({
           where: { id: progress.id },
         });
+      }
+
+      const wasCompleted =
+        String(progress.status) === ProgressStatus.completed;
+      const initialStructure = this.createProgressStructure(
+        progress.learningPath.phases,
+      );
+      const existingModules = mapProgressByKey<ModuleProgress>(
+        progress.moduleProgress,
+        'moduleId',
+      );
+      progress.moduleProgress = initialStructure.moduleProgress.map((module) => ({
+        ...module,
+        ...existingModules[module.moduleId],
+      })) as unknown as Prisma.JsonArray;
+      const existingPhases = mapProgressByKey<PhaseProgress>(
+        progress.phaseProgress,
+        'phaseId',
+      );
+      progress.phaseProgress = initialStructure.phaseProgress.map((phase) => ({
+        ...phase,
+        ...existingPhases[phase.phaseId],
+      })) as unknown as Prisma.JsonArray;
+
+      const moduleProgress = normalizeProgressArray<ModuleProgress>(
+        progress.moduleProgress,
+      );
+      const m = moduleProgress.find((x) => x.moduleId === dto.moduleId);
+      if (!m) {
+        throw new NotFoundException(
+          `Module ${dto.moduleId} is not part of learning path ${learningPathId}`,
+        );
+      }
+      if (dto.phaseId && dto.phaseId !== m.phaseId) {
+        throw new BadRequestException(
+          `Module ${dto.moduleId} does not belong to phase ${dto.phaseId}`,
+        );
+      }
+
+      const phase = progress.learningPath.phases.find((p) =>
+        p.modules.some((module) => module.id === dto.moduleId),
+      );
+      const moduleDefinition = phase?.modules.find(
+        (module) => module.id === dto.moduleId,
+      );
+      if (!phase || !moduleDefinition) {
+        throw new NotFoundException(
+          `Module ${dto.moduleId} is not part of learning path ${learningPathId}`,
+        );
+      }
+      const moduleType =
+        (moduleDefinition.type as string | undefined) ?? 'course';
+
+      let verifiedCompletion = false;
+      let verifiedProgress = 0;
+      if (moduleType === 'course') {
+        const courseId = moduleDefinition.courseId ?? moduleDefinition.resourceId;
+        const evidence =
+          courseId && typeof tx.progress?.findFirst === 'function'
+            ? await tx.progress.findFirst({
+                where: {
+                  userId,
+                  courseId,
+                  unitId: null,
+                  topicId: null,
+                  materialId: null,
+                },
+                orderBy: { updatedAt: 'desc' },
+                select: { status: true, progressPercentage: true, isCompleted: true },
+              })
+            : null;
+        verifiedCompletion =
+          Boolean(evidence?.isCompleted) ||
+          evidence?.status === ProgressStatus.completed ||
+          (evidence?.progressPercentage ?? 0) >= 100;
+        verifiedProgress = verifiedCompletion ? 100 : (evidence?.progressPercentage ?? 0);
+      } else if (moduleType === 'unit') {
+        const evidence = await tx.progress.findFirst({
+          where: {
+            userId,
+            unitId: moduleDefinition.unitId ?? moduleDefinition.resourceId,
+            topicId: null,
+            materialId: null,
+          },
+          orderBy: { updatedAt: 'desc' },
+          select: { status: true, progressPercentage: true, isCompleted: true },
+        });
+        verifiedCompletion =
+          Boolean(evidence?.isCompleted) ||
+          evidence?.status === ProgressStatus.completed ||
+          (evidence?.progressPercentage ?? 0) >= 100;
+        verifiedProgress = verifiedCompletion ? 100 : (evidence?.progressPercentage ?? 0);
+      } else if (moduleType === 'assessment') {
+        const evidence = await tx.quizAttempt.findFirst({
+          where: {
+            userId,
+            quizId: moduleDefinition.quizId ?? moduleDefinition.resourceId,
+            isPassed: true,
+            completedAt: { not: null },
+          },
+          orderBy: { completedAt: 'desc' },
+          select: { percentage: true },
+        });
+        verifiedCompletion = Boolean(evidence);
+        verifiedProgress = evidence?.percentage ?? 0;
+      } else if (moduleType === 'clinical_case') {
+        const evidence = await tx.caseAttempt.findFirst({
+          where: {
+            userId,
+            caseId: moduleDefinition.resourceId,
+            completed: true,
+            completedAt: { not: null },
+          },
+          orderBy: { completedAt: 'desc' },
+          select: { id: true },
+        });
+        verifiedCompletion = Boolean(evidence);
+        verifiedProgress = verifiedCompletion ? 100 : 0;
+      } else if (moduleType === 'resource') {
+        const evidence = await tx.progress.findFirst({
+          where: {
+            userId,
+            OR: [
+              { materialId: moduleDefinition.resourceId },
+              { topicId: moduleDefinition.resourceId },
+            ],
+          },
+          orderBy: { updatedAt: 'desc' },
+          select: { status: true, progressPercentage: true, isCompleted: true },
+        });
+        verifiedCompletion =
+          Boolean(evidence?.isCompleted) ||
+          evidence?.status === ProgressStatus.completed ||
+          (evidence?.progressPercentage ?? 0) >= 100;
+        verifiedProgress = evidence?.progressPercentage ?? 0;
+      } else if (moduleType === 'milestone') {
+        throw new BadRequestException(
+          'Milestone modules are derived from server-evaluated milestone criteria.',
+        );
+      } else {
+        throw new BadRequestException(
+          `Unsupported learning-path module type: ${String(moduleType)}`,
+        );
+      }
+
+      if (dto.moduleStatus === 'completed' && !verifiedCompletion) {
+        throw new BadRequestException(
+          'Module completion requires qualifying canonical evidence.',
+        );
+      }
+      if (verifiedCompletion) {
+        m.status = 'completed';
+        m.progressPercentage = 100;
+      } else {
+        m.status = dto.moduleStatus === 'notStarted' ? 'notStarted' : 'inProgress';
+        m.progressPercentage =
+          dto.progressPercentage !== undefined
+            ? Math.min(dto.progressPercentage, verifiedProgress)
+            : verifiedProgress;
+      }
+      if (dto.timeSpentMinutes && dto.timeSpentMinutes > 0) {
+        m.timeSpentMinutes = (m.timeSpentMinutes ?? 0) + dto.timeSpentMinutes;
+        progress.totalTimeSpentMinutes += dto.timeSpentMinutes;
+      }
+      if (dto.score !== undefined && moduleType === 'assessment') {
+        m.best_score = Math.max(m.best_score || 0, dto.score);
+      }
+      if (dto.notes) m.notes = dto.notes;
+      m.attempts = (m.attempts || 0) + 1;
+
+      this.updatePhaseProgress(progress, m.phaseId);
+      progress.overallProgressPercentage = this.calculateOverallProgress(progress);
+      progress.lastAccessedAt = occurredAt;
+      this.updateStreak(progress);
+      const milestoneRecords =
+        typeof tx.learningPathMilestone?.findMany === 'function'
+          ? await tx.learningPathMilestone.findMany({
+              where: { learningPathId, status: 'active' as any },
+            })
+          : [];
+      const milestonesAchieved = normalizeProgressArray<MilestoneAchieved>(
+        progress.milestonesAchieved,
+      );
+      const newlyAchievedMilestones: LearningPathMilestone[] = [];
+      for (const milestone of milestoneRecords) {
+        if (milestonesAchieved.some((item) => item.milestone_id === milestone.id)) continue;
+        if (this.evaluateMilestoneCriteria(milestone, progress)) {
+          milestonesAchieved.push({
+            milestone_id: milestone.id,
+            achieved_at: now,
+            notes: `Milestone achieved: ${milestone.title}`,
+          });
+          newlyAchievedMilestones.push(milestone);
+        }
+      }
+      progress.milestonesAchieved =
+        milestonesAchieved as unknown as Prisma.JsonArray;
+      this.addStudySession(progress, dto.timeSpentMinutes || 0, dto.moduleId);
+
+      if (this.evaluateServerCompletion(progress)) {
+        progress.overallProgressPercentage = 100;
+        progress.status = ProgressStatus.completed;
+        progress.completedAt ??= now;
+      } else {
+        progress.status = ProgressStatus.inProgress;
+        progress.completedAt = null;
       }
 
       const updated = await tx.learningPathProgress.update({
@@ -483,6 +647,7 @@ export class LearningPathProgressService {
         (phase.modules || []).map((module: any) => ({
           moduleId: module.id,
           phaseId: phase.id,
+          isRequired: module.isRequired !== false,
           status: 'notStarted',
           progressPercentage: 0,
           timeSpentMinutes: 0,
@@ -556,9 +721,15 @@ export class LearningPathProgressService {
     learningPathId: string,
   ): Promise<LearningPathProgress> {
     const progress = await this.getProgress(userId, learningPathId);
+    if (progress.status === ProgressStatus.completed) {
+      throw new BadRequestException('A completed learning path cannot be paused');
+    }
+    if (progress.status === ProgressStatus.dropped) {
+      throw new BadRequestException('A withdrawn learning path cannot be paused');
+    }
     return this.prisma.learningPathProgress.update({
       where: { id: progress.id },
-      data: { status: 'dropped' }, // Using valid enum value
+      data: { status: ProgressStatus.paused, lastAccessedAt: new Date() },
     });
   }
 
@@ -567,6 +738,11 @@ export class LearningPathProgressService {
     learningPathId: string,
   ): Promise<LearningPathProgress> {
     const progress = await this.getProgress(userId, learningPathId);
+    if (progress.status !== ProgressStatus.paused) {
+      throw new BadRequestException(
+        'Only a paused learning path can be resumed',
+      );
+    }
     return this.prisma.learningPathProgress.update({
       where: { id: progress.id },
       data: { status: ProgressStatus.inProgress, lastAccessedAt: new Date() },
@@ -578,22 +754,98 @@ export class LearningPathProgressService {
     learningPathId: string,
   ): Promise<LearningPathProgress> {
     const progress = await this.getProgress(userId, learningPathId);
-    const updated = await this.prisma.learningPathProgress.update({
-      where: { id: progress.id },
-      data: {
-        status: 'completed',
-        completedAt: new Date(),
-        overallProgressPercentage: 100,
-      },
+    if (progress.status === ProgressStatus.completed) return progress;
+    if (
+      progress.status === ProgressStatus.dropped ||
+      progress.status === ProgressStatus.paused
+    ) {
+      throw new BadRequestException(
+        'Paused or withdrawn learning paths cannot be manually completed',
+      );
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const progressClient = tx.learningPathProgress;
+      const current =
+        typeof progressClient.findFirst === 'function'
+          ? await progressClient.findFirst({
+              where: { userId, learningPathId },
+              include: {
+                learningPath: {
+                  include: {
+                    phases: {
+                      include: { modules: true },
+                      orderBy: { order: 'asc' },
+                    },
+                  },
+                },
+              },
+            })
+          : typeof progressClient.findUnique === 'function'
+            ? await progressClient.findUnique({
+                where: { userId_learningPathId: { userId, learningPathId } },
+                include: {
+                  learningPath: {
+                    include: {
+                      phases: {
+                        include: { modules: true },
+                        orderBy: { order: 'asc' },
+                      },
+                    },
+                  },
+                },
+              })
+            : await this.prisma.learningPathProgress.findFirst({
+                where: { userId, learningPathId },
+                include: {
+                  learningPath: {
+                    include: {
+                      phases: {
+                        include: { modules: true },
+                        orderBy: { order: 'asc' },
+                      },
+                    },
+                  },
+                },
+              });
+      if (!current) throw new NotFoundException('Learning path progress not found');
+      if (!this.evaluateServerCompletion(current)) {
+        throw new BadRequestException(
+          'Required modules and phase requirements are not complete',
+        );
+      }
+      const now = new Date();
+      const completed = await tx.learningPathProgress.update({
+        where: { id: current.id },
+        data: {
+          status: ProgressStatus.completed,
+          completedAt: now,
+          overallProgressPercentage: 100,
+        },
+      });
+      await writeApplicationOutboxEvent(tx, {
+        eventType: 'learning-path.completed',
+        aggregateId: current.id,
+        dedupeKey: `learning-path-completed:${current.id}`,
+        payload: {
+          userId,
+          learningPathId,
+          completionData: {
+            progressPercentage: 100,
+            status: ProgressStatus.completed,
+            completedAt: now.toISOString(),
+          },
+        },
+      });
+      return completed;
     });
     await this.updateLearningPathCompletionStats(learningPathId);
     return updated;
   }
 
-  private async updatePhaseProgress(
+  private updatePhaseProgress(
     progress: LearningPathProgress,
     phaseId: string,
-  ): Promise<void> {
+  ): void {
     if (!phaseId) {
       return;
     }
@@ -611,10 +863,16 @@ export class LearningPathProgressService {
     const inPhase = moduleProgress.filter(
      (m: ModuleProgress) => m.phaseId === phaseId,
     );
-    const completed = inPhase.filter((m: ModuleProgress) => m.status === 'completed');
-    const total = inPhase.length;
+    const requiredInPhase = inPhase.filter(
+      (m: ModuleProgress & { isRequired?: boolean }) => m.isRequired !== false,
+    );
+    const completed = requiredInPhase.filter(
+      (m: ModuleProgress) => m.status === 'completed',
+    );
+    const total = requiredInPhase.length;
 
-    phase.progressPercentage = total > 0 ? (completed.length / total) * 100 : 0;
+    phase.progressPercentage =
+      total > 0 ? (completed.length / total) * 100 : (inPhase.length > 0 ? 100 : 0);
     phase.modulesCompleted = completed.map((m) => m.moduleId);
 
     if (phase.progressPercentage === 100 && phase.status !== 'completed') {
@@ -625,25 +883,56 @@ export class LearningPathProgressService {
       phase.startedAt = new Date();
     }
 
-    await this.prisma.learningPathProgress.update({
-      where: { id: progress.id },
-      data: { phaseProgress: phaseProgress as unknown as Prisma.JsonArray },
-    });
+    progress.phaseProgress = phaseProgress as unknown as Prisma.JsonArray;
   }
 
   private calculateOverallProgress(progress: LearningPathProgress): number {
     const moduleProgress = normalizeProgressArray<ModuleProgress>(
       progress.moduleProgress,
     );
-    const total = moduleProgress.length;
+    const required = moduleProgress.filter((module: ModuleProgress & { isRequired?: boolean }) =>
+      module.isRequired !== false,
+    );
+    const total = required.length;
     if (total === 0) {
-      return 0;
+      return moduleProgress.length === 0 ? 0 : 100;
     }
-    const sum = moduleProgress.reduce(
+    const sum = required.reduce(
       (s: number, m: ModuleProgress) => s + (m.progressPercentage || 0),
       0,
     );
     return Math.round(sum / total);
+  }
+
+  private evaluateServerCompletion(progress: LearningPathProgress): boolean {
+    const modules = normalizeProgressArray<ModuleProgress & { isRequired?: boolean }>(
+      progress.moduleProgress,
+    );
+    if (modules.length === 0) return false;
+    const required = modules.filter((module) => module.isRequired !== false);
+    if (
+      required.length > 0 &&
+      required.some(
+        (module) =>
+          module.status !== 'completed' &&
+          (module.progressPercentage ?? 0) < 100,
+      )
+    ) {
+      return false;
+    }
+
+    const phases = normalizeProgressArray<PhaseProgress>(
+      progress.phaseProgress,
+    );
+    for (const phase of phases) {
+      if (
+        phase.status !== 'completed' &&
+        (phase.progressPercentage ?? 0) < 100
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private updateStreak(progress: LearningPathProgress): void {

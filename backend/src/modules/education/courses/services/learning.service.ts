@@ -60,6 +60,23 @@ export class LearningService {
       }
 
       await this.prisma.$transaction(async (transaction) => {
+        const existingEnrollment =
+          await transaction.courseEnrollment.findUnique({
+            where: { userId_courseId: { userId, courseId } },
+          });
+        if (
+          existingEnrollment &&
+          existingEnrollment.status !== EnrollmentStatus.active
+        ) {
+          throw new BadRequestException(
+            'A completed or withdrawn course enrollment cannot be reactivated.',
+          );
+        }
+        if (
+          existingEnrollment?.status === EnrollmentStatus.active
+        ) {
+          return;
+        }
         await transaction.courseEnrollment.upsert({
           where: { userId_courseId: { userId, courseId } },
           create: {
@@ -201,11 +218,6 @@ export class LearningService {
           );
 
         if (courseProgress) {
-          await this.learningPathIntegrationService.syncCourseProgress(
-            userId,
-            courseId,
-            progressData,
-          );
           result = {
             type: 'course',
             currentValue: courseProgress.progressPercentage,
