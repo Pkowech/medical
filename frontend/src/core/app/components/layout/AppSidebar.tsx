@@ -214,10 +214,10 @@ export function Sidebar({
         <div
           role="group"
           className={cn(
-            'mx-3 mt-3 shrink-0 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-100 text-orange-950 shadow-sm dark:border-orange-400/20 dark:from-orange-950/40 dark:to-amber-950/30 dark:text-orange-100',
+            'mx-3 mt-2 shrink-0 rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-100 text-orange-950 shadow-sm dark:border-orange-400/20 dark:from-orange-950/40 dark:to-amber-950/30 dark:text-orange-100 lg:mt-3',
             isDesktop && sidebarCollapsed
               ? 'mx-2 flex min-h-12 items-center justify-center p-2'
-              : 'px-3 py-2',
+              : 'px-3 py-1.5 lg:py-2',
             isAdminNavigation && 'hidden',
           )}
           title={
@@ -263,11 +263,11 @@ export function Sidebar({
         </div>
 
         <div className={cn(
-          'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain py-4',
+          'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain py-2 lg:gap-1 lg:py-4',
           isDesktop && sidebarCollapsed ? 'px-2' : 'px-3',
         )}>
           {!isDesktop && (
-            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-muted-foreground">
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-muted-foreground">
               {isAdminNavigation ? 'Admin menu' : 'More'}
             </p>
           )}
@@ -285,125 +285,122 @@ export function Sidebar({
         </div>
 
         <div className={cn(
-          'shrink-0 border-t border-border py-3 dark:border-border',
-          isDesktop && sidebarCollapsed ? 'space-y-2 px-2' : 'space-y-2 px-3',
+          'shrink-0 border-t border-border py-2 dark:border-border lg:py-3',
+          isDesktop && sidebarCollapsed ? 'px-2' : 'px-3',
         )}>
-          <div className="relative">
-            <button
-              ref={notificationsButtonRef}
-              type="button"
-              onClick={() => {
-                setNotificationActionError(null);
-                setNotificationsOpen(!notificationsOpen);
-              }}
-              className={cn(
-                'relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-secondary',
-                isDesktop && sidebarCollapsed && 'justify-center px-0',
-              )}
-              aria-label={`Notifications${unreadNotifications.length ? ` (${unreadNotifications.length} unread)` : ''}`}
-              aria-expanded={notificationsOpen}
-              aria-haspopup="dialog"
-              aria-controls="sidebar-notifications"
-              title={isDesktop && sidebarCollapsed ? 'Notifications' : undefined}
-            >
-              <Bell aria-hidden="true" className="h-5 w-5 shrink-0" />
-              {(!isDesktop || !sidebarCollapsed) && <span className="flex-1 text-left">Notifications</span>}
-              {unreadNotifications.length > 0 && (
-                <span
-                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white"
-                  aria-live="polite"
-                >
-                  {unreadNotifications.length}
-                </span>
-              )}
-            </button>
-
-            {notificationsOpen && (
-              <div
-                ref={notificationsMenuRef}
-                id="sidebar-notifications"
+          <div className="flex items-center gap-1 lg:flex-col lg:items-stretch">
+            <div className={cn(
+            'relative min-w-0 lg:w-full lg:flex-none',
+              isDesktop && sidebarCollapsed ? 'w-full' : 'flex-1',
+            )}>
+              <button
+                ref={notificationsButtonRef}
+                type="button"
+                onClick={() => {
+                  setNotificationActionError(null);
+                  setNotificationsOpen(!notificationsOpen);
+                }}
                 className={cn(
-                  'absolute z-[60] overflow-hidden rounded-xl border border-border bg-card shadow-xl dark:bg-card',
-                  isDesktop && sidebarCollapsed
-                    ? 'left-full top-0 ml-2 w-80'
-                    : 'bottom-full left-0 mb-2 w-full',
+                  'relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-secondary',
+                  isDesktop && sidebarCollapsed && 'justify-center px-0',
                 )}
-                role="dialog"
-                aria-label="Unread notifications"
+                aria-label={`Notifications${unreadNotifications.length ? ` (${unreadNotifications.length} unread)` : ''}`}
+                aria-expanded={notificationsOpen}
+                aria-haspopup="dialog"
+                aria-controls="sidebar-notifications"
+                title={isDesktop && sidebarCollapsed ? 'Notifications' : undefined}
               >
-                <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      router.push('/notifications');
-                      setNotificationsOpen(false);
-                    }}
-                    className="font-semibold text-foreground"
+                <Bell aria-hidden="true" className="h-5 w-5 shrink-0" />
+                {(!isDesktop || !sidebarCollapsed) && <span className="flex-1 text-left">Notifications</span>}
+                {unreadNotifications.length > 0 && (
+                  <span
+                    className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white"
+                    aria-live="polite"
                   >
-                    Notifications
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNotificationsOpen(false)}
-                    className="rounded p-1 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    aria-label="Close notifications"
-                  >
-                    <X aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                </div>
-                {notificationActionError && (
-                  <p className="px-4 py-2 text-sm text-destructive" role="alert">
-                    {notificationActionError}
-                  </p>
+                    {unreadNotifications.length}
+                  </span>
                 )}
-                <div className="max-h-[50vh] overflow-y-auto">
-                  {unreadNotifications.length === 0 ? (
+              </button>
+
+              {notificationsOpen && (
+                <div
+                  ref={notificationsMenuRef}
+                  id="sidebar-notifications"
+                  className={cn(
+                    'absolute z-[60] overflow-hidden rounded-xl border border-border bg-card shadow-xl dark:bg-card',
+                    isDesktop && sidebarCollapsed
+                      ? 'left-full top-0 ml-2 w-80'
+                      : 'bottom-full left-0 mb-2 w-full',
+                  )}
+                  role="dialog"
+                  aria-label="Unread notifications"
+                >
+                  <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-3">
                     <button
                       type="button"
                       onClick={() => {
                         router.push('/notifications');
                         setNotificationsOpen(false);
                       }}
-                      className="w-full px-4 py-6 text-left text-sm text-muted-foreground hover:bg-muted"
+                      className="font-semibold text-foreground"
                     >
-                      No unread notifications. View all notifications
+                      Notifications
                     </button>
-                  ) : (
-                    unreadNotifications.map(notification => (
-                      <button
-                        key={notification.id}
-                        type="button"
-                        onClick={() => void openNotification(notification.id)}
-                        className="w-full border-b border-border bg-blue-50/60 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-blue-900/20"
-                      >
-                        <span className="block truncate text-sm font-medium text-foreground">
-                          {notification.title}
-                        </span>
-                        <span className="mt-1 block line-clamp-2 text-sm text-muted-foreground">
-                          {notification.message}
-                        </span>
-                        <span className="mt-2 block text-xs text-muted-foreground">
-                          {notification.createdAt
-                            ? new Date(notification.createdAt).toLocaleDateString()
-                            : ''}
-                        </span>
-                      </button>
-                    ))
+                    <button
+                      type="button"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="rounded p-1 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      aria-label="Close notifications"
+                    >
+                      <X aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {notificationActionError && (
+                    <p className="px-4 py-2 text-sm text-destructive" role="alert">
+                      {notificationActionError}
+                    </p>
                   )}
+                  <div className="max-h-[50vh] overflow-y-auto">
+                    {unreadNotifications.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          router.push('/notifications');
+                          setNotificationsOpen(false);
+                        }}
+                        className="w-full px-4 py-6 text-left text-sm text-muted-foreground hover:bg-muted"
+                      >
+                        No unread notifications. View all notifications
+                      </button>
+                    ) : (
+                      unreadNotifications.map(notification => (
+                        <button
+                          key={notification.id}
+                          type="button"
+                          onClick={() => void openNotification(notification.id)}
+                          className="w-full border-b border-border bg-blue-50/60 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-blue-900/20"
+                        >
+                          <span className="block truncate text-sm font-medium text-foreground">
+                            {notification.title}
+                          </span>
+                          <span className="mt-1 block line-clamp-2 text-sm text-muted-foreground">
+                            {notification.message}
+                          </span>
+                          <span className="mt-2 block text-xs text-muted-foreground">
+                            {notification.createdAt
+                              ? new Date(notification.createdAt).toLocaleDateString()
+                              : ''}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div
-            className={cn(
-              'flex items-center gap-1',
-              isDesktop && sidebarCollapsed ? 'flex-col' : 'justify-between',
-            )}
-          >
+              )}
+            </div>
             <div className={cn(
-              'flex items-center gap-1',
-              isDesktop && sidebarCollapsed && 'flex-col',
+              'flex items-center gap-1 lg:w-full lg:justify-between',
+              isDesktop && sidebarCollapsed && 'lg:w-auto lg:flex-col lg:items-center',
             )}>
               <InstallAppButton compact={isDesktop && sidebarCollapsed} />
               <button
@@ -426,7 +423,7 @@ export function Sidebar({
         {user && (
           <div className={cn(
             'relative shrink-0 border-t border-border dark:border-border',
-            isDesktop && sidebarCollapsed ? 'p-2' : 'p-3',
+            isDesktop && sidebarCollapsed ? 'p-2' : 'p-2 lg:p-3',
           )}>
             <button
               type="button"

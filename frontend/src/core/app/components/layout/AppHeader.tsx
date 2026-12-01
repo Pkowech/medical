@@ -32,7 +32,7 @@ export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
     <header className="sticky top-0 z-30 border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] shadow-sm backdrop-blur-md dark:bg-card/95">
       <div
         className={`px-3 transition-all duration-300 sm:px-4 md:px-6 lg:px-8 ${
-          isCompactHeader ? 'py-3 sm:py-[18px]' : isMetadataHeader ? 'py-2' : 'py-3 sm:py-4'
+          isCompactHeader ? 'py-2 sm:py-[18px]' : isMetadataHeader ? 'py-2' : 'py-3 sm:py-4'
         }`}
       >
         <div className="flex min-h-10 items-center gap-3">
@@ -82,7 +82,9 @@ export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
                 )}
               </h1>
               {description && (
-                <p className="line-clamp-2 max-w-2xl text-xs text-muted-foreground sm:text-sm md:truncate md:line-clamp-none">
+                <p className={`max-w-2xl text-xs text-muted-foreground sm:text-sm md:truncate md:line-clamp-none ${
+                  isCompactHeader ? 'hidden sm:block sm:line-clamp-2' : 'line-clamp-2'
+                }`}>
                   {description}
                 </p>
               )}

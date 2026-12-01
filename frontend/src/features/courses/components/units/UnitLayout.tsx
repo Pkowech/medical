@@ -654,14 +654,14 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
             : 'overflow-visible px-4 py-4 sm:px-6 sm:py-6 lg:min-h-0 lg:overflow-y-auto lg:p-8',
         )}>
           <div className={cn(
-            'max-w-6xl mx-auto space-y-6 md:space-y-8 pb-20',
+            'max-w-6xl mx-auto space-y-4 sm:space-y-6 md:space-y-8 pb-20',
             selectedMaterialId && 'flex h-full w-full max-w-none flex-1 flex-col space-y-0 pb-0',
           )}>
 
             {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
-              <header className="space-y-4 border-b border-border pb-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 space-y-2">
+              <header className="space-y-3 border-b border-border pb-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <Breadcrumb
                       items={[
                         { label: 'Courses', href: '/courses' },
@@ -688,8 +688,11 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                           : [{ label: unitData.title }]),
                       ]}
                     />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
                     {hasSelectedTopic && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <>
                         <Link
                           href={courseId ? `/courses/${courseId}/units/${unitId}` : `/unit/${unitId}`}
                           className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary hover:underline"
@@ -709,13 +712,6 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                           <NotebookPen className="mr-2 h-4 w-4" />
                           {activeCoursePanel === 'notes' ? 'Back to topic' : 'Topic notes'}
                         </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    {hasSelectedTopic && (
-                      <>
                         <Button
                           type="button"
                           size="sm"

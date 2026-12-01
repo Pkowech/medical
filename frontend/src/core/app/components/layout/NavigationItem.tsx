@@ -52,8 +52,8 @@ export const NavigationItemComponent: React.FC<NavigationItemProps> = ({
 
   const showLabel = !sidebarCollapsed || sidebarOpen;
 
-  const baseClasses = `w-full flex items-center ${showLabel ? 'justify-between px-4' : 'justify-center px-2'} py-2 text-left text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${activeStateClasses}`;
-  const parentRowClasses = `w-full flex items-center justify-between text-left text-sm font-semibold rounded-lg transition-colors ${parentActiveClasses}`;
+  const baseClasses = `min-h-10 w-full flex items-center ${showLabel ? 'justify-between px-4' : 'justify-center px-2'} py-2 text-left text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${activeStateClasses}`;
+  const parentRowClasses = `min-h-10 w-full flex items-center justify-between text-left text-sm font-semibold rounded-lg transition-colors ${parentActiveClasses}`;
 
   const itemLabel = (
     <>
@@ -78,14 +78,14 @@ export const NavigationItemComponent: React.FC<NavigationItemProps> = ({
 
   if (item.children) {
     return (
-      <div className="mb-1">
+      <div>
         <div className={parentRowClasses}>
           {item.href ? (
             <Link
               href={item.href}
               title={!showLabel ? item.label : undefined}
               aria-label={!showLabel ? item.label : undefined}
-              className={`flex min-w-0 flex-1 items-center rounded-l-xl ${showLabel ? 'px-4' : 'justify-center px-2'} py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500`}
+              className={`flex min-w-0 flex-1 items-center rounded-l-xl ${showLabel ? 'px-4' : 'justify-center px-2'} py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500`}
               onClick={onClick}
               aria-current={pathname === item.href ? 'page' : undefined}
             >
@@ -96,7 +96,7 @@ export const NavigationItemComponent: React.FC<NavigationItemProps> = ({
               type="button"
               onClick={toggleExpanded}
               title={!showLabel ? item.label : undefined}
-              className={`flex min-w-0 flex-1 cursor-pointer items-center rounded-l-xl ${showLabel ? 'px-4' : 'justify-center px-2'} py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500`}
+              className={`flex min-w-0 flex-1 cursor-pointer items-center rounded-l-xl ${showLabel ? 'px-4' : 'justify-center px-2'} py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500`}
               aria-expanded={isExpanded}
               aria-controls={childrenId}
             >
@@ -111,7 +111,7 @@ export const NavigationItemComponent: React.FC<NavigationItemProps> = ({
             <button
               type="button"
               onClick={toggleExpanded}
-              className={`shrink-0 cursor-pointer rounded-md p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showLabel ? 'mr-2' : 'mr-1'}`}
+              className={`inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showLabel ? 'mr-2' : 'mr-1'}`}
               aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label}`}
               aria-expanded={isExpanded}
               aria-controls={childrenId}
@@ -141,7 +141,7 @@ export const NavigationItemComponent: React.FC<NavigationItemProps> = ({
 
   // Standard link item
   return (
-    <div className="mb-1">
+    <div>
       {item.href ? (
         <Link
           href={item.href}
