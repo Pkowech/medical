@@ -21,6 +21,8 @@ service.prisma = {
     findUnique: async () => ({
       id: 'blueprint-1',
       title: 'Board exam',
+      status: 'published',
+      createdBy: 'user-1',
       pathType: LearningPathType.EXAM_BLUEPRINT,
       blueprintMappings: mappings,
     }),

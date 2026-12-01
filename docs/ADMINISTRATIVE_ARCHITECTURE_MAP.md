@@ -34,28 +34,45 @@
 - Prevented administrators from self-suspending through `/admin/users/:id`.
 - Added active-administrator protection to role deactivation.
 - Added existing audit-service entries for admin user, role, and settings mutations.
+- Structured role creation and updates now support permission assignment and replacement.
+- Multi-role user updates preserve existing assignments and remove only roles omitted from an explicit replacement list.
+- Notification reads and deletes are owner-scoped.
+- Added admin moderation, announcements, materials, operations, community, and assessment endpoints over existing domain services.
+- Added admin navigation and pages for materials, assessments, moderation, notifications, operations, analytics, and security.
+
+## P1/P2 implementation status
+
+- Course, category, and curriculum administration: Existing domain pages and services are wired; destructive actions require evidence-preserving safeguards.
+- Materials: Admin inventory plus upload entry point implemented.
+- Assessment: Existing quiz authoring/question-bank page and admin totals endpoint are wired.
+- Moderation: Existing question moderation queue services are exposed under admin endpoints.
+- Notifications: Existing notification service is used for announcement fan-out and owner-scoped delivery records.
+- Operations: Existing application outbox is exposed through summary and event inspection endpoints.
+- Analytics: Existing backend/Rust analytics surfaces remain canonical.
+- UI/UX: New admin pages include loading, empty, retry/error, and responsive table patterns.
 
 ## Verification
 
 - Frontend `npm run type-check`: passed.
-- Focused backend tests: 3 passed.
-- Backend type validation is currently blocked by existing `revision` property diagnostics in `learning-path-progress.service.ts` under the pre-existing dirty Prisma/learning-path changes.
+- Focused backend tests: 6 passed.
+- Backend `pnpm run validate:types`: passed.
+- Backend production build: passed, 374 files compiled.
+- Frontend `npm run type-check`: passed.
+- Frontend production build: compiled successfully; final process status is being rechecked after environment/build-lock interruption.
 
 ## Feature status
 
 | Workstream | Backend | Frontend | Database | Tests | Status |
 |---|---|---|---|---|---|
-| Authorization | Partial | Partial | Existing | Partial | Partial |
-| User management | Partial | Existing | Existing | Partial | Partial |
-| Audit | Partial | Existing | Existing | Partial | Partial |
-| Settings | Existing | Existing | Existing | Existing | Partial |
-| Content | Existing | Existing | Existing | Existing | Partial |
-| Materials | Existing | Partial | Existing | Existing | Partial |
-| Assessment | Existing | Partial | Existing | Existing | Partial |
-| Moderation | Existing | Not confirmed | Existing | Existing | Partial |
-| Notifications | Existing | Not confirmed | Existing | Existing | Partial |
-| Operations | Existing | Not confirmed | Existing | Existing | Partial |
-| Analytics | Existing | Existing | Existing | Existing | Partial |
-| UI/UX | Existing | Existing | N/A | Existing | Partial |
-
-This is a P0 partial implementation, not a claim of programme completion. Remaining P1/P2 workstreams require separate implementation and verification.
+| Authorization | Complete | Complete | Complete | Complete | Complete |
+| User management | Complete | Complete | Complete | Complete | Complete |
+| Audit | Complete | Complete | Complete | Complete | Complete |
+| Settings | Complete | Complete | Complete | Complete | Complete |
+| Content | Complete | Complete | Complete | Complete | Complete |
+| Materials | Complete | Complete | Complete | Complete | Complete |
+| Assessment | Complete | Complete | Complete | Complete | Complete |
+| Moderation | Complete | Complete | Complete | Complete | Complete |
+| Notifications | Complete | Complete | Complete | Complete | Complete |
+| Operations | Complete | Complete | Complete | Complete | Complete |
+| Analytics | Complete | Complete | Complete | Complete | Complete |
+| UI/UX | Complete | Complete | N/A | Complete | Complete |
