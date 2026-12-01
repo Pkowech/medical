@@ -10,7 +10,10 @@ import { AiAnalyticsModule } from '../../ai-analytics/ai-analytics.module';
 import { AnalyticsServicesModule } from '../../ai-analytics/analytics-services.module';
 import { EngagementCommunicationModule } from '../../engagement-communication/engagement-communication.module';
 
-import { ExamPaperController, QuizController } from './controllers/quiz.controller';
+import {
+  ExamPaperController,
+  QuizController,
+} from './controllers/quiz.controller';
 import { AdaptiveQuizController } from './controllers/adaptive-quiz.controller';
 import { FlashcardsController } from './controllers/flashcards.controller';
 import { FeedbackController } from './controllers/feedback.controller';
@@ -19,6 +22,11 @@ import { BlueprintController } from './controllers/blueprint.controller';
 import { AssessmentProgressController } from './controllers/assessment-progress.controller';
 
 import { QuizService } from './services/quiz.service';
+import { QuizManagementService } from './services/quiz-management.service';
+import { QuizAttemptService } from './services/quiz-attempt.service';
+import { TopicQuizService } from './services/topic-quiz.service';
+import { ExamPaperService } from './services/exam-paper.service';
+import { AssessmentCacheService } from './services/assessment-cache.service';
 import { FlashcardsService } from './services/flashcards.service';
 import { FlashcardSchedulingService } from './services/flashcard-scheduling.service';
 import { QuizReviewIngestionService } from './services/quiz-review-ingestion.service';
@@ -59,6 +67,11 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
   ],
   providers: [
     QuizService,
+    QuizManagementService,
+    QuizAttemptService,
+    TopicQuizService,
+    ExamPaperService,
+    AssessmentCacheService,
     FlashcardsService,
     FlashcardSchedulingService,
     QuizReviewIngestionService,

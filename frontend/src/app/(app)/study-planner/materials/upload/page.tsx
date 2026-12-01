@@ -43,7 +43,7 @@ export default function UploadMaterialPage() {
   const [isCheckingDriveConnection, setIsCheckingDriveConnection] = useState(true);
 
   useEffect(() => {
-    setSource(canManagePlatformLibrary ? 'upload' : 'drive');
+    setSource('upload');
     if (!canManagePlatformLibrary) {
       setSelectedCourseId('');
       setUnitId('');
@@ -223,16 +223,8 @@ export default function UploadMaterialPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const canAssignCourse = canManagePlatformLibrary || source === 'drive';
+    const canAssignCourse = Boolean(selectedCourseId);
     if (source === 'folder') return;
-    if (source === 'upload' && !canManagePlatformLibrary) {
-      toast.error('Only instructors can upload files to the MedTrack library. Use Google Drive for personal files.');
-      return;
-    }
-    if (!selectedCourseId) {
-      toast.error('Choose a course to place this material.');
-      return;
-    }
     if (topicId && !unitId) {
       toast.error('Choose a unit before assigning a topic.');
       return;
@@ -295,7 +287,6 @@ export default function UploadMaterialPage() {
     }
     if (selectedCourseId) {
       formData.append('courseId', selectedCourseId);
-      formData.append('storageProvider', 'google-drive');
     }
     if (topicId) {
       formData.append('topicId', topicId);

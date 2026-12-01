@@ -109,11 +109,14 @@ export default function MaterialsDashboard({
   // Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [filterContext, setFilterContext] = useState<'owned' | 'shared' | 'for_you'>(
+  const [filterContext, setFilterContext] = useState<
+    'owned' | 'shared' | 'for_you' | 'folders' | 'recent' | 'starred' | 'academic'
+  >(
     embeddedCourseId && embeddedScope !== 'owned' ? 'shared' : 'owned',
   );
   const selectedCourseId = embeddedCourseId;
   const [sharingMaterialIds, setSharingMaterialIds] = useState<Set<string>>(new Set());
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [materialTypeFilter, setMaterialTypeFilter] = useState('all');
   
@@ -211,6 +214,16 @@ export default function MaterialsDashboard({
     gcTime: 10 * 60 * 1000,
     meta: { persist: Boolean(user?.id) },
   });
+  const {
+    data: materialFolders = [],
+    isLoading: foldersLoading,
+    refetch: refetchFolders,
+  } = useQuery({
+    queryKey: ['material-folders', user?.id, currentFolderId],
+    queryFn: () =>
+      materialService.getMaterialFolders(currentFolderId ?? undefined),
+    enabled: Boolean(user?.id && filterContext === 'folders'),
+  });
   useEffect(() => {
     if (selectedCourseId) return;
     setHeader({
@@ -243,14 +256,16 @@ export default function MaterialsDashboard({
     isFetchNextPageError,
     refetch: refetchMaterials,
   } = useInfiniteQuery({
-    queryKey: ['materials', debouncedSearch, materialTypeFilter, filterContext, selectedCourseId, sortBy, sortOrder],
+    queryKey: ['materials', debouncedSearch, materialTypeFilter, filterContext, selectedCourseId, currentFolderId, sortBy, sortOrder],
     queryFn: async ({ pageParam = 1 }) => {
       const page = pageParam as number;
       const scope = selectedCourseId
         ? embeddedScope === 'owned' ? 'owned' : 'enrolled'
-        : filterContext === 'owned'
+        : filterContext === 'owned' || filterContext === 'starred' || filterContext === 'folders'
           ? 'owned'
-          : 'shared';
+          : filterContext === 'academic'
+            ? 'enrolled'
+            : 'shared';
 
       return await materialService.getMaterialsPaginated({
         page,
@@ -259,6 +274,7 @@ export default function MaterialsDashboard({
         type: materialTypeFilter === 'all' ? undefined : materialTypeFilter,
         scope: scope,
         courseId: selectedCourseId,
+        folderId: filterContext === 'folders' ? currentFolderId ?? '' : undefined,
         sortBy,
         sortOrder
       });
@@ -293,10 +309,15 @@ export default function MaterialsDashboard({
     refetchOnWindowFocus: false,
   });
 
-  const allMaterials = useMemo(
-    () => materialsData?.pages.flatMap((page) => page.items) || [],
-    [materialsData]
-  );
+  const allMaterials = useMemo(() => {
+    const items = materialsData?.pages.flatMap((page) => page.items) || [];
+    if (filterContext === 'starred') {
+      return items.filter((material) =>
+        Boolean(material.metadata && (material.metadata as Record<string, unknown>).starred),
+      );
+    }
+    return items;
+  }, [materialsData, filterContext]);
   const totalCount = useMemo(
     () => materialsData?.pages[0]?.total || 0,
     [materialsData]
@@ -587,6 +608,10 @@ export default function MaterialsDashboard({
                 {[
                   { id: 'owned', label: 'My materials', icon: Database },
                   { id: 'shared', label: 'Shared materials', icon: BookOpen },
+                  { id: 'folders', label: 'Folders', icon: FolderOpen },
+                  { id: 'recent', label: 'Recent', icon: Clock },
+                  { id: 'starred', label: 'Starred', icon: CheckCircle2 },
+                  { id: 'academic', label: 'Academic library', icon: BookOpen },
                   { id: 'for_you', label: 'For You', icon: Sparkles },
                 ].map((tab) => {
                   const Icon = tab.icon;
@@ -598,7 +623,9 @@ export default function MaterialsDashboard({
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => {
-                        setFilterContext(tab.id as 'owned' | 'shared' | 'for_you');
+                        setFilterContext(
+                          tab.id as 'owned' | 'shared' | 'for_you' | 'folders' | 'recent' | 'starred' | 'academic',
+                        );
                       }}
                       className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-10 sm:gap-2 sm:px-3 sm:text-sm ${
                         isActive
@@ -1226,7 +1253,120 @@ export default function MaterialsDashboard({
       )}
       
       {/* Main Content Area */}
-      {!selectedCourseId && (filterContext === 'for_you' ? (
+      {!selectedCourseId && filterContext === 'folders' && (
+        <section className="rounded-xl border border-border bg-card p-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Folders</h2>
+              {currentFolderId && (
+                <button
+                  type="button"
+                  className="mt-1 text-sm text-blue-600"
+                  onClick={() => setCurrentFolderId(null)}
+                >
+                  Back to My Files
+                </button>
+              )}
+            </div>
+            <Button
+              size="sm"
+              onClick={async () => {
+                const name = window.prompt('Folder name');
+                if (!name?.trim()) return;
+                await materialService.createMaterialFolder(
+                  name.trim(),
+                  currentFolderId ?? undefined,
+                );
+                await refetchFolders();
+              }}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              New folder
+            </Button>
+          </div>
+          {foldersLoading ? (
+            <p className="text-sm text-muted-foreground">Loading folders…</p>
+          ) : materialFolders.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No folders here yet.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {materialFolders.map(folder => (
+                <div
+                  key={folder.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border p-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setCurrentFolderId(folder.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    <FolderOpen className="h-5 w-5 shrink-0 text-blue-600" />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{folder.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {folder._count.materials} files · {folder._count.children} folders
+                      </div>
+                    </div>
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete folder "${folder.name}"? Files will be moved out safely.`)) return;
+                      await materialService.deleteMaterialFolder(folder.id);
+                      await refetchFolders();
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          {currentFolderId && (
+            <div className="mt-5">
+              <h3 className="mb-3 text-sm font-semibold">Files in this folder</h3>
+              {allMaterials.length === 0 ? (
+                <p className="text-sm text-muted-foreground">This folder has no files.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {allMaterials.map(material => (
+                    <MaterialCard
+                      key={material.id}
+                      material={material}
+                      canManageSharing={false}
+                      onToggleCourseSharing={() => undefined}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {!selectedCourseId && filterContext === 'recent' && (
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mb-3 font-semibold">Recently viewed</h2>
+          {recentMaterials.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No recently viewed files.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recentMaterials.map(material => (
+                <MaterialCard
+                  key={material.id}
+                  material={material}
+                  canManageSharing={false}
+                  onToggleCourseSharing={() => undefined}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {!selectedCourseId && filterContext !== 'folders' && filterContext !== 'recent' && (filterContext === 'for_you' ? (
         // --- AI Recommendations View ---
         <div className="min-w-0">
           {isRecLoading && !recommendations ? (

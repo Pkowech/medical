@@ -50,7 +50,6 @@ export class MaterialsController {
   ) {}
 
   @Post('upload')
-  @RequireRole([Role.instructor, Role.admin])
   @UseGuards(ThrottlerGuard)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -115,7 +114,7 @@ export class MaterialsController {
         courseId: {
           type: 'string',
           description:
-            'Required course placement. A course alone is appropriate for course-level resources such as textbooks.',
+            'Optional academic placement. Omit for a personal-file upload.',
         },
         unitId: {
           type: 'string',
@@ -162,7 +161,7 @@ export class MaterialsController {
             'Choose app storage or the signed-in instructor’s connected Google Drive.',
         },
       },
-      required: ['file', 'title', 'courseId'],
+      required: ['file', 'title'],
     },
   })
   async uploadFile(
@@ -217,7 +216,7 @@ export class MaterialsController {
         url: { type: 'string' },
         title: { type: 'string' },
         description: { type: 'string' },
-        courseId: { type: 'string', description: 'Required course placement.' },
+        courseId: { type: 'string', description: 'Optional academic course placement.' },
         unitId: {
           type: 'string',
           description: 'Optional unit within the course.',
@@ -228,7 +227,7 @@ export class MaterialsController {
         },
         shareWithCourse: { type: 'boolean' },
       },
-      required: ['url', 'title', 'courseId'],
+      required: ['url', 'title'],
     },
   })
   async registerDriveMaterial(
@@ -237,7 +236,7 @@ export class MaterialsController {
       url: string;
       title: string;
       description?: string;
-      courseId: string;
+      courseId?: string;
       unitId?: string;
       topicId?: string;
       shareWithCourse?: boolean;
@@ -516,6 +515,7 @@ export class MaterialsController {
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
     @Query('unitId') unitId?: string,
     @Query('courseId') courseId?: string,
+    @Query('folderId') folderId?: string,
   ) {
     return this.materialsService.findAllPaginated({
       page: Number(page),
@@ -528,6 +528,7 @@ export class MaterialsController {
       sortOrder,
       unitId,
       courseId,
+      folderId,
     });
   }
 
@@ -674,6 +675,96 @@ export class MaterialsController {
     return new StreamableFile(content);
   }
 
+  @Get('folders')
+  async listFolders(
+    @GetUser() user: PrismaUser,
+    @Query('parentId') parentId?: string,
+  ) {
+    return this.materialsService.listMaterialFolders(user.id, parentId);
+  }
+
+  @Post('folders')
+  async createFolder(
+    @GetUser() user: PrismaUser,
+    @Body('name') name: string,
+    @Body('parentId') parentId?: string,
+  ) {
+    return this.materialsService.createMaterialFolder(user.id, name, parentId);
+  }
+
+  @Patch('folders/:folderId')
+  async updateFolder(
+    @Param('folderId') folderId: string,
+    @GetUser() user: PrismaUser,
+    @Body() body: { name?: string; parentId?: string | null },
+  ) {
+    return this.materialsService.updateMaterialFolder(folderId, user.id, body);
+  }
+
+  @Post('folders/:folderId/share')
+  async shareFolder(
+    @Param('folderId') folderId: string,
+    @GetUser() user: PrismaUser,
+    @Body('userId') sharedWithUserId: string,
+    @Body('permission') permission: 'view' | 'edit' = 'view',
+  ) {
+    return this.materialsService.shareMaterialFolder(
+      folderId,
+      user.id,
+      sharedWithUserId,
+      permission,
+    );
+  }
+
+  @Delete('folders/:folderId/share')
+  async revokeFolderShare(
+    @Param('folderId') folderId: string,
+    @GetUser() user: PrismaUser,
+    @Body('userId') sharedWithUserId: string,
+  ) {
+    await this.materialsService.revokeMaterialFolderShare(
+      folderId,
+      user.id,
+      sharedWithUserId,
+    );
+    return { success: true };
+  }
+
+  @Delete('folders/:folderId')
+  async deleteFolder(
+    @Param('folderId') folderId: string,
+    @GetUser() user: PrismaUser,
+  ) {
+    await this.materialsService.deleteMaterialFolder(folderId, user.id);
+    return { success: true };
+  }
+
+  @Patch(':id/folder')
+  async moveToFolder(
+    @Param('id') materialId: string,
+    @GetUser() user: PrismaUser,
+    @Body('folderId') folderId: string | null,
+  ) {
+    return this.materialsService.moveMaterialToFolder(
+      materialId,
+      folderId,
+      user.id,
+    );
+  }
+
+  @Patch(':id/star')
+  async setStarred(
+    @Param('id') materialId: string,
+    @GetUser() user: PrismaUser,
+    @Body('starred') starred: boolean,
+  ) {
+    return this.materialsService.setMaterialStarred(
+      materialId,
+      user.id,
+      starred === true,
+    );
+  }
+
   @Get('recent')
   @ApiOperation({ summary: 'Get recently viewed materials for the current user' })
   async getRecentlyViewedMaterials(@GetUser() user: PrismaUser) {
@@ -811,7 +902,6 @@ export class MaterialsController {
   }
 
   @Delete('files/:fileId')
-  @RequireRole([Role.instructor, Role.admin])
   @ApiOperation({ summary: 'Delete a file' })
   async deleteFile(
     @Param('fileId') fileId: string,

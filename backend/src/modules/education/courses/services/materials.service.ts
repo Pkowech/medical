@@ -49,7 +49,7 @@ export interface RegisterExternalResourceDto {
   title: string;
   url: string;
   type: MaterialType;
-  courseId: string;
+  courseId?: string;
   description?: string;
   unitId?: string;
   topicId?: string;
@@ -776,7 +776,11 @@ export class MaterialsService {
           'You are not authorized to delete this material.',
         );
       }
-      if (material.fileId) await this.assertCanUploadToPlatformLibrary(userId);
+      if (material.fileId && material.userId !== userId) {
+        throw new ForbiddenException(
+          'Only the material owner or an authorized administrator can delete this file.',
+        );
+      }
 
       const metadata =
         material.metadata &&
@@ -839,7 +843,6 @@ export class MaterialsService {
       courseId = courseId?.trim();
       unitId = unitId?.trim();
       topicId = topicId?.trim();
-      await this.assertCanUploadToPlatformLibrary(userId);
       if (!file) {
         throw new BadRequestException('No file uploaded');
       }
@@ -886,8 +889,14 @@ export class MaterialsService {
         throw new BadRequestException('File too large. Maximum size is 50MB.');
       }
 
-      await this.validateMaterialPlacement(courseId, unitId, topicId);
-      if (courseId) await this.assertCanManageCourseMaterials(courseId, userId);
+      if (courseId) {
+        await this.validateMaterialPlacement(courseId, unitId, topicId);
+        await this.assertCanManageCourseMaterials(courseId, userId);
+      } else if (unitId || topicId) {
+        throw new BadRequestException(
+          'A unit or topic requires an academic course placement.',
+        );
+      }
       if (shareWithCourse && !courseId) {
         throw new BadRequestException(
           'Assign a course before sharing this material with a class.',
@@ -911,11 +920,6 @@ export class MaterialsService {
       }
 
       if (storageProvider === 'google-drive') {
-        if (!courseId) {
-          throw new BadRequestException(
-            'Choose a course before saving material to Google Drive.',
-          );
-        }
         if (!(await this.googleDrive.isUserConnected(userId))) {
           throw new BadRequestException(
             'Connect Google Drive before uploading this course material.',
@@ -1133,7 +1137,7 @@ export class MaterialsService {
     content: Buffer;
     mimeType: string;
     userId: string;
-    courseId: string;
+    courseId?: string;
     unitId?: string;
     topicId?: string;
     title?: string;
@@ -1250,6 +1254,7 @@ export class MaterialsService {
     topicId?: string;
     unitId?: string;
     courseId?: string;
+    folderId?: string;
     userId: string;
     description?: string;
     type?: MaterialType;
@@ -1332,24 +1337,31 @@ export class MaterialsService {
     url: string;
     title: string;
     description?: string;
-    courseId: string;
+    courseId?: string;
     unitId?: string;
     topicId?: string;
     userId: string;
     shareWithCourse?: boolean;
   }): Promise<Material> {
     const courseId = dto.courseId?.trim();
-    if (!courseId) {
-      throw new BadRequestException('Assign this material to a course.');
-    }
     const unitId = dto.unitId?.trim() || undefined;
     const topicId = dto.topicId?.trim() || undefined;
-    await this.validateMaterialPlacement(courseId, unitId, topicId);
-    if (dto.shareWithCourse) {
-      await this.assertCanUploadToPlatformLibrary(dto.userId);
-      await this.assertCanManageCourseMaterials(courseId, dto.userId);
-    } else {
-      await this.assertCanAssignPrivateDriveMaterial(courseId, dto.userId);
+    if (courseId) {
+      await this.validateMaterialPlacement(courseId, unitId, topicId);
+      if (dto.shareWithCourse) {
+        await this.assertCanUploadToPlatformLibrary(dto.userId);
+        await this.assertCanManageCourseMaterials(courseId, dto.userId);
+      } else {
+        await this.assertCanAssignPrivateDriveMaterial(courseId, dto.userId);
+      }
+    } else if (unitId || topicId) {
+      throw new BadRequestException(
+        'A unit or topic requires an academic course placement.',
+      );
+    } else if (dto.shareWithCourse) {
+      throw new BadRequestException(
+        'Assign a course before sharing this material with a class.',
+      );
     }
     const driveFile = await this.googleDrive.getSharedDriveFile(
       dto.url,
@@ -1861,6 +1873,7 @@ export class MaterialsService {
     topicId?: string;
     topicIds?: string[];
     unitIds?: string[];
+    folderId?: string;
   }) {
     try {
       const {
@@ -1877,10 +1890,14 @@ export class MaterialsService {
         topicId,
         topicIds,
         unitIds,
+        folderId,
       } = options;
 
       const skip = (page - 1) * limit;
       const where: any = {};
+      if (folderId !== undefined) {
+        where.folderId = folderId || null;
+      }
       const enrolledCourse = {
         enrollments: {
           some: {
@@ -2539,13 +2556,27 @@ export class MaterialsService {
 
   async deleteFile(fileId: string, userId: string): Promise<File> {
     try {
-      await this.assertCanUploadToPlatformLibrary(userId);
       const file = await this.prisma.file.findUnique({
         where: { id: fileId },
+        include: { materials: { select: { userId: true } } },
       });
 
       if (!file) {
         throw new NotFoundException(`File with ID ${fileId} not found`);
+      }
+      const ownedByUser =
+        file.uploadedById === userId ||
+        file.materials.some((material) => material.userId === userId);
+      if (!ownedByUser) {
+        const roles = await this.prisma.userRole.findMany({
+          where: { userId },
+          select: { role: { select: { name: true } } },
+        });
+        if (!roles.some(({ role }) => role.name === RoleName.admin)) {
+          throw new ForbiddenException(
+            'Only the file owner or an administrator can delete this file.',
+          );
+        }
       }
 
       // Delete from S3 if exists
@@ -2610,6 +2641,194 @@ export class MaterialsService {
     } catch (error) {
       handleServiceError(error, this.logger, 'getMaterialDownloadUrl');
     }
+  }
+
+  async listMaterialFolders(userId: string, parentId?: string) {
+    const parentFilter =
+      parentId === undefined ? { parentId: null } : { parentId };
+    return this.prisma.materialFolder.findMany({
+      where: {
+        OR: [
+          { ownerId: userId, ...parentFilter },
+          {
+            ...parentFilter,
+            shares: { some: { userId } },
+          },
+        ],
+      },
+      include: {
+        _count: { select: { materials: true, children: true } },
+        shares: {
+          where: { userId },
+          select: { permission: true },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async createMaterialFolder(userId: string, name: string, parentId?: string) {
+    const normalizedName = name.trim();
+    if (!normalizedName) throw new BadRequestException('Folder name is required');
+    if (normalizedName.length > 255) {
+      throw new BadRequestException('Folder name is too long');
+    }
+    if (parentId) {
+      const parent = await this.prisma.materialFolder.findUnique({
+        where: { id: parentId },
+        select: { id: true, ownerId: true, shares: { where: { userId }, select: { permission: true } } },
+      });
+      if (!parent) throw new NotFoundException('Parent folder not found');
+      const canEdit =
+        parent.ownerId === userId ||
+        parent.shares.some((share) => share.permission === 'edit');
+      if (!canEdit) throw new ForbiddenException('You cannot add folders here');
+    }
+    return this.prisma.materialFolder.create({
+      data: { name: normalizedName, ownerId: userId, parentId: parentId ?? null },
+      include: { _count: { select: { materials: true, children: true } } },
+    });
+  }
+
+  async updateMaterialFolder(
+    folderId: string,
+    userId: string,
+    data: { name?: string; parentId?: string | null },
+  ) {
+    const folder = await this.prisma.materialFolder.findUnique({
+      where: { id: folderId },
+      include: { shares: { where: { userId }, select: { permission: true } } },
+    });
+    if (!folder) throw new NotFoundException('Folder not found');
+    const canEdit =
+      folder.ownerId === userId ||
+      folder.shares.some((share) => share.permission === 'edit');
+    if (!canEdit) throw new ForbiddenException('You cannot modify this folder');
+
+    if (data.parentId !== undefined && data.parentId !== null) {
+      if (data.parentId === folderId) {
+        throw new BadRequestException('A folder cannot contain itself');
+      }
+      const parent = await this.prisma.materialFolder.findUnique({
+        where: { id: data.parentId },
+        include: { shares: { where: { userId }, select: { permission: true } } },
+      });
+      if (!parent) throw new NotFoundException('Destination folder not found');
+      if (
+        parent.ownerId !== userId &&
+        !parent.shares.some((share) => share.permission === 'edit')
+      ) {
+        throw new ForbiddenException('You cannot move folders into this destination');
+      }
+    }
+    return this.prisma.materialFolder.update({
+      where: { id: folderId },
+      data: {
+        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+        ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
+      },
+    });
+  }
+
+  async setMaterialStarred(materialId: string, userId: string, starred: boolean) {
+    const material = await this.prisma.material.findUnique({
+      where: { id: materialId },
+      select: { id: true, userId: true, metadata: true },
+    });
+    if (!material) throw new NotFoundException('Material not found');
+    if (material.userId !== userId) {
+      throw new ForbiddenException('Only the material owner can star this file');
+    }
+    const current =
+      material.metadata && typeof material.metadata === 'object'
+        ? (material.metadata as Record<string, unknown>)
+        : {};
+    return this.prisma.material.update({
+      where: { id: materialId },
+      data: { metadata: { ...current, starred } },
+    });
+  }
+
+  async moveMaterialToFolder(materialId: string, folderId: string | null, userId: string) {
+    const material = await this.prisma.material.findUnique({
+      where: { id: materialId },
+      select: { id: true, userId: true },
+    });
+    if (!material) throw new NotFoundException('Material not found');
+    if (material.userId !== userId) {
+      throw new ForbiddenException('Only the material owner can move this file');
+    }
+    if (folderId) {
+      const folder = await this.prisma.materialFolder.findUnique({
+        where: { id: folderId },
+        include: { shares: { where: { userId }, select: { permission: true } } },
+      });
+      if (!folder) throw new NotFoundException('Folder not found');
+      if (
+        folder.ownerId !== userId &&
+        !folder.shares.some((share) => share.permission === 'edit')
+      ) {
+        throw new ForbiddenException('You cannot place files in this folder');
+      }
+    }
+    return this.prisma.material.update({
+      where: { id: materialId },
+      data: { folderId },
+    });
+  }
+
+  async deleteMaterialFolder(folderId: string, userId: string) {
+    const folder = await this.prisma.materialFolder.findUnique({
+      where: { id: folderId },
+    });
+    if (!folder) throw new NotFoundException('Folder not found');
+    if (folder.ownerId !== userId) {
+      throw new ForbiddenException('Only the folder owner can delete this folder');
+    }
+    await this.prisma.$transaction([
+      this.prisma.material.updateMany({
+        where: { folderId },
+        data: { folderId: null },
+      }),
+      this.prisma.materialFolder.delete({ where: { id: folderId } }),
+    ]);
+  }
+
+  async shareMaterialFolder(
+    folderId: string,
+    ownerId: string,
+    sharedWithUserId: string,
+    permission: 'view' | 'edit' = 'view',
+  ) {
+    const folder = await this.prisma.materialFolder.findUnique({
+      where: { id: folderId },
+    });
+    if (!folder) throw new NotFoundException('Folder not found');
+    if (folder.ownerId !== ownerId) {
+      throw new ForbiddenException('Only the folder owner can share this folder');
+    }
+    return this.prisma.materialFolderShare.upsert({
+      where: { folderId_userId: { folderId, userId: sharedWithUserId } },
+      create: { folderId, userId: sharedWithUserId, permission },
+      update: { permission },
+    });
+  }
+
+  async revokeMaterialFolderShare(
+    folderId: string,
+    ownerId: string,
+    sharedWithUserId: string,
+  ) {
+    const folder = await this.prisma.materialFolder.findUnique({
+      where: { id: folderId },
+    });
+    if (!folder) throw new NotFoundException('Folder not found');
+    if (folder.ownerId !== ownerId) {
+      throw new ForbiddenException('Only the folder owner can revoke folder sharing');
+    }
+    await this.prisma.materialFolderShare.deleteMany({
+      where: { folderId, userId: sharedWithUserId },
+    });
   }
 
   async revokeMaterialShare(

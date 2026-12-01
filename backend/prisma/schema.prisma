@@ -456,6 +456,8 @@ model User {
   materialEvents                  MaterialEvent[]
   materialShares                  MaterialShare[]
   materials                       Material[]
+  ownedMaterialFolders            MaterialFolder[]                @relation("OwnedMaterialFolders")
+  sharedMaterialFolders           MaterialFolderShare[]           @relation("SharedMaterialFolders")
   academicContentReviews          AcademicContentReview[]         @relation("AcademicContentReviewer")
   contentReportsFiled             AcademicContentReport[]         @relation("ContentReportReporter")
   contentReportsModerated         AcademicContentReport[]         @relation("ContentReportModerator")
@@ -1058,6 +1060,7 @@ model Material {
   unitId              String?                  @map("unit_id")
   topicId             String?                  @map("topic_id")
   userId              String?                  @map("user_id")
+  folderId            String?                  @map("folder_id")
   createdAt           DateTime                 @default(now()) @map("created_at")
   updatedAt           DateTime                 @updatedAt @map("updated_at")
   /// Full-text search vector for PostgreSQL tsvector queries (@@ operator).
@@ -1079,6 +1082,7 @@ model Material {
   topic               Topic?                   @relation(fields: [topicId], references: [id])
   unit                Unit?                    @relation(fields: [unitId], references: [id])
   user                User?                    @relation(fields: [userId], references: [id])
+  folder              MaterialFolder?         @relation(fields: [folderId], references: [id], onDelete: SetNull)
   studySessions       StudySession[]
   progress            Progress[]
   studentNotes        Note[]
@@ -1091,6 +1095,7 @@ model Material {
   @@index([topicId])
   @@index([type])
   @@index([userId])
+  @@index([folderId])
   @@index([fts], type: Gin)
   @@index([title])
   @@map("materials")
@@ -1108,6 +1113,38 @@ model AcademicContentVersion {
   @@unique([entityType, entityId, version])
   @@index([entityType, entityId, createdAt])
   @@map("academic_content_versions")
+}
+
+model MaterialFolder {
+  id        String                 @id @default(uuid())
+  name      String                 @db.VarChar(255)
+  ownerId   String                 @map("owner_id")
+  parentId  String?                @map("parent_id")
+  createdAt DateTime               @default(now()) @map("created_at")
+  updatedAt DateTime               @updatedAt @map("updated_at")
+  owner     User                   @relation("OwnedMaterialFolders", fields: [ownerId], references: [id], onDelete: Cascade)
+  parent    MaterialFolder?        @relation("MaterialFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MaterialFolder[]       @relation("MaterialFolderTree")
+  materials Material[]
+  shares    MaterialFolderShare[]
+
+  @@unique([ownerId, parentId, name])
+  @@index([ownerId])
+  @@index([parentId])
+  @@map("material_folders")
+}
+
+model MaterialFolderShare {
+  folderId   String                    @map("folder_id")
+  userId     String                    @map("user_id")
+  permission MaterialFolderPermission  @default(view)
+  sharedAt   DateTime                  @default(now()) @map("shared_at")
+  folder     MaterialFolder            @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  user       User                      @relation("SharedMaterialFolders", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([folderId, userId])
+  @@index([userId])
+  @@map("material_folder_shares")
 }
 
 model AcademicContentReview {
@@ -2496,6 +2533,11 @@ enum AcademicContentStatus {
   published
   archived
   withdrawn
+}
+
+enum MaterialFolderPermission {
+  view
+  edit
 }
 
 enum AcademicContentEntityType {

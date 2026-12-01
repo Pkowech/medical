@@ -96,6 +96,7 @@ const materialService = {
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
     unitId?: string;
+    folderId?: string;
   }): Promise<{ items: Material[]; total: number; page: number; pageSize: number }> {
     const response = await apiService.get<{ items: Material[]; total: number; page: number; pageSize: number }>('/materials/paginated', {
       params,
@@ -213,7 +214,7 @@ const materialService = {
     url: string;
     title: string;
     description?: string;
-    courseId: string;
+    courseId?: string;
     unitId?: string;
     topicId?: string;
     shareWithCourse?: boolean;
@@ -276,6 +277,56 @@ const materialService = {
 
   async setCourseSharing(id: string, shared: boolean): Promise<Material> {
     const response = await apiService.patch<Material>(`/materials/${id}/share-with-course`, { shared });
+    return normalizeMaterial(response.data);
+  },
+
+  async getMaterialFolders(parentId?: string): Promise<Array<{
+    id: string;
+    name: string;
+    parentId: string | null;
+    _count: { materials: number; children: number };
+  }>> {
+    const response = await apiService.get<Array<{
+      id: string;
+      name: string;
+      parentId: string | null;
+      _count: { materials: number; children: number };
+    }>>('/materials/folders', {
+      params: parentId ? { parentId } : undefined,
+    });
+    return response.data;
+  },
+
+  async createMaterialFolder(name: string, parentId?: string): Promise<unknown> {
+    const response = await apiService.post('/materials/folders', { name, parentId });
+    return response.data;
+  },
+
+  async updateMaterialFolder(
+    folderId: string,
+    data: { name?: string; parentId?: string | null },
+  ): Promise<unknown> {
+    const response = await apiService.patch(`/materials/folders/${folderId}`, data);
+    return response.data;
+  },
+
+  async deleteMaterialFolder(folderId: string): Promise<void> {
+    await apiService.delete(`/materials/folders/${folderId}`);
+  },
+
+  async moveMaterialToFolder(materialId: string, folderId: string | null): Promise<Material> {
+    const response = await apiService.patch<Material>(
+      `/materials/${materialId}/folder`,
+      { folderId },
+    );
+    return normalizeMaterial(response.data);
+  },
+
+  async setMaterialStarred(materialId: string, starred: boolean): Promise<Material> {
+    const response = await apiService.patch<Material>(
+      `/materials/${materialId}/star`,
+      { starred },
+    );
     return normalizeMaterial(response.data);
   },
 

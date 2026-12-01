@@ -6,6 +6,8 @@ def test_unit_question_discovery_checks_publication_before_cache():
         r"""
 const assert = require('node:assert/strict');
 const { NotFoundException } = require('@nestjs/common');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 const { QuizService } =
   require('./src/modules/education/assessment/services/quiz.service.ts');
 
@@ -95,13 +97,45 @@ def test_topic_question_discovery_filters_quiz_publication_and_checks_parent():
         r"""
 const assert = require('node:assert/strict');
 const { NotFoundException } = require('@nestjs/common');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 const { QuizService } =
   require('./src/modules/education/assessment/services/quiz.service.ts');
 
 function makeService(topic, quizVersions = [], standaloneQuestions = []) {
   let cacheKey;
   let questionWhere;
-  const service = Object.create(QuizService.prototype);
+  const service = Object.create(TopicQuizService.prototype);
+  service.quizService = {
+    isQuizAvailable: () => true,
+    getPublicQuestionWhere: () => ({
+      isActive: true,
+      AND: [
+        { OR: [{ unitId: null, courseId: null }] },
+        {
+          OR: [
+            { quizQuestions: { none: {} } },
+            {
+              quizQuestions: {
+                some: {
+                  quiz: {
+                    is: {
+                      isPublished: true,
+                      OR: [
+                        { examPaper: null },
+                        { examPaper: { is: { status: 'published' } } },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    }),
+    toPublicQuizQuestion: (question) => question,
+  };
   service.prisma = {
     topic: { findUnique: async () => topic },
     quiz: { findMany: async () => quizVersions },

@@ -2,7 +2,10 @@ use crate::analytics_proto::{
     AnalyzeQuestionDifficultyRequest, AnalyzeQuestionDifficultyResponse,
     AssessmentCategoryBreakdown, AssessmentDifficultyBreakdown, AssessmentLearningTrend,
     AssessmentPerformanceAnalyticsRequest, AssessmentPerformanceAnalyticsResponse,
-    PredictPerformanceRequest, PredictPerformanceResponse, UpdateBktRequest, UpdateBktResponse,
+    ExamPaperAnalytics, GetExamPaperAnalyticsRequest, GetExamPaperAnalyticsResponse,
+    GetTopicQuizProgressRequest, GetTopicQuizProgressResponse, PredictPerformanceRequest,
+    PredictPerformanceResponse, SelectPersonalizedUnitQuizQuestionsRequest,
+    SelectPersonalizedUnitQuizQuestionsResponse, UpdateBktRequest, UpdateBktResponse,
 };
 use crate::application::use_cases::performance::{
     PredictPerformanceRequest as AppPredictPerformanceRequest, PredictPerformanceUseCase,
@@ -31,6 +34,335 @@ impl PerformanceService {
             return Err(Status::invalid_argument("skill_id cannot be empty"));
         }
         Ok(())
+    }
+
+    pub async fn get_exam_paper_analytics(
+        &self,
+        request: Request<GetExamPaperAnalyticsRequest>,
+    ) -> Result<Response<GetExamPaperAnalyticsResponse>, Status> {
+        let request = request.into_inner();
+        if request.user_id.is_empty() {
+            return Err(Status::invalid_argument("user_id cannot be empty"));
+        }
+
+        let rows = sqlx::query(
+            "SELECT ep.id AS paper_id,
+                    ep.title,
+                    ep.paper_type::text AS paper_type,
+                    ep.exam_year,
+                    COUNT(qa.id)::bigint AS attempt_count,
+                    (ARRAY_AGG(qa.percentage ORDER BY qa.completed_at DESC))[1] AS latest_percentage,
+                    MAX(qa.percentage) AS best_percentage,
+                    to_char(
+                        MAX(qa.completed_at) AT TIME ZONE 'UTC',
+                        'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'
+                    ) AS latest_attempt_at
+             FROM exam_papers ep
+             JOIN quizzes q ON q.id = ep.quiz_id
+             LEFT JOIN quiz_attempts qa
+               ON qa.quiz_id = q.id
+              AND qa.user_id = $1
+              AND qa.completed_at IS NOT NULL
+             WHERE ep.status = 'published'
+             GROUP BY ep.id, ep.title, ep.paper_type, ep.exam_year, ep.created_at
+             ORDER BY ep.exam_year DESC, ep.created_at DESC",
+        )
+        .bind(&request.user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| {
+            Status::internal(format!("Failed to load examination paper analytics: {error}"))
+        })?;
+
+        let papers = rows
+            .into_iter()
+            .map(|row| {
+                Ok(ExamPaperAnalytics {
+                    paper_id: row
+                        .try_get("paper_id")
+                        .map_err(|error| Status::internal(format!("Invalid paper ID: {error}")))?,
+                    title: row.try_get("title").map_err(|error| {
+                        Status::internal(format!("Invalid paper title: {error}"))
+                    })?,
+                    paper_type: row.try_get("paper_type").map_err(|error| {
+                        Status::internal(format!("Invalid paper type: {error}"))
+                    })?,
+                    exam_year: row
+                        .try_get("exam_year")
+                        .map_err(|error| Status::internal(format!("Invalid exam year: {error}")))?,
+                    attempt_count: row.try_get("attempt_count").map_err(|error| {
+                        Status::internal(format!("Invalid attempt count: {error}"))
+                    })?,
+                    latest_percentage: row.try_get("latest_percentage").map_err(|error| {
+                        Status::internal(format!("Invalid latest percentage: {error}"))
+                    })?,
+                    best_percentage: row.try_get("best_percentage").map_err(|error| {
+                        Status::internal(format!("Invalid best percentage: {error}"))
+                    })?,
+                    latest_attempt_at: row.try_get("latest_attempt_at").map_err(|error| {
+                        Status::internal(format!("Invalid latest attempt timestamp: {error}"))
+                    })?,
+                })
+            })
+            .collect::<Result<Vec<_>, Status>>()?;
+
+        Ok(Response::new(GetExamPaperAnalyticsResponse { papers }))
+    }
+
+    pub async fn get_topic_quiz_progress(
+        &self,
+        request: Request<GetTopicQuizProgressRequest>,
+    ) -> Result<Response<GetTopicQuizProgressResponse>, Status> {
+        let request = request.into_inner();
+        if request.user_id.is_empty() || request.topic_id.is_empty() {
+            return Err(Status::invalid_argument(
+                "user_id and topic_id cannot be empty",
+            ));
+        }
+
+        let row = sqlx::query(
+            "SELECT COUNT(qa.id)::bigint AS total_attempts,
+                    COUNT(qa.id) FILTER (WHERE q.show_results)::bigint AS visible_attempts,
+                    (ARRAY_AGG(COALESCE(qa.percentage, qa.score)
+                        ORDER BY qa.completed_at DESC)
+                        FILTER (WHERE q.show_results))[1] AS latest_score,
+                    MAX(COALESCE(qa.percentage, qa.score))
+                        FILTER (WHERE q.show_results) AS best_score,
+                    AVG(COALESCE(qa.percentage, qa.score))
+                        FILTER (WHERE q.show_results)::double precision AS average_score,
+                    BOOL_OR(qa.is_passed) FILTER (WHERE q.show_results) AS is_passed,
+                    to_char(
+                        MAX(qa.completed_at) AT TIME ZONE 'UTC',
+                        'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'
+                    ) AS last_attempted_at
+             FROM quiz_attempts qa
+             JOIN quizzes q ON q.id = qa.quiz_id
+             WHERE qa.user_id = $1
+               AND q.topic_id = $2
+               AND qa.completed_at IS NOT NULL",
+        )
+        .bind(&request.user_id)
+        .bind(&request.topic_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| {
+            Status::internal(format!("Failed to aggregate topic quiz progress: {error}"))
+        })?;
+
+        let visible_attempts: i64 = row
+            .try_get("visible_attempts")
+            .map_err(|error| Status::internal(format!("Invalid visible attempt count: {error}")))?;
+        Ok(Response::new(GetTopicQuizProgressResponse {
+            total_attempts: row
+                .try_get("total_attempts")
+                .map_err(|error| Status::internal(format!("Invalid attempt count: {error}")))?,
+            results_available: visible_attempts > 0,
+            latest_score: row
+                .try_get("latest_score")
+                .map_err(|error| Status::internal(format!("Invalid latest score: {error}")))?,
+            best_score: row
+                .try_get("best_score")
+                .map_err(|error| Status::internal(format!("Invalid best score: {error}")))?,
+            average_score: row
+                .try_get("average_score")
+                .map_err(|error| Status::internal(format!("Invalid average score: {error}")))?,
+            is_passed: row
+                .try_get("is_passed")
+                .map_err(|error| Status::internal(format!("Invalid pass status: {error}")))?,
+            last_attempted_at: row
+                .try_get("last_attempted_at")
+                .map_err(|error| Status::internal(format!("Invalid attempt timestamp: {error}")))?,
+        }))
+    }
+
+    pub async fn select_personalized_unit_quiz_questions(
+        &self,
+        request: Request<SelectPersonalizedUnitQuizQuestionsRequest>,
+    ) -> Result<Response<SelectPersonalizedUnitQuizQuestionsResponse>, Status> {
+        let request = request.into_inner();
+        if request.user_id.is_empty() || request.topic_questions.is_empty() {
+            return Err(Status::invalid_argument(
+                "user_id and topic questions are required",
+            ));
+        }
+        if request
+            .topic_questions
+            .iter()
+            .any(|bucket| bucket.topic_id.is_empty())
+        {
+            return Err(Status::invalid_argument("topic IDs cannot be empty"));
+        }
+
+        let topic_ids = request
+            .topic_questions
+            .iter()
+            .map(|bucket| bucket.topic_id.clone())
+            .collect::<Vec<_>>();
+        let response_rows = sqlx::query(
+            "SELECT ur.question_id, ur.is_correct, q.topic_ids
+             FROM user_responses ur
+             JOIN quiz_attempts qa ON qa.id = ur.attempt_id
+             JOIN questions q ON q.id = ur.question_id
+             WHERE ur.user_id = $1
+               AND qa.completed_at IS NOT NULL
+               AND q.topic_ids && $2::text[]
+             ORDER BY ur.created_at DESC
+             LIMIT 1000",
+        )
+        .bind(&request.user_id)
+        .bind(&topic_ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| {
+            Status::internal(format!("Failed to load topic quiz performance: {error}"))
+        })?;
+
+        let mut question_performance: HashMap<String, (i64, i64)> = HashMap::new();
+        let mut topic_performance: HashMap<String, (i64, i64)> = HashMap::new();
+        for row in response_rows {
+            let question_id: String = row
+                .try_get("question_id")
+                .map_err(|error| Status::internal(format!("Invalid question ID: {error}")))?;
+            let is_correct: bool = row
+                .try_get("is_correct")
+                .map_err(|error| Status::internal(format!("Invalid response score: {error}")))?;
+            let response_topic_ids: Vec<String> = row
+                .try_get("topic_ids")
+                .map_err(|error| Status::internal(format!("Invalid question topics: {error}")))?;
+            let question = question_performance.entry(question_id).or_default();
+            question.1 += 1;
+            if is_correct {
+                question.0 += 1;
+            }
+            for topic_id in response_topic_ids {
+                if topic_ids.contains(&topic_id) {
+                    let topic = topic_performance.entry(topic_id).or_default();
+                    topic.1 += 1;
+                    if is_correct {
+                        topic.0 += 1;
+                    }
+                }
+            }
+        }
+
+        let observed_weaknesses = topic_ids
+            .iter()
+            .filter_map(|topic_id| topic_performance.get(topic_id))
+            .map(|(correct, total)| (total - correct + 2) as f64 / (total + 4) as f64)
+            .collect::<Vec<_>>();
+        let neutral_weight = if observed_weaknesses.is_empty() {
+            0.5
+        } else {
+            observed_weaknesses.iter().sum::<f64>() / observed_weaknesses.len() as f64
+        };
+        let topic_weights = request
+            .topic_questions
+            .iter()
+            .map(|bucket| {
+                let weight = topic_performance
+                    .get(&bucket.topic_id)
+                    .map(|(correct, total)| (total - correct + 2) as f64 / (total + 4) as f64)
+                    .unwrap_or(neutral_weight)
+                    .max(0.1);
+                (bucket.topic_id.clone(), weight)
+            })
+            .collect::<HashMap<_, _>>();
+
+        let mut sorted_buckets = request.topic_questions.clone();
+        for bucket in &mut sorted_buckets {
+            bucket.question_ids.sort_by(|left, right| {
+                let accuracy = |question_id: &str| {
+                    question_performance
+                        .get(question_id)
+                        .map(|(correct, total)| *correct as f64 / *total as f64)
+                        .unwrap_or(-1.0)
+                };
+                accuracy(left).total_cmp(&accuracy(right))
+            });
+        }
+
+        let mut selected_question_ids = Vec::new();
+        let mut selected = std::collections::HashSet::new();
+        let mut selections_by_topic: HashMap<String, usize> = HashMap::new();
+        while selected_question_ids.len() < 10 {
+            let next_bucket = sorted_buckets
+                .iter()
+                .enumerate()
+                .filter_map(|(index, bucket)| {
+                    let question_id = bucket
+                        .question_ids
+                        .iter()
+                        .find(|question_id| !selected.contains(*question_id))?;
+                    let priority = topic_weights
+                        .get(&bucket.topic_id)
+                        .copied()
+                        .unwrap_or(neutral_weight)
+                        / (1 + selections_by_topic
+                            .get(&bucket.topic_id)
+                            .copied()
+                            .unwrap_or(0)) as f64;
+                    Some((index, bucket, question_id, priority))
+                })
+                .max_by(|left, right| {
+                    left.3
+                        .total_cmp(&right.3)
+                        .then_with(|| right.0.cmp(&left.0))
+                });
+            let Some((_, bucket, question_id, _)) = next_bucket else {
+                break;
+            };
+            let question_id = question_id.clone();
+            selected.insert(question_id.clone());
+            selected_question_ids.push(question_id);
+            *selections_by_topic
+                .entry(bucket.topic_id.clone())
+                .or_default() += 1;
+        }
+
+        for question_id in request.unit_question_ids {
+            if selected_question_ids.len() >= 10 {
+                break;
+            }
+            if selected.insert(question_id.clone()) {
+                selected_question_ids.push(question_id);
+            }
+        }
+
+        let weakest_topic = request
+            .topic_questions
+            .iter()
+            .enumerate()
+            .max_by(|(left_index, left), (right_index, right)| {
+                topic_weights
+                    .get(&left.topic_id)
+                    .unwrap_or(&neutral_weight)
+                    .total_cmp(
+                        topic_weights
+                            .get(&right.topic_id)
+                            .unwrap_or(&neutral_weight),
+                    )
+                    .then_with(|| right_index.cmp(left_index))
+            })
+            .map(|(_, topic)| topic)
+            .ok_or_else(|| Status::invalid_argument("topic questions are required"))?;
+        let weakest_weight = topic_weights
+            .get(&weakest_topic.topic_id)
+            .copied()
+            .unwrap_or(neutral_weight);
+        let weakest_accuracy = 1.0 - weakest_weight;
+        let risk_level = if weakest_accuracy < 0.5 {
+            "HIGH"
+        } else if weakest_accuracy < 0.7 {
+            "MEDIUM"
+        } else {
+            "LOW"
+        };
+
+        Ok(Response::new(SelectPersonalizedUnitQuizQuestionsResponse {
+            question_ids: selected_question_ids,
+            weakest_topic_id: weakest_topic.topic_id.clone(),
+            risk_level: risk_level.to_string(),
+        }))
     }
 
     pub async fn get_assessment_performance_analytics(

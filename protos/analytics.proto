@@ -235,6 +235,9 @@ service AnalyticsService {
   rpc GetCohortAnalytics (GetCohortAnalyticsRequest) returns (CohortAnalyticsResponse);
   rpc GetQuizAttemptHistory (QuizAttemptHistoryRequest) returns (QuizAttemptHistoryResponse);
   rpc GetAssessmentPerformanceAnalytics (AssessmentPerformanceAnalyticsRequest) returns (AssessmentPerformanceAnalyticsResponse);
+  rpc GetExamPaperAnalytics (GetExamPaperAnalyticsRequest) returns (GetExamPaperAnalyticsResponse);
+  rpc GetTopicQuizProgress(GetTopicQuizProgressRequest) returns (GetTopicQuizProgressResponse);
+  rpc SelectPersonalizedUnitQuizQuestions(SelectPersonalizedUnitQuizQuestionsRequest) returns (SelectPersonalizedUnitQuizQuestionsResponse);
   rpc GetRelatedResources (RelatedResourcesRequest) returns (RelatedResourcesResponse);
   rpc GenerateStudyRecommendations (StudyRecommendationsRequest) returns (StudyRecommendationsResponse);
   rpc GenerateNextSteps (NextStepsRequest) returns (NextStepsResponse);
@@ -262,6 +265,57 @@ message CohortAnalyticsResponse {
   repeated ProgressTrend progress_trends = 4;
   repeated string top_user_ids = 5;
   repeated string insights = 6;
+}
+
+message GetExamPaperAnalyticsRequest {
+  string user_id = 1;
+}
+
+message ExamPaperAnalytics {
+  string paper_id = 1;
+  string title = 2;
+  string paper_type = 3;
+  int32 exam_year = 4;
+  int64 attempt_count = 5;
+  optional double latest_percentage = 6;
+  optional double best_percentage = 7;
+  optional string latest_attempt_at = 8;
+}
+
+message GetExamPaperAnalyticsResponse {
+  repeated ExamPaperAnalytics papers = 1;
+}
+
+message GetTopicQuizProgressRequest {
+  string user_id = 1;
+  string topic_id = 2;
+}
+
+message GetTopicQuizProgressResponse {
+  int64 total_attempts = 1;
+  bool results_available = 2;
+  optional double latest_score = 3;
+  optional double best_score = 4;
+  optional double average_score = 5;
+  optional bool is_passed = 6;
+  optional string last_attempted_at = 7;
+}
+
+message TopicQuestionCandidates {
+  string topic_id = 1;
+  repeated string question_ids = 2;
+}
+
+message SelectPersonalizedUnitQuizQuestionsRequest {
+  string user_id = 1;
+  repeated TopicQuestionCandidates topic_questions = 2;
+  repeated string unit_question_ids = 3;
+}
+
+message SelectPersonalizedUnitQuizQuestionsResponse {
+  repeated string question_ids = 1;
+  string weakest_topic_id = 2;
+  string risk_level = 3;
 }
 
 message GetFilteredRecommendationsRequest {

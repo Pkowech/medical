@@ -23,6 +23,10 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { QuizService } from '../services/quiz.service';
+import { QuizManagementService } from '../services/quiz-management.service';
+import { ExamPaperService } from '../services/exam-paper.service';
+import { QuizAttemptService } from '../services/quiz-attempt.service';
+import { TopicQuizService } from '../services/topic-quiz.service';
 import { WeaknessOrchestrationService } from '../services/weakness-orchestration.service';
 import { MaterialQuestionGenerationService } from '../services/material-question-generation.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
@@ -51,6 +55,9 @@ import {
 export class QuizController {
   constructor(
     private readonly quizService: QuizService,
+    private readonly quizManagementService: QuizManagementService,
+    private readonly quizAttemptService: QuizAttemptService,
+    private readonly topicQuizService: TopicQuizService,
     private readonly orchestrationService: WeaknessOrchestrationService,
     private readonly materialQuestionGenerationService: MaterialQuestionGenerationService,
   ) {}
@@ -77,7 +84,7 @@ export class QuizController {
     @Query('limit') limit?: string,
     @Query('search') search?: string,
   ) {
-    return this.quizService.findMany(
+    return this.quizManagementService.findMany(
       {
         page: Math.max(1, Number.parseInt(page ?? '1', 10) || 1),
         limit: Math.min(
@@ -95,7 +102,7 @@ export class QuizController {
     @Param('topicId') topicId: string,
     @Query('attemptId') attemptId?: string,
   ) {
-    return this.quizService.getQuestionsByTopic(topicId, true, attemptId);
+    return this.topicQuizService.getQuestionsByTopic(topicId, true, attemptId);
   }
 
   @Get('topic/:topicId/progress')
@@ -104,7 +111,7 @@ export class QuizController {
     @Request() req: any,
     @Param('topicId') topicId: string,
   ) {
-    return this.quizService.getTopicQuizProgress(req.user.id, topicId);
+    return this.topicQuizService.getTopicQuizProgress(req.user.id, topicId);
   }
 
   @Get('assessment/:assessmentId')
@@ -134,7 +141,7 @@ export class QuizController {
   @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   @ApiOperation({ summary: 'Create a quiz from selected question-bank items' })
   async createQuiz(@Request() req: any, @Body() body: CreateQuizDto) {
-    return this.quizService.create(body, req.user.id);
+    return this.quizManagementService.create(body, req.user.id);
   }
 
   @Patch(':quizId')
@@ -149,7 +156,7 @@ export class QuizController {
     @Param('quizId') quizId: string,
     @Body() body: UpdateQuizDto,
   ) {
-    return this.quizService.update(quizId, body, req.user.id);
+    return this.quizManagementService.update(quizId, body, req.user.id);
   }
 
   @Get(':quizId/authoring')
@@ -160,7 +167,7 @@ export class QuizController {
     @Request() req: any,
     @Param('quizId') quizId: string,
   ) {
-    return this.quizService.findById(quizId, req.user.id);
+    return this.quizManagementService.findById(quizId, req.user.id);
   }
 
   @Post('import')
@@ -171,7 +178,7 @@ export class QuizController {
     summary: 'Import a quiz and its questions into the question bank',
   })
   async importQuiz(@Request() req: any, @Body() body: ImportQuizDto) {
-    return this.quizService.importQuiz(body, req.user.id);
+    return this.quizManagementService.importQuiz(body, req.user.id);
   }
 
   @Post(':quizId/publish')
@@ -179,7 +186,7 @@ export class QuizController {
   @Roles(Role.instructor, Role.admin)
   @ApiOperation({ summary: 'Publish a draft quiz' })
   async publishQuiz(@Request() req: any, @Param('quizId') quizId: string) {
-    return this.quizService.publishQuiz(quizId, req.user.id);
+    return this.quizManagementService.publishQuiz(quizId, req.user.id);
   }
 
   @Post('topic/:topicId/submit')
@@ -192,7 +199,7 @@ export class QuizController {
     @Body() body: any,
   ) {
     const userId = req.user.id;
-    return this.quizService.submitTopicQuiz(
+    return this.topicQuizService.submitTopicQuiz(
       userId,
       topicId,
       idempotencyKey,
@@ -208,7 +215,7 @@ export class QuizController {
     @Param('topicId') topicId: string,
     @Body() body: StartQuizAttemptDto,
   ) {
-    return this.quizService.startTopicQuizAttempt(
+    return this.topicQuizService.startTopicQuizAttempt(
       req.user.id,
       topicId,
       body.attemptId,
@@ -227,7 +234,7 @@ export class QuizController {
       responses: Array<{ questionId: string; selectedAnswers: string[] }>;
     },
   ) {
-    return this.quizService.syncOfflinePracticeAttempt(
+    return this.topicQuizService.syncOfflinePracticeAttempt(
       req.user.id,
       topicId,
       body.attemptId,
@@ -243,7 +250,7 @@ export class QuizController {
     @Param('quizId') quizId: string,
     @Body() body: StartQuizAttemptDto,
   ) {
-    return this.quizService.startQuizAttempt(
+    return this.quizAttemptService.startQuizAttempt(
       req.user.id,
       quizId,
       body.attemptId,
@@ -258,7 +265,7 @@ export class QuizController {
     @Param('attemptId') attemptId: string,
     @Body() body: SaveQuizAttemptAnswerDto,
   ) {
-    return this.quizService.saveQuizAttemptAnswer(
+    return this.quizAttemptService.saveQuizAttemptAnswer(
       req.user.id,
       attemptId,
       body.questionId,
@@ -271,7 +278,7 @@ export class QuizController {
   @Roles(Role.instructor, Role.admin)
   @ApiOperation({ summary: 'Generate a quiz for a unit' })
   async generateUnitQuiz(@Request() req: any, @Param('unitId') unitId: string) {
-    return this.quizService.generateUnitQuiz(unitId, req.user.id);
+    return this.topicQuizService.generateUnitQuiz(unitId, req.user.id);
   }
 
   @Get('unit/:unitId/material-question-drafts')
@@ -349,7 +356,7 @@ export class QuizController {
     const userId = req.user.id;
 
     if (type === 'full') {
-      return this.quizService.submitQuiz(
+      return this.quizAttemptService.submitQuiz(
         userId,
         body.unitId,
         body.attemptId,
@@ -370,7 +377,7 @@ export class QuizController {
     @User('id') authenticatedUserId: string,
   ) {
     this.assertOwnUser(authenticatedUserId, userId);
-    return this.quizService.getUserQuizResults(userId, unitId);
+    return this.quizAttemptService.getUserQuizResults(userId, unitId);
   }
 
   @Get('assessments/auto-generated-quizzes')
@@ -421,11 +428,11 @@ export class QuizController {
 @Controller('exam-papers')
 @UseGuards(JwtAuthGuard)
 export class ExamPaperController {
-  constructor(private readonly quizService: QuizService) {}
+  constructor(private readonly examPaperService: ExamPaperService) {}
 
   @Get('analytics/me')
   async analytics(@Request() req: any) {
-    return this.quizService.getExamPaperAnalytics(req.user.id);
+    return this.examPaperService.getExamPaperAnalytics(req.user.id);
   }
 
   @Get()
@@ -436,7 +443,7 @@ export class ExamPaperController {
     @Query('institutionId') institutionId?: string,
     @Query('examYear') examYear?: string,
   ) {
-    return this.quizService.listExamPapers({
+    return this.examPaperService.listExamPapers({
       paperType,
       courseId,
       unitId,
@@ -447,7 +454,7 @@ export class ExamPaperController {
 
   @Get(':paperId')
   async get(@Param('paperId') paperId: string) {
-    return this.quizService.getExamPaper(paperId);
+    return this.examPaperService.getExamPaper(paperId);
   }
 
   @Post()
@@ -455,7 +462,7 @@ export class ExamPaperController {
   @Roles(Role.instructor, Role.admin)
   @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   async create(@Request() req: any, @Body() body: CreateExamPaperDto) {
-    return this.quizService.createExamPaper(body, req.user.id);
+    return this.examPaperService.createExamPaper(body, req.user.id);
   }
 
   @Patch(':paperId')
@@ -467,20 +474,37 @@ export class ExamPaperController {
     @Param('paperId') paperId: string,
     @Body() body: UpdateExamPaperDto,
   ) {
-    return this.quizService.updateExamPaper(paperId, body, req.user.id);
+    return this.examPaperService.updateExamPaper(paperId, body, req.user.id);
+  }
+
+  @Post(':paperId/submit-review')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async submitForReview(
+    @Request() req: any,
+    @Param('paperId') paperId: string,
+  ) {
+    return this.examPaperService.submitExamPaperForReview(paperId, req.user.id);
+  }
+
+  @Post(':paperId/approve')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async approve(@Request() req: any, @Param('paperId') paperId: string) {
+    return this.examPaperService.approveExamPaper(paperId, req.user.id);
   }
 
   @Post(':paperId/publish')
   @UseGuards(RoleGuard)
   @Roles(Role.instructor, Role.admin)
   async publish(@Request() req: any, @Param('paperId') paperId: string) {
-    return this.quizService.publishExamPaper(paperId, req.user.id);
+    return this.examPaperService.publishExamPaper(paperId, req.user.id);
   }
 
   @Post(':paperId/withdraw')
   @UseGuards(RoleGuard)
   @Roles(Role.instructor, Role.admin)
   async withdraw(@Request() req: any, @Param('paperId') paperId: string) {
-    return this.quizService.withdrawExamPaper(paperId, req.user.id);
+    return this.examPaperService.withdrawExamPaper(paperId, req.user.id);
   }
 }

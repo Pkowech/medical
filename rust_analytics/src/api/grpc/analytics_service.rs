@@ -11,26 +11,28 @@ mod inner {
         GetCohortAnalyticsRequest, GetCourseAnalyticsRequest, GetCourseStatisticsRequest,
         GetDetailedLearningAnalyticsRequest, GetDetailedLearningAnalyticsResponse,
         GetDueCardsRequest, GetDueCardsResponse, GetEngagementMetricsRequest,
-        GetEngagementMetricsResponse, GetFocusCorrelationRequest, GetFocusCorrelationResponse,
-        GetFocusRecommendationsRequest, GetFocusRecommendationsResponse, GetGoalAnalyticsRequest,
-        GetLearningPathStatisticsRequest, GetNextAdaptiveQuestionRequest,
-        GetNextAdaptiveQuestionResponse, GetRecommendationsRequest, GetRecommendationsResponse,
-        GetSpacedRepetitionStatsRequest, GetSpacedRepetitionStatsResponse, GetStudyPatternsRequest,
-        GetStudyPatternsResponse, GetSystemAnalyticsRequest, GetSystemAnalyticsResponse,
-        GetUserAbilityRequest, GetUserAbilityResponse, GetUserDataForProfileRequest,
-        GetUserDataForProfileResponse, GetUserFeatureVectorRequest, GetUserFeatureVectorResponse,
-        GetUserLearningSummaryRequest, HealthRequest, HealthResponse,
+        GetEngagementMetricsResponse, GetExamPaperAnalyticsRequest, GetExamPaperAnalyticsResponse,
+        GetFocusCorrelationRequest, GetFocusCorrelationResponse, GetFocusRecommendationsRequest,
+        GetFocusRecommendationsResponse, GetGoalAnalyticsRequest, GetLearningPathStatisticsRequest,
+        GetNextAdaptiveQuestionRequest, GetNextAdaptiveQuestionResponse, GetRecommendationsRequest,
+        GetRecommendationsResponse, GetSpacedRepetitionStatsRequest,
+        GetSpacedRepetitionStatsResponse, GetStudyPatternsRequest, GetStudyPatternsResponse,
+        GetSystemAnalyticsRequest, GetSystemAnalyticsResponse, GetTopicQuizProgressRequest,
+        GetTopicQuizProgressResponse, GetUserAbilityRequest, GetUserAbilityResponse,
+        GetUserDataForProfileRequest, GetUserDataForProfileResponse, GetUserFeatureVectorRequest,
+        GetUserFeatureVectorResponse, GetUserLearningSummaryRequest, HealthRequest, HealthResponse,
         LearningGoalAnalyticsResponse, LearningPathStatsResultResponse, NextStepsRequest,
         NextStepsResponse, PathAnalyticsRequest, PathAnalyticsResponse, PredictBktRequest,
         PredictBktResponse, PredictBurnRequest, PredictBurnResponse, PredictPerformanceRequest,
         PredictPerformanceResponse, ProcessAnalyticsForUsersRequest,
         ProcessAnalyticsForUsersResponse, ProgressRecord, ProgressRecordsRequest,
         ProgressRecordsResponse, QuizAttemptHistoryRequest, QuizAttemptHistoryResponse,
-        RelatedResourcesRequest, RelatedResourcesResponse, SpacedRepetitionStatsProto,
-        StudyRecommendationsRequest, StudyRecommendationsResponse, TrendingPathsRequest,
-        TrendingPathsResponse, UnifiedRecommendationsRequest, UnifiedRecommendationsResponse,
-        UpdateAttemptMetricsResponse, UpdateBktRequest, UpdateBktResponse,
-        UserLearningSummaryResponse,
+        RelatedResourcesRequest, RelatedResourcesResponse,
+        SelectPersonalizedUnitQuizQuestionsRequest, SelectPersonalizedUnitQuizQuestionsResponse,
+        SpacedRepetitionStatsProto, StudyRecommendationsRequest, StudyRecommendationsResponse,
+        TrendingPathsRequest, TrendingPathsResponse, UnifiedRecommendationsRequest,
+        UnifiedRecommendationsResponse, UpdateAttemptMetricsResponse, UpdateBktRequest,
+        UpdateBktResponse, UserLearningSummaryResponse,
     };
 
     use crate::modules::analytics::spaced_repetition::analytics::SpacedRepetitionAnalytics;
@@ -400,6 +402,32 @@ mod inner {
         ) -> Result<Response<AssessmentPerformanceAnalyticsResponse>, Status> {
             let service = PerformanceService::new(self.pool.clone());
             service.get_assessment_performance_analytics(request).await
+        }
+
+        async fn get_exam_paper_analytics(
+            &self,
+            request: Request<GetExamPaperAnalyticsRequest>,
+        ) -> Result<Response<GetExamPaperAnalyticsResponse>, Status> {
+            let service = PerformanceService::new(self.pool.clone());
+            service.get_exam_paper_analytics(request).await
+        }
+
+        async fn get_topic_quiz_progress(
+            &self,
+            request: Request<GetTopicQuizProgressRequest>,
+        ) -> Result<Response<GetTopicQuizProgressResponse>, Status> {
+            let service = PerformanceService::new(self.pool.clone());
+            service.get_topic_quiz_progress(request).await
+        }
+
+        async fn select_personalized_unit_quiz_questions(
+            &self,
+            request: Request<SelectPersonalizedUnitQuizQuestionsRequest>,
+        ) -> Result<Response<SelectPersonalizedUnitQuizQuestionsResponse>, Status> {
+            let service = PerformanceService::new(self.pool.clone());
+            service
+                .select_personalized_unit_quiz_questions(request)
+                .await
         }
 
         async fn get_related_resources(
@@ -797,6 +825,27 @@ impl crate::analytics_proto::analytics_service_server::AnalyticsService for MyAn
         &self,
         _req: Request<AssessmentPerformanceAnalyticsRequest>,
     ) -> Result<Response<AssessmentPerformanceAnalyticsResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_exam_paper_analytics(
+        &self,
+        _request: Request<GetExamPaperAnalyticsRequest>,
+    ) -> Result<Response<GetExamPaperAnalyticsResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn get_topic_quiz_progress(
+        &self,
+        _request: Request<GetTopicQuizProgressRequest>,
+    ) -> Result<Response<GetTopicQuizProgressResponse>, Status> {
+        Err(Status::unimplemented("ML feature disabled"))
+    }
+
+    async fn select_personalized_unit_quiz_questions(
+        &self,
+        _request: Request<SelectPersonalizedUnitQuizQuestionsRequest>,
+    ) -> Result<Response<SelectPersonalizedUnitQuizQuestionsResponse>, Status> {
         Err(Status::unimplemented("ML feature disabled"))
     }
 

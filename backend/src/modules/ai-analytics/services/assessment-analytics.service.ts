@@ -21,7 +21,10 @@ import {
   AdaptiveQuizSession,
   UserPerformanceProfileDto,
 } from '#common/dto';
-import type { AssessmentPerformanceAnalyticsResponse } from '../../../generated/grpc/analytics';
+import type {
+  AssessmentPerformanceAnalyticsResponse,
+  GetExamPaperAnalyticsResponse,
+} from '../../../generated/grpc/analytics';
 import { getErrorMessage } from '#common/utils/error.utils';
 import {
   ANALYTICS_CACHE_CONFIG,
@@ -1806,6 +1809,100 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     } catch (error) {
       this.logger.warn(
         `getQuizAttemptHistory gRPC failure: ${getErrorMessage(error)}`,
+      );
+      throw error;
+    }
+  }
+
+  async getExamPaperAnalytics(userId: string) {
+    try {
+      const response: GetExamPaperAnalyticsResponse =
+        await this.callGrpcWithTimeout(
+          this.analyticsServiceGrpc.getExamPaperAnalytics({ userId }),
+          this.grpcTimeoutMs,
+        );
+      return response.papers.map((paper) => ({
+        paperId: paper.paperId,
+        title: paper.title,
+        paperType: paper.paperType,
+        examYear: paper.examYear,
+        attemptCount: paper.attemptCount,
+        latestPercentage: paper.latestPercentage ?? null,
+        bestPercentage: paper.bestPercentage ?? null,
+        latestAttemptAt: paper.latestAttemptAt
+          ? new Date(paper.latestAttemptAt)
+          : null,
+      }));
+    } catch (error) {
+      this.logger.warn(
+        `getExamPaperAnalytics gRPC failure: ${getErrorMessage(error)}`,
+      );
+      throw error;
+    }
+  }
+
+  async getTopicQuizProgress(userId: string, topicId: string) {
+    try {
+      const response = await this.callGrpcWithTimeout(
+        this.analyticsServiceGrpc.getTopicQuizProgress({ userId, topicId }),
+        this.grpcTimeoutMs,
+      );
+      return {
+        totalAttempts: response.totalAttempts,
+        resultsAvailable: response.resultsAvailable,
+        latestScore: response.latestScore ?? null,
+        bestScore: response.bestScore ?? null,
+        averageScore: response.averageScore ?? null,
+        ...(response.isPassed !== undefined
+          ? { isPassed: response.isPassed }
+          : {}),
+        lastAttemptedAt: response.lastAttemptedAt
+          ? new Date(response.lastAttemptedAt)
+          : null,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `getTopicQuizProgress gRPC failure: ${getErrorMessage(error)}`,
+      );
+      throw error;
+    }
+  }
+
+  async selectPersonalizedUnitQuizQuestions(
+    userId: string,
+    topicQuestions: Array<{ topicId: string; questionIds: string[] }>,
+    unitQuestionIds: string[],
+  ): Promise<{
+    questionIds: string[];
+    weakestTopicId: string;
+    riskLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+  }> {
+    try {
+      const response = await this.callGrpcWithTimeout(
+        this.analyticsServiceGrpc.selectPersonalizedUnitQuizQuestions({
+          userId,
+          topicQuestions,
+          unitQuestionIds,
+        }),
+        this.grpcTimeoutMs,
+      );
+      const riskLevel = response.riskLevel;
+      if (
+        !response.weakestTopicId ||
+        (riskLevel !== 'HIGH' && riskLevel !== 'MEDIUM' && riskLevel !== 'LOW')
+      ) {
+        throw new Error(
+          'Rust analytics returned an invalid personalized quiz selection',
+        );
+      }
+      return {
+        questionIds: response.questionIds,
+        weakestTopicId: response.weakestTopicId,
+        riskLevel,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `selectPersonalizedUnitQuizQuestions gRPC failure: ${getErrorMessage(error)}`,
       );
       throw error;
     }
