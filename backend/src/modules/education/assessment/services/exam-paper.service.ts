@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -20,17 +21,13 @@ export class ExamPaperService {
     private readonly assessmentAnalyticsService: AssessmentAnalyticsService,
   ) {}
 
-  async createExamPaper(data: CreateExamPaperDto, creatorId: string) {
-    if (
-      data.status &&
-      !['draft', 'imported', 'structured', 'topic_mapped', 'under_review'].includes(
-        data.status,
-      )
-    ) {
-      throw new BadRequestException(
-        'New examination papers must enter through draft, imported, structured, topic-mapped, or under-review state',
-      );
-    }
+  private async validateRelations(data: {
+    unitId?: string;
+    courseId?: string;
+    institutionId?: string;
+    examinationId?: string;
+    examinationBlueprintId?: string;
+  }): Promise<void> {
     if (data.unitId) {
       const unit = await this.prisma.unit.findUnique({
         where: { id: data.unitId },
@@ -78,7 +75,7 @@ export class ExamPaperService {
     if (data.examinationBlueprintId) {
       const blueprint = await this.prisma.examinationBlueprint.findUnique({
         where: { id: data.examinationBlueprintId },
-        select: { id: true, examinationId: true, publicationStatus: true },
+        select: { id: true, examinationId: true },
       });
       if (!blueprint) {
         throw new NotFoundException(
@@ -94,6 +91,20 @@ export class ExamPaperService {
         );
       }
     }
+  }
+
+  async createExamPaper(data: CreateExamPaperDto, creatorId: string) {
+    if (
+      data.status &&
+      !['draft', 'imported', 'structured', 'topic_mapped'].includes(
+        data.status,
+      )
+    ) {
+      throw new BadRequestException(
+        'New examination papers must enter through draft, imported, structured, topic-mapped, or under-review state',
+      );
+    }
+    await this.validateRelations(data);
 
     return this.prisma.$transaction(async (tx) => {
       let quizId = data.quizId;
@@ -250,14 +261,17 @@ export class ExamPaperService {
         'Published or withdrawn examination papers cannot be edited',
       );
     }
-    if (
-      data.status &&
-      ['approved', 'published', 'withdrawn'].includes(data.status)
-    ) {
-      throw new BadRequestException(
-        'Use the review, approval, publication, and withdrawal endpoints to change lifecycle state',
-      );
-    }
+    await this.validateRelations({
+      unitId: data.unitId ?? paper.unitId ?? undefined,
+      courseId: data.courseId ?? paper.courseId ?? undefined,
+      institutionId: data.institutionId ?? paper.institutionId ?? undefined,
+      examinationId:
+        data.examinationId ?? paper.examinationId ?? undefined,
+      examinationBlueprintId:
+        data.examinationBlueprintId ??
+        paper.examinationBlueprintId ??
+        undefined,
+    });
     const updated = await this.prisma.examPaper.update({
       where: { id: paperId },
       data,
@@ -309,17 +323,24 @@ export class ExamPaperService {
         'Every examination question must be mapped to at least one topic',
       );
     }
-    return this.prisma.examPaper.update({
-      where: { id: paperId },
-      data: { status: 'under_review' },
+    return this.prisma.$transaction(async (tx) => {
+      const submitted = await tx.examPaper.updateMany({
+        where: {
+          id: paperId,
+          status: { in: ['draft', 'imported', 'structured', 'topic_mapped'] },
+        },
+        data: { status: 'under_review' },
+      });
+      if (submitted.count !== 1) {
+        throw new ConflictException(
+          'The examination paper lifecycle changed during submission',
+        );
+      }
+      return tx.examPaper.findUnique({ where: { id: paperId } });
     });
   }
 
   async approveExamPaper(paperId: string, reviewerId: string) {
-    const paper = await this.prisma.examPaper.findUnique({
-      where: { id: paperId },
-    });
-    if (!paper) throw new NotFoundException('Examination paper not found');
     const roles = await this.prisma.userRole.findMany({
       where: { userId: reviewerId },
       select: { role: { select: { name: true } } },
@@ -329,19 +350,35 @@ export class ExamPaperService {
         'Only an instructor or administrator can approve examination papers',
       );
     }
-    if (paper.status !== 'under_review') {
-      throw new BadRequestException(
-        'Only an examination paper under review can be approved',
-      );
-    }
-    return this.prisma.examPaper.update({
-      where: { id: paperId },
-      data: {
-        status: 'approved',
-        approvedBy: reviewerId,
-        approvedAt: new Date(),
-      },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const paper = await tx.examPaper.findUnique({
+        where: { id: paperId },
+      });
+      if (!paper) throw new NotFoundException('Examination paper not found');
+      if (paper.status !== 'under_review') {
+        throw new BadRequestException(
+          'Only an examination paper under review can be approved',
+        );
+      }
+      const updatedCount = await tx.examPaper.updateMany({
+        where: { id: paperId, status: 'under_review' },
+        data: {
+          status: 'approved',
+          approvedBy: reviewerId,
+          approvedAt: new Date(),
+        },
+      });
+      if (updatedCount.count !== 1) {
+        throw new ConflictException(
+          'The examination paper lifecycle changed during approval',
+        );
+      }
+      return tx.examPaper.findUnique({ where: { id: paperId } });
     });
+    if (!result) {
+      throw new NotFoundException('Examination paper not found');
+    }
+    return result;
   }
 
   async publishExamPaper(paperId: string, creatorId: string) {
@@ -380,20 +417,25 @@ export class ExamPaperService {
       );
     }
 
-    await this.prisma.$transaction([
-      this.prisma.quiz.update({
+    await this.prisma.$transaction(async (tx) => {
+      const conditionalPaper = await tx.examPaper.updateMany({
+        where: { id: paperId, status: 'approved' },
+        data: { status: 'published' },
+      });
+      if (conditionalPaper.count !== 1) {
+        throw new ConflictException(
+          'The examination paper lifecycle changed during publication',
+        );
+      }
+      await tx.quiz.update({
         where: { id: paper.quizId },
         data: {
           isPublished: true,
           publishedAt: new Date(),
           timeLimit: paper.durationMinutes ?? paper.quiz.timeLimit,
         },
-      }),
-      this.prisma.examPaper.update({
-        where: { id: paperId },
-        data: { status: 'published' },
-      }),
-    ]);
+      });
+    });
     await this.assessmentCacheService.invalidateAssessmentCaches(
       paper.unitId ? [paper.unitId] : [],
       [
@@ -440,16 +482,21 @@ export class ExamPaperService {
         'Only published or approved examination papers can be withdrawn',
       );
     }
-    await this.prisma.$transaction([
-      this.prisma.quiz.update({
+    await this.prisma.$transaction(async (tx) => {
+      const conditionalPaper = await tx.examPaper.updateMany({
+        where: { id: paperId, status: { in: ['published', 'approved'] } },
+        data: { status: 'withdrawn', withdrawnAt: new Date() },
+      });
+      if (conditionalPaper.count !== 1) {
+        throw new ConflictException(
+          'The examination paper lifecycle changed during withdrawal',
+        );
+      }
+      await tx.quiz.update({
         where: { id: paper.quizId },
         data: { isPublished: false },
-      }),
-      this.prisma.examPaper.update({
-        where: { id: paperId },
-        data: { status: 'withdrawn', withdrawnAt: new Date() },
-      }),
-    ]);
+      });
+    });
     await this.assessmentCacheService.invalidateAssessmentCaches(
       paper.unitId ? [paper.unitId] : [],
       [

@@ -94,16 +94,23 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
     QuizSubmissionListener,
   ],
   exports: [
+    // Core quiz authoring and learner attempt services
     QuizService,
+    QuizManagementService,
+    QuizAttemptService,
+    TopicQuizService,
+    ExamPaperService,
+    QuestionBankService,
+    // Adaptive learning and mastery
     FlashcardsService,
     FlashcardSchedulingService,
     QuizReviewIngestionService,
     FlashcardSyncService,
     AdaptiveQuizService,
-    FeedbackService,
-    QuestionBankService,
+    // Analytics and blueprint/readiness
     FeedbackService,
     BlueprintService,
+    ExaminationService,
     // Note: AssessmentAnalyticsService is provided/exported by AiAnalyticsModule
   ],
 })

@@ -489,10 +489,6 @@ export class UpdateExamPaperDto {
   @IsOptional()
   totalMarks?: number;
 
-  @IsEnum(ExamPaperStatus)
-  @IsOptional()
-  status?: ExamPaperStatus;
-
   @IsUUID()
   @IsOptional()
   sourceMaterialId?: string;

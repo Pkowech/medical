@@ -1,4 +1,7 @@
 import { Controller, Get, Param, UseGuards, Request } from '@nestjs/common';
+import { RoleGuard } from '#common/guards/roles.guard';
+import { Roles } from '#common/decorators/roles.decorator';
+import { Role } from '#modules/auth/constants/role.constants';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -53,6 +56,8 @@ export class BlueprintController {
   }
 
   @Get('breakdown/:userId')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
   @ApiOperation({ summary: 'Get performance breakdown by category' })
   @ApiResponse({ status: 200, type: Object })
   async getCategoryBreakdown(@Param('userId') userId: string) {
@@ -62,6 +67,8 @@ export class BlueprintController {
   }
 
   @Get('mastery/:userId')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
   @ApiOperation({ summary: 'Get topic mastery levels' })
   @ApiResponse({ status: 200, type: Object })
   async getMastery(@Param('userId') userId: string) {
