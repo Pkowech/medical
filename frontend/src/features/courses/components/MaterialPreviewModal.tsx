@@ -29,6 +29,8 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  Maximize2,
+  Minimize2,
   Youtube,
 } from 'lucide-react';
 import { VideoPlayer } from './VideoPlayer';
@@ -96,6 +98,8 @@ export const MaterialPreviewModal = ({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const viewerRef = useRef<HTMLDivElement>(null);
   const trackedViewKeyRef = useRef<string | null>(null);
   const viewedPdfPagesRef = useRef(new Set<number>());
   const hadInlineOpenRef = useRef(false);
@@ -115,6 +119,30 @@ export const MaterialPreviewModal = ({
     [material?.courseId, material?.topicId, material?.unitId, studySessionId]
   );
   const { trackAction, XAPI_VERBS } = useXapi(xapiContext);
+
+  useEffect(() => {
+    const updateFullscreenState = () => {
+      setIsFullscreen(document.fullscreenElement === viewerRef.current);
+    };
+    document.addEventListener('fullscreenchange', updateFullscreenState);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreenState);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+
+    try {
+      if (document.fullscreenElement === viewer) {
+        await document.exitFullscreen();
+      } else {
+        await viewer.requestFullscreen();
+      }
+    } catch (error) {
+      console.error('Unable to change material fullscreen mode:', error);
+      toast.error('Full screen is unavailable. Try your browser controls instead.');
+    }
+  }, []);
 
   useLayoutEffect(() => {
     const enabled = isOpen && !inline;
@@ -764,6 +792,7 @@ export const MaterialPreviewModal = ({
   return (
     <Dialog open={isOpen} onOpenChange={open => !open && void closeMaterial()}>
       <DialogContent
+        ref={viewerRef}
         showCloseButton={false}
         className={`fixed inset-0 left-0 top-0 right-0 bottom-0 z-[70] grid h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 ${
           isHeaderCollapsed
@@ -780,6 +809,20 @@ export const MaterialPreviewModal = ({
               <DialogDescription className="sr-only">Focus mode</DialogDescription>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => void toggleFullscreen()}
+                title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -803,6 +846,20 @@ export const MaterialPreviewModal = ({
                   <Download className="h-4 w-4" />
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => void toggleFullscreen()}
+                title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </Button>
               <Button
                 type="button"
                 variant="outline"
