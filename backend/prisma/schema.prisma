@@ -31,6 +31,11 @@ model Question {
   guessing               Float                   @default(0)
   averageScore           Float?                  @default(0) @map("average_score")
   isActive               Boolean                 @default(true) @map("is_active")
+  sourceType             QuestionSourceType      @default(instructor_created) @map("source_type")
+  sourceLabel            String?                 @map("source_label")
+  sourceMaterialId       String?                 @map("source_material_id")
+  sourcePage             Int?                    @map("source_page")
+  originalQuestionNumber String?                 @map("original_question_number")
   createdBy              String?                 @map("created_by")
   courseId               String?                 @map("course_id")
   unitId                 String?                 @map("unit_id")
@@ -186,6 +191,7 @@ model Quiz {
   unit                 Unit?                    @relation(fields: [unitId], references: [id])
   rubric               Rubric?
   learningPathModules  LearningPathModule[]
+  examPaper            ExamPaper?
 
   @@index([unitId])
   @@index([topicId])
@@ -226,6 +232,10 @@ model QuizQuestion {
   /// Scoring weight for this quiz's version of the question; authoritative during grading.
   points     Int      @default(1)
   isRequired Boolean  @default(true) @map("is_required")
+  originalQuestionNumber String? @map("original_question_number")
+  section                String?
+  sourcePage             Int? @map("source_page")
+  marks                  Float?
   question   Question @relation(fields: [questionId], references: [id])
   quiz       Quiz     @relation(fields: [quizId], references: [id])
 
@@ -271,6 +281,39 @@ model QuizAttemptQuestionSnapshot {
   attempt   QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
   @@map("quiz_attempt_question_snapshots")
+}
+
+model ExamPaper {
+  id              String          @id @default(uuid())
+  quizId          String          @unique @map("quiz_id")
+  title           String          @db.VarChar(255)
+  paperType       ExamPaperType   @map("paper_type")
+  courseId        String?         @map("course_id")
+  unitId          String?         @map("unit_id")
+  institutionId   String?         @map("institution_id")
+  yearOfStudy     Int?            @map("year_of_study")
+  examYear        Int             @map("exam_year")
+  semester        Int?
+  sequence        String?         @db.VarChar(100)
+  durationMinutes Int?            @map("duration_minutes")
+  totalMarks      Float?          @map("total_marks")
+  status          ExamPaperStatus @default(draft)
+  sourceMaterialId String?        @map("source_material_id")
+  markingSchemeId String?         @map("marking_scheme_id")
+  approvedBy      String?         @map("approved_by")
+  approvedAt      DateTime?       @map("approved_at")
+  withdrawnAt     DateTime?       @map("withdrawn_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  quiz            Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([paperType])
+  @@index([courseId])
+  @@index([unitId])
+  @@index([institutionId])
+  @@index([examYear])
+  @@index([status])
+  @@map("exam_papers")
 }
 
 model UserResponse {
@@ -2460,6 +2503,9 @@ enum AcademicContentEntityType {
   unit
   topic
   material
+  question
+  quiz
+  exam_paper
 }
 
 enum AcademicReviewDecision {
@@ -2520,6 +2566,14 @@ enum QuestionType {
   fill_in_blank
   matching
   ordering
+}
+
+enum QuestionSourceType {
+  instructor_created
+  past_paper_original
+  past_paper_adapted
+  course_aligned_supplement
+  ai_generated
 }
 
 enum QuestionDifficulty {
@@ -2709,6 +2763,25 @@ enum ExamType {
   NCLEX_RN
   MCAT
   OTHER
+}
+
+enum ExamPaperType {
+  cat
+  end_of_semester
+  end_of_year
+  board
+  mock
+}
+
+enum ExamPaperStatus {
+  draft
+  imported
+  structured
+  topic_mapped
+  under_review
+  approved
+  published
+  withdrawn
 }
 
 enum EnrollmentType {

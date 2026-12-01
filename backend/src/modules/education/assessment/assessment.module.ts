@@ -10,7 +10,7 @@ import { AiAnalyticsModule } from '../../ai-analytics/ai-analytics.module';
 import { AnalyticsServicesModule } from '../../ai-analytics/analytics-services.module';
 import { EngagementCommunicationModule } from '../../engagement-communication/engagement-communication.module';
 
-import { QuizController } from './controllers/quiz.controller';
+import { ExamPaperController, QuizController } from './controllers/quiz.controller';
 import { AdaptiveQuizController } from './controllers/adaptive-quiz.controller';
 import { FlashcardsController } from './controllers/flashcards.controller';
 import { FeedbackController } from './controllers/feedback.controller';
@@ -50,6 +50,7 @@ import { QuizSubmissionListener } from './services/quiz-submission.listener';
   ],
   controllers: [
     QuizController,
+    ExamPaperController,
     AdaptiveQuizController,
     FlashcardsController,
     FeedbackController,

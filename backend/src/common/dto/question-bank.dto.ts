@@ -5,6 +5,9 @@ import {
   QuestionType,
   QuestionDifficulty,
   QuestionCategory,
+  ExamPaperType,
+  ExamPaperStatus,
+  QuestionSourceType,
 } from '@prisma/client';
 import {
   IsString,
@@ -306,6 +309,26 @@ export class CreateQuestionBankDto {
   @ArrayMinSize(1)
   @Type(() => QuestionOptionDto)
   options!: QuestionOptionDto[];
+
+  @IsEnum(QuestionSourceType)
+  @IsOptional()
+  sourceType?: QuestionSourceType;
+
+  @IsString()
+  @IsOptional()
+  sourceLabel?: string;
+
+  @IsUUID()
+  @IsOptional()
+  sourceMaterialId?: string;
+
+  @IsInt()
+  @IsOptional()
+  sourcePage?: number;
+
+  @IsString()
+  @IsOptional()
+  originalQuestionNumber?: string;
 }
 
 export class ImportQuizDto {
@@ -340,11 +363,135 @@ export class ImportQuizDto {
   isPublished?: boolean;
 
   @IsArray()
-  @ArrayMinSize(1)
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  existingQuestionIds?: string[];
+
+  @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
+  @IsOptional()
   @Type(() => CreateQuestionBankDto)
-  questions!: CreateQuestionBankDto[];
+  questions?: CreateQuestionBankDto[];
+}
+
+export class CreateExamPaperDto {
+  @IsString()
+  @MinLength(1)
+  title!: string;
+
+  @IsEnum(ExamPaperType)
+  paperType!: ExamPaperType;
+
+  @IsUUID()
+  @IsOptional()
+  quizId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  courseId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  unitId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  institutionId?: string;
+
+  @IsInt()
+  @IsOptional()
+  yearOfStudy?: number;
+
+  @IsInt()
+  examYear!: number;
+
+  @IsInt()
+  @IsOptional()
+  semester?: number;
+
+  @IsString()
+  @IsOptional()
+  sequence?: string;
+
+  @IsInt()
+  @IsOptional()
+  durationMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  totalMarks?: number;
+
+  @IsEnum(ExamPaperStatus)
+  @IsOptional()
+  status?: ExamPaperStatus;
+
+  @IsUUID()
+  @IsOptional()
+  sourceMaterialId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  markingSchemeId?: string;
+}
+
+export class UpdateExamPaperDto {
+  @IsString()
+  @MinLength(1)
+  @IsOptional()
+  title?: string;
+
+  @IsEnum(ExamPaperType)
+  @IsOptional()
+  paperType?: ExamPaperType;
+
+  @IsUUID()
+  @IsOptional()
+  courseId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  unitId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  institutionId?: string;
+
+  @IsInt()
+  @IsOptional()
+  yearOfStudy?: number;
+
+  @IsInt()
+  @IsOptional()
+  examYear?: number;
+
+  @IsInt()
+  @IsOptional()
+  semester?: number;
+
+  @IsString()
+  @IsOptional()
+  sequence?: string;
+
+  @IsInt()
+  @IsOptional()
+  durationMinutes?: number;
+
+  @IsNumber()
+  @IsOptional()
+  totalMarks?: number;
+
+  @IsEnum(ExamPaperStatus)
+  @IsOptional()
+  status?: ExamPaperStatus;
+
+  @IsUUID()
+  @IsOptional()
+  sourceMaterialId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  markingSchemeId?: string;
 }
 
 export class UpdateQuestionBankDto {

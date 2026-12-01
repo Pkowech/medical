@@ -90,6 +90,25 @@ export interface DetailedQuestionFeedback {
   conceptsToReview: string[];
 }
 
+export interface ExaminationPaper {
+  id: string;
+  title: string;
+  paperType: 'cat' | 'end_of_semester' | 'end_of_year' | 'board' | 'mock';
+  examYear: number;
+  semester: number | null;
+  sequence: string | null;
+  durationMinutes: number | null;
+  totalMarks: number | null;
+  status: string;
+  quiz: {
+    id: string;
+    title: string;
+    timeLimit: number | null;
+    questionCount: number;
+    isPublished: boolean;
+  };
+}
+
 class QuizService {
   private readonly baseUrl = '/quizzes';
 
@@ -188,6 +207,66 @@ class QuizService {
       answerData,
       timeSpentSeconds: 0,
     });
+    return response.data;
+  }
+
+  async listExamPapers(filters: {
+    paperType?: string;
+    courseId?: string;
+    unitId?: string;
+    institutionId?: string;
+    examYear?: number;
+  } = {}): Promise<ExaminationPaper[]> {
+    const response = await apiService.get<ExaminationPaper[]>('/exam-papers', {
+      params: filters,
+    });
+    return response.data;
+  }
+
+  async getExamPaper(paperId: string): Promise<ExaminationPaper & {
+    quiz: ExaminationPaper['quiz'] & {
+      questions: Array<{
+        order: number;
+        originalQuestionNumber: string | null;
+        section: string | null;
+        sourcePage: number | null;
+        marks: number | null;
+        question: {
+          id: string;
+          text: string;
+          type: string;
+          explanation: string | null;
+          sourceType: string;
+          sourceLabel: string | null;
+          originalQuestionNumber: string | null;
+          options: Array<{ id: string; text: string; order: number }>;
+        };
+      }>;
+    };
+  }> {
+    const response = await apiService.get<
+      ExaminationPaper & {
+        quiz: ExaminationPaper['quiz'] & {
+          questions: Array<{
+            order: number;
+            originalQuestionNumber: string | null;
+            section: string | null;
+            sourcePage: number | null;
+            marks: number | null;
+            question: {
+              id: string;
+              text: string;
+              type: string;
+              explanation: string | null;
+              sourceType: string;
+              sourceLabel: string | null;
+              originalQuestionNumber: string | null;
+              options: Array<{ id: string; text: string; order: number }>;
+            };
+          }>;
+        };
+      }
+    >(`/exam-papers/${encodeURIComponent(paperId)}`);
     return response.data;
   }
 }

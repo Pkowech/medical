@@ -162,7 +162,13 @@ function makeService(topic, quizVersions = [], standaloneQuestions = []) {
   const questions = await publicTopic.service.getQuestionsByTopic('topic-1');
   assert.deepEqual(questions.map(question => question.id), ['standalone-1']);
   assert.match(publicTopic.cacheKey(), /:draft:/);
-  assert.deepEqual(publicTopic.questionWhere().quizQuestions, { none: {} });
+  const questionWhere = publicTopic.questionWhere();
+  assert.equal(
+    questionWhere.AND[1].OR.some(entry =>
+      entry.quizQuestions?.some?.quiz?.is?.isPublished === true
+    ),
+    true,
+  );
 
   const noQuestions = makeService(topic, [draftQuiz], []);
   assert.deepEqual(await noQuestions.service.getQuestionsByTopic('topic-1'), []);

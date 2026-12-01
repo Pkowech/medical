@@ -40,6 +40,8 @@ import {
 import {
   ImportQuizDto,
   QuestionBankFilterDto,
+  CreateExamPaperDto,
+  UpdateExamPaperDto,
 } from '#common/dto/question-bank.dto';
 
 @ApiTags('Quiz')
@@ -411,5 +413,74 @@ export class QuizController {
     if (authenticatedUserId !== requestedUserId) {
       throw new ForbiddenException('You can only access your own quiz data');
     }
+  }
+}
+
+@ApiTags('Examination Papers')
+@ApiBearerAuth()
+@Controller('exam-papers')
+@UseGuards(JwtAuthGuard)
+export class ExamPaperController {
+  constructor(private readonly quizService: QuizService) {}
+
+  @Get('analytics/me')
+  async analytics(@Request() req: any) {
+    return this.quizService.getExamPaperAnalytics(req.user.id);
+  }
+
+  @Get()
+  async list(
+    @Query('paperType') paperType?: string,
+    @Query('courseId') courseId?: string,
+    @Query('unitId') unitId?: string,
+    @Query('institutionId') institutionId?: string,
+    @Query('examYear') examYear?: string,
+  ) {
+    return this.quizService.listExamPapers({
+      paperType,
+      courseId,
+      unitId,
+      institutionId,
+      examYear: examYear ? Number.parseInt(examYear, 10) : undefined,
+    });
+  }
+
+  @Get(':paperId')
+  async get(@Param('paperId') paperId: string) {
+    return this.quizService.getExamPaper(paperId);
+  }
+
+  @Post()
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async create(@Request() req: any, @Body() body: CreateExamPaperDto) {
+    return this.quizService.createExamPaper(body, req.user.id);
+  }
+
+  @Patch(':paperId')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async update(
+    @Request() req: any,
+    @Param('paperId') paperId: string,
+    @Body() body: UpdateExamPaperDto,
+  ) {
+    return this.quizService.updateExamPaper(paperId, body, req.user.id);
+  }
+
+  @Post(':paperId/publish')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async publish(@Request() req: any, @Param('paperId') paperId: string) {
+    return this.quizService.publishExamPaper(paperId, req.user.id);
+  }
+
+  @Post(':paperId/withdraw')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async withdraw(@Request() req: any, @Param('paperId') paperId: string) {
+    return this.quizService.withdrawExamPaper(paperId, req.user.id);
   }
 }

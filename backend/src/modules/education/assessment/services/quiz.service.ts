@@ -35,6 +35,8 @@ import {
 import {
   ImportQuizDto,
   QuestionBankFilters,
+  CreateExamPaperDto,
+  UpdateExamPaperDto,
 } from '#common/dto/question-bank.dto';
 import { QuestionBankService } from './question-bank.service';
 import { QuizReviewIngestionService } from './quiz-review-ingestion.service';
@@ -60,7 +62,16 @@ type AttemptQuestionSnapshotQuestion = {
   order: number;
   points: number;
   isRequired: boolean;
-  question: Pick<Question, 'id' | 'text' | 'type' | 'points' | 'topicIds'> & {
+  question: Pick<
+    Question,
+    'id' | 'text' | 'type' | 'points' | 'topicIds'
+  > & {
+    explanation?: string | null;
+    sourceType?: Question['sourceType'];
+    sourceLabel?: string | null;
+    sourceMaterialId?: string | null;
+    sourcePage?: number | null;
+    originalQuestionNumber?: string | null;
     options: Array<Pick<Option, 'id' | 'text' | 'isCorrect' | 'order'>>;
   };
 };
@@ -443,7 +454,13 @@ export class QuizService {
       courseId = topic.unit.courseId;
     }
 
-    const preparedQuestions = data.questions.map((question) => {
+    if ((!data.questions || data.questions.length === 0) && (!data.existingQuestionIds || data.existingQuestionIds.length === 0)) {
+      throw new BadRequestException('Provide at least one new or existing question');
+    }
+    if ((data.questions?.length ?? 0) + (data.existingQuestionIds?.length ?? 0) > 100) {
+      throw new BadRequestException('A quiz can contain at most 100 questions');
+    }
+    const preparedQuestions = (data.questions ?? []).map((question) => {
       this.questionBankService.validateQuestionOptions(
         question.type,
         question.options,
@@ -508,7 +525,27 @@ export class QuizService {
         order: number;
         points: number;
       }> = [];
-      for (const [index, question] of preparedQuestions.entries()) {
+      const existingQuestionIds = [...new Set(data.existingQuestionIds ?? [])];
+      if (existingQuestionIds.length > 0) {
+        const existingQuestions = await tx.question.findMany({
+          where: { id: { in: existingQuestionIds }, isActive: true },
+          select: { id: true, points: true, type: true },
+        });
+        if (existingQuestions.length !== existingQuestionIds.length) {
+          throw new BadRequestException('One or more existing question IDs are inactive or do not exist');
+        }
+        if (data.isPublished) {
+          assertLearnerSupportedQuestionTypes(existingQuestions);
+        }
+        for (const question of existingQuestions) {
+          questionRecords.push({
+            questionId: question.id,
+            order: questionRecords.length + 1,
+            points: question.points,
+          });
+        }
+      }
+      for (const question of preparedQuestions) {
         const createdQuestion = await tx.question.create({
           data: {
             text: question.questionText,
@@ -525,6 +562,11 @@ export class QuizService {
             difficultyIndex: QuizUtils.getDifficultyIndex(question.difficulty),
             createdBy: creatorId,
             isActive: true,
+            sourceType: question.sourceType ?? 'instructor_created',
+            sourceLabel: question.sourceLabel,
+            sourceMaterialId: question.sourceMaterialId,
+            sourcePage: question.sourcePage,
+            originalQuestionNumber: question.originalQuestionNumber,
             options: {
               create: question.options.map((option, optionOrder) => ({
                 text: option.text,
@@ -537,7 +579,7 @@ export class QuizService {
         });
         questionRecords.push({
           questionId: createdQuestion.id,
-          order: index + 1,
+          order: questionRecords.length + 1,
           points: question.points ?? 1,
         });
       }
@@ -575,6 +617,267 @@ export class QuizService {
     );
     await this.searchSync.syncEntity('quiz', quiz.id);
     return quiz;
+  }
+
+  async createExamPaper(data: CreateExamPaperDto, creatorId: string) {
+    if (data.unitId) {
+      const unit = await this.prisma.unit.findUnique({
+        where: { id: data.unitId },
+        select: { id: true, courseId: true },
+      });
+      if (!unit) throw new NotFoundException(`Unit ${data.unitId} not found`);
+      if (data.courseId && data.courseId !== unit.courseId) {
+        throw new BadRequestException('The selected unit does not belong to the course');
+      }
+    }
+    if (data.courseId) {
+      const course = await this.prisma.course.findUnique({ where: { id: data.courseId }, select: { id: true } });
+      if (!course) throw new NotFoundException(`Course ${data.courseId} not found`);
+    }
+    if (data.institutionId) {
+      const institution = await this.prisma.institution.findUnique({ where: { id: data.institutionId }, select: { id: true } });
+      if (!institution) throw new NotFoundException(`Institution ${data.institutionId} not found`);
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      let quizId = data.quizId;
+      if (quizId) {
+        const quiz = await tx.quiz.findUnique({ where: { id: quizId }, select: { id: true, createdBy: true } });
+        if (!quiz) throw new NotFoundException(`Quiz ${quizId} not found`);
+        if (quiz.createdBy !== creatorId) throw new ForbiddenException('Only the quiz creator can attach an examination paper');
+      } else {
+        const quiz = await tx.quiz.create({
+          data: {
+            title: data.title,
+            description: `${data.paperType} examination paper`,
+            timeLimit: data.durationMinutes,
+            unitId: data.unitId,
+            passingScore: 70,
+            isPublished: false,
+            createdBy: creatorId,
+          },
+        });
+        quizId = quiz.id;
+      }
+
+      const paper = await tx.examPaper.create({
+        data: {
+          quizId: quizId!,
+          title: data.title,
+          paperType: data.paperType,
+          courseId: data.courseId,
+          unitId: data.unitId,
+          institutionId: data.institutionId,
+          yearOfStudy: data.yearOfStudy,
+          examYear: data.examYear,
+          semester: data.semester,
+          sequence: data.sequence,
+          durationMinutes: data.durationMinutes,
+          totalMarks: data.totalMarks,
+          status: data.status ?? 'draft',
+          sourceMaterialId: data.sourceMaterialId,
+          markingSchemeId: data.markingSchemeId,
+        },
+        include: { quiz: { select: { id: true, isPublished: true, questionCount: true } } },
+      });
+      await this.invalidateAssessmentCaches(
+        data.unitId ? [data.unitId] : [],
+        [],
+        [quizId!],
+      );
+      return paper;
+    });
+  }
+
+  async listExamPapers(filters: {
+    paperType?: string;
+    courseId?: string;
+    unitId?: string;
+    institutionId?: string;
+    examYear?: number;
+  }) {
+    const statusWhere = { status: 'published' as const };
+    return this.prisma.examPaper.findMany({
+      where: {
+        ...statusWhere,
+        ...(filters.paperType ? { paperType: filters.paperType as never } : {}),
+        ...(filters.courseId ? { courseId: filters.courseId } : {}),
+        ...(filters.unitId ? { unitId: filters.unitId } : {}),
+        ...(filters.institutionId ? { institutionId: filters.institutionId } : {}),
+        ...(filters.examYear ? { examYear: filters.examYear } : {}),
+      },
+      include: {
+        quiz: {
+          select: {
+            id: true,
+            title: true,
+            timeLimit: true,
+            questionCount: true,
+            isPublished: true,
+            publishedAt: true,
+          },
+        },
+      },
+      orderBy: [{ examYear: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async getExamPaper(paperId: string) {
+    const paper = await this.prisma.examPaper.findFirst({
+      where: { id: paperId, status: 'published' },
+      include: {
+        quiz: {
+          include: {
+            questions: {
+              orderBy: { order: 'asc' },
+              include: {
+                question: {
+                  select: {
+                    id: true,
+                    text: true,
+                    type: true,
+                    explanation: true,
+                    sourceType: true,
+                    sourceLabel: true,
+                    sourceMaterialId: true,
+                    sourcePage: true,
+                    originalQuestionNumber: true,
+                    options: {
+                      select: { id: true, text: true, order: true },
+                      orderBy: { order: 'asc' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!paper) throw new NotFoundException('Published examination paper not found');
+    if (!paper.quiz.isPublished) throw new NotFoundException('Published examination paper not found');
+    return paper;
+  }
+
+  async updateExamPaper(paperId: string, data: UpdateExamPaperDto, creatorId: string) {
+    const paper = await this.prisma.examPaper.findUnique({
+      where: { id: paperId },
+      include: {
+        quiz: {
+          select: {
+            createdBy: true,
+            questions: { include: { question: { select: { topicIds: true } } } },
+          },
+        },
+      },
+    });
+    if (!paper) throw new NotFoundException('Examination paper not found');
+    if (paper.quiz.createdBy !== creatorId) throw new ForbiddenException('Only the quiz creator can update this examination paper');
+    return this.prisma.examPaper.update({
+      where: { id: paperId },
+      data,
+    });
+  }
+
+  async publishExamPaper(paperId: string, creatorId: string) {
+    const paper = await this.prisma.examPaper.findUnique({
+      where: { id: paperId },
+      include: {
+        quiz: {
+          include: {
+            questions: {
+              include: { question: { select: { topicIds: true } } },
+            },
+          },
+        },
+      },
+    });
+    if (!paper) throw new NotFoundException('Examination paper not found');
+    if (paper.quiz.createdBy !== creatorId) throw new ForbiddenException('Only the quiz creator can publish this examination paper');
+    if (paper.status !== 'approved') throw new BadRequestException('The examination paper must be approved before publication');
+    if (paper.quiz.questions.length === 0) throw new BadRequestException('An examination paper must contain at least one question');
+
+    await this.prisma.$transaction([
+      this.prisma.quiz.update({
+        where: { id: paper.quizId },
+        data: { isPublished: true, publishedAt: new Date(), timeLimit: paper.durationMinutes ?? paper.quiz.timeLimit },
+      }),
+      this.prisma.examPaper.update({
+        where: { id: paperId },
+        data: { status: 'published' },
+      }),
+    ]);
+    await this.invalidateAssessmentCaches(
+      paper.unitId ? [paper.unitId] : [],
+      [...new Set(paper.quiz.questions.flatMap(({ question }) => question.topicIds))],
+      [paper.quizId],
+    );
+    return this.prisma.examPaper.findUnique({ where: { id: paperId }, include: { quiz: true } });
+  }
+
+  async withdrawExamPaper(paperId: string, creatorId: string) {
+    const paper = await this.prisma.examPaper.findUnique({
+      where: { id: paperId },
+      include: {
+        quiz: {
+          select: {
+            createdBy: true,
+            questions: { include: { question: { select: { topicIds: true } } } },
+          },
+        },
+      },
+    });
+    if (!paper) throw new NotFoundException('Examination paper not found');
+    if (paper.quiz.createdBy !== creatorId) throw new ForbiddenException('Only the quiz creator can withdraw this examination paper');
+    await this.prisma.$transaction([
+      this.prisma.quiz.update({ where: { id: paper.quizId }, data: { isPublished: false } }),
+      this.prisma.examPaper.update({
+        where: { id: paperId },
+        data: { status: 'withdrawn', withdrawnAt: new Date() },
+      }),
+    ]);
+    await this.invalidateAssessmentCaches(
+      paper.unitId ? [paper.unitId] : [],
+      [...new Set(paper.quiz.questions.flatMap(({ question }) => question.topicIds))],
+      [paper.quizId],
+    );
+    return this.prisma.examPaper.findUnique({ where: { id: paperId }, include: { quiz: true } });
+  }
+
+  async getExamPaperAnalytics(userId: string) {
+    const papers = await this.prisma.examPaper.findMany({
+      where: { status: 'published' },
+      include: {
+        quiz: {
+          include: {
+            attempts: {
+              where: { userId, completedAt: { not: null } },
+              select: {
+                percentage: true,
+                score: true,
+                maxScore: true,
+                completedAt: true,
+              },
+              orderBy: { completedAt: 'desc' },
+            },
+          },
+        },
+      },
+      orderBy: [{ examYear: 'desc' }, { createdAt: 'desc' }],
+    });
+    return papers.map((paper) => {
+      const percentages = paper.quiz.attempts.map((attempt) => attempt.percentage);
+      return {
+        paperId: paper.id,
+        title: paper.title,
+        paperType: paper.paperType,
+        examYear: paper.examYear,
+        attemptCount: paper.quiz.attempts.length,
+        latestPercentage: percentages[0] ?? null,
+        bestPercentage: percentages.length ? Math.max(...percentages) : null,
+        latestAttemptAt: paper.quiz.attempts[0]?.completedAt ?? null,
+      };
+    });
   }
 
   private async invalidateAssessmentCaches(
@@ -1567,7 +1870,6 @@ export class QuizService {
             where: {
               unitId,
               isActive: true,
-              quizQuestions: { none: {} },
             },
             orderBy: { createdAt: 'desc' },
             include: optionInclude,
@@ -1731,7 +2033,6 @@ export class QuizService {
         where: {
           ...this.getPublicQuestionWhere(),
           topicIds: { has: topicId },
-          quizQuestions: { none: {} },
         },
         orderBy: { createdAt: 'desc' },
         include: optionInclude,
@@ -3218,6 +3519,11 @@ export class QuizService {
               type: question.type,
               points: question.points,
               topicIds: question.topicIds,
+              sourceType: question.sourceType,
+              sourceLabel: question.sourceLabel,
+              sourceMaterialId: question.sourceMaterialId,
+              sourcePage: question.sourcePage,
+              originalQuestionNumber: question.originalQuestionNumber,
               options,
             },
           })),
