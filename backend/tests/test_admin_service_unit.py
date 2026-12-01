@@ -55,7 +55,10 @@ function createService() {
   {
     const prisma = {
       user: { create: null, update: async args => args },
-      role: { findUnique: async () => ({ id: 'role-instructor' }) },
+      role: {
+        findUnique: async () => ({ id: 'role-instructor', name: 'instructor' }),
+        findMany: async () => [{ id: 'role-instructor', name: 'instructor' }],
+      },
       permission: { findMany: async () => [] },
     };
     const service = new AdminService(prisma, {});
@@ -67,16 +70,21 @@ function createService() {
       isActive: true,
       isLocked: true,
       userRoles: {
-        upsert: {
-          where: {
-            userId_roleId: {
-              userId: 'user-1',
-              roleId: 'role-instructor',
-            },
-          },
-          create: { roleId: 'role-instructor' },
-          update: {},
+        deleteMany: {
+          roleId: { notIn: ['role-instructor'] },
         },
+        upsert: [
+          {
+            where: {
+              userId_roleId: {
+                userId: 'user-1',
+                roleId: 'role-instructor',
+              },
+            },
+            create: { roleId: 'role-instructor' },
+            update: {},
+          },
+        ],
       },
     });
   }

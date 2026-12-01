@@ -351,24 +351,31 @@ export function AssessmentDashboard() {
               </>
             ) : (
               <>
-                <div className="text-2xl font-bold text-foreground">
-                  {Math.round(
-                    blueprintReadiness.reduce(
-                      (sum, item) =>
-                        sum +
-                        (item.insufficientEvidence ? 0 : item.readinessScore),
-                      0,
-                    ) /
-                      Math.max(
-                        1,
-                        blueprintReadiness.filter(item => !item.insufficientEvidence).length,
-                      ),
-                  )}%
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Evidence-backed estimate across {blueprintReadiness.length} blueprint
-                  {blueprintReadiness.length === 1 ? '' : 's'}
-                </p>
+                {blueprintReadiness.every(item => item.insufficientEvidence) ? (
+                  <>
+                    <div className="text-2xl font-bold text-foreground">Insufficient evidence</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Complete more assessments to establish topic coverage.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-foreground">
+                      {Math.round(
+                        blueprintReadiness
+                          .filter(item => !item.insufficientEvidence)
+                          .reduce((sum, item) => sum + item.readinessScore, 0) /
+                          Math.max(
+                            1,
+                            blueprintReadiness.filter(item => !item.insufficientEvidence).length,
+                          ),
+                      )}%
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Heuristic evidence indicator only, not a pass probability
+                    </p>
+                  </>
+                )}
               </>
             )}
           </CardContent>

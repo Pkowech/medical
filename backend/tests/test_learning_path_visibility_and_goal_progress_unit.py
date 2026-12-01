@@ -225,6 +225,8 @@ service.prisma = {
       id: 'path-1',
       title: 'Exam path',
       pathType: 'EXAM_BLUEPRINT',
+      status: 'published',
+      createdBy: 'user-1',
       blueprintMappings: [
         { topicId: 'topic-1', weight: 1, focusContext: 'THEORY', topic: { name: 'One' } },
         { topicId: 'topic-2', weight: 1, focusContext: 'APPLICATION', topic: { name: 'Two' } },
@@ -239,8 +241,12 @@ service.prisma = {
       attempt: {
         maxScore: 4,
         completedAt: new Date('2026-01-02T00:00:00Z'),
+        quizId: 'quiz-1',
+        quiz: null,
       },
-      question: { topicIds: ['topic-1'] },
+      question: { topicIds: ['topic-1'], quizQuestions: [
+        { quizId: 'quiz-1', marks: 4, points: 4 },
+      ] },
     }],
   },
 };
