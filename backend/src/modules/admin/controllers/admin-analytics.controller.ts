@@ -16,14 +16,6 @@ import { RoleGuard } from '#common/guards/roles.guard';
 import { Roles } from '#common/decorators/roles.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
 import { AssessmentAnalyticsService } from '../../ai-analytics/services/assessment-analytics.service';
-import { PerformanceMetricsService } from '#infrastructure/monitoring/performance-metrics.service';
-import {
-  AnalyticsQueryDto,
-  PerformanceMetricDto,
-  PageLoadMetricDto,
-  ApiPerformanceMetricDto,
-  FlushPerformanceDto,
-} from '#common/dto/analytics.dto';
 
 @ApiTags('Admin System Overview')
 @Controller('admin/system-overview')
