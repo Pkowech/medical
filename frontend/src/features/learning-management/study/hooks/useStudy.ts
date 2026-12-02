@@ -194,7 +194,11 @@ export const useStudy = () => {
       const mapped = response.map((c: CourseProgressResponse) => ({
         id: c.courseId || c.id || '',
         name: c.course?.title || c.title || 'Untitled',
-        progressPercentage: c.progressPercentage || 0,
+        progressPercentage:
+          typeof c.progressPercentage === 'number' &&
+          Number.isFinite(c.progressPercentage)
+            ? c.progressPercentage
+            : null,
         lastUpdated: c.lastAccessedAt ? Date.parse(c.lastAccessedAt) : undefined,
       }));
       setStats(prev => ({ ...prev, courseProgress: mapped }));

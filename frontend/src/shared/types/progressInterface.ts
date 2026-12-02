@@ -76,8 +76,9 @@ export interface Progress {
 export interface CourseProgress {
   id: string;
   title: string;
-  progressPercentage: number;
-  completed: boolean;
+  progressPercentage: number | null;
+  completed: boolean | null;
+  estimatedHours?: number | null;
   lastUpdated?: number;
   lastAccessedAt?: string;
   unitId?: string;
@@ -166,11 +167,15 @@ export interface MasteryTopic {
   pKnown: number;
   evidenceCount: number;
   evidenceSufficiency: 'no_evidence' | 'not_calibrated';
-  lastEvidenceAt: string | null;
+  lastStateUpdatedAt: string;
   freshness: 'current' | 'stale' | 'unknown';
 }
 
-export type ProgressSectionState = 'available' | 'empty' | 'unavailable';
+export type ProgressSectionState =
+  | 'available'
+  | 'empty'
+  | 'unavailable'
+  | 'partial';
 export type ProgressDashboardStatus =
   | 'available'
   | 'empty'
@@ -203,7 +208,7 @@ export type UnitProgressData = UnitProgress;
 export interface CourseProgressData {
   id: string;
   name: string;
-  progressPercentage: number;
+  progressPercentage: number | null;
 }
 
 /**
@@ -215,6 +220,9 @@ export interface ProgressActivity {
   type: string;
   title: string;
   date: string;
+  courseId?: string;
+  unitId?: string;
+  topicId?: string;
   durationMinutes?: number;
   score?: number;
   lastUpdated?: number; // Timestamp for offline sync ordering
@@ -239,7 +247,7 @@ export interface Achievement {
 export interface CourseDisplayData {
   id: string;
   name: string;
-  progressPercentage: number;
+  progressPercentage: number | null;
   color: string;
   lastUpdated?: number;
   lastAccessedAt?: string;
@@ -332,10 +340,13 @@ export interface FlashcardStatistics {
  * Flashcard overall statistics
  */
 export interface FlashcardStats {
-  due: number;
-  mastered: number;
-  learning: number;
-  status: 'measured' | 'empty' | 'unavailable';
+  totalCards: number | null;
+  due: number | null;
+  mastered: number | null;
+  notMastered: number | null;
+  avgEaseFactor: number | null;
+  averageInterval: number | null;
+  status: 'available' | 'empty' | 'unavailable' | 'partial';
   decks?: FlashcardDeck[];
   cards?: FlashcardCard[];
   stats?: FlashcardStatistics;
@@ -391,8 +402,9 @@ export interface CourseDisplayDataExtended extends CourseDisplayData {
 export interface PerformanceTrend {
   month: string;
   score: number;
-  hours: number;
+  hours?: number;
   scoreCount?: number;
+  attemptCount?: number;
   hoursCount?: number;
 }
 
@@ -513,6 +525,10 @@ export interface RawActivity extends UnknownRecord {
   score?: number;
   id?: string;
   _id?: string;
+  details?: UnknownRecord;
+  courseId?: string;
+  unitId?: string;
+  topicId?: string;
 }
 
 export interface RawCourseProgress extends UnknownRecord {
@@ -520,10 +536,11 @@ export interface RawCourseProgress extends UnknownRecord {
   courseId?: string;
   title?: string;
   courseName?: string;
-  progress?: number;
-  progressPercentage?: number;
+  progress?: number | null;
+  progressPercentage?: number | null;
   completed?: boolean;
   status?: string;
+  estimatedHours?: number | null;
 }
 
 export type QuizScores = Record<string, number>;

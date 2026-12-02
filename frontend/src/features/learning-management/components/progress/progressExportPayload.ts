@@ -33,9 +33,12 @@ export const buildProgressExportPayload = (
         masteryTopics: progressData.masteryTopics,
         flashcards: progressData.flashcards
           ? {
+              totalCards: progressData.flashcards.totalCards,
               due: progressData.flashcards.due,
               mastered: progressData.flashcards.mastered,
-              learning: progressData.flashcards.learning,
+              notMastered: progressData.flashcards.notMastered,
+              avgEaseFactor: progressData.flashcards.avgEaseFactor,
+              averageInterval: progressData.flashcards.averageInterval,
               status: progressData.flashcards.status,
             }
           : undefined,

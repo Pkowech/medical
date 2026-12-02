@@ -76,12 +76,12 @@ export class FlashcardSchedulingService {
     totalCards: number;
     dueToday: number;
     mastered: number;
-    needsReview: number;
-    avgEaseFactor: number;
+    notMastered: number;
+    avgEaseFactor: number | null;
     total: number;
     due: number;
     upcoming: number;
-    averageInterval: number;
+    averageInterval: number | null;
   }> {
     const cards = await this.prisma.userFlashcardProgress.findMany({
       where: {
@@ -112,12 +112,12 @@ export class FlashcardSchedulingService {
       totalCards: cards.length,
       dueToday,
       mastered,
-      needsReview: cards.length - mastered,
-      avgEaseFactor: cards.length ? totalEaseFactor / cards.length : 2.5,
+      notMastered: cards.length - mastered,
+      avgEaseFactor: cards.length ? totalEaseFactor / cards.length : null,
       total: cards.length,
       due: dueToday,
       upcoming: cards.length - dueToday,
-      averageInterval: cards.length ? totalInterval / cards.length : 0,
+      averageInterval: cards.length ? totalInterval / cards.length : null,
     };
   }
 

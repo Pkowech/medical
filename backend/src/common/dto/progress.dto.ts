@@ -425,22 +425,35 @@ export class CourseProgressDto {
   @IsString()
   courseId!: string;
 
-  @ApiProperty({ enum: ProgressStatus })
-  status!: ProgressStatus;
+  @ApiPropertyOptional({ enum: ProgressStatus, nullable: true })
+  status?: ProgressStatus | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
   @IsNumber()
+  @IsOptional()
   @Min(0)
   @Max(100)
-  progressPercentage!: number;
+  progressPercentage!: number | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
   @IsNumber()
-  completedUnits!: number;
+  @IsOptional()
+  completedUnits!: number | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
   @IsNumber()
-  timeSpent!: number;
+  @IsOptional()
+  timeSpent!: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsNumber()
+  totalUnits?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsNumber()
+  estimatedHours?: number | null;
 
   @ApiPropertyOptional()
   startedAt?: Date;
@@ -772,11 +785,11 @@ export class UserEnrollmentDto {
   @IsString()
   courseTitle?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
   @IsNumber()
   @Min(0)
   @Max(100)
-  progressPercentage!: number;
+  progressPercentage!: number | null;
 
   @ApiProperty()
   @IsDate()
@@ -786,6 +799,11 @@ export class UserEnrollmentDto {
   @ApiProperty()
   @IsBoolean()
   isCompleted!: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsNumber()
+  estimatedHours?: number | null;
 }
 export type UserEnrollment = UserEnrollmentDto;
 

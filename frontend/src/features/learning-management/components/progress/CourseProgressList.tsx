@@ -28,16 +28,22 @@ const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
                     </Badge>
                   )}
                 </div>
-                <span className="text-sm font-medium">{course.progressPercentage}%</span>
+                <span className="text-sm font-medium">
+                  {course.progressPercentage === null
+                    ? 'Progress unavailable'
+                    : `${course.progressPercentage}%`}
+                </span>
               </div>
 
-              <div className="w-full">
-                <ProgressBar
-                  value={course.progressPercentage}
-                  className="h-2 rounded-full"
-                  colorClass={course.completed ? 'bg-emerald-500' : 'bg-indigo-600'}
-                />
-              </div>
+              {course.progressPercentage !== null && (
+                <div className="w-full">
+                  <ProgressBar
+                    value={course.progressPercentage}
+                    className="h-2 rounded-full"
+                    colorClass={course.completed ? 'bg-emerald-500' : 'bg-indigo-600'}
+                  />
+                </div>
+              )}
 
               <div className="mt-2 flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">Last synced: {formatLastUpdatedSafe((course as CourseWithSync).lastUpdated)}</p>

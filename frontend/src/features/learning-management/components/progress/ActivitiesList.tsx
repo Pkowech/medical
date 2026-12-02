@@ -17,6 +17,15 @@ const ActivitiesList = ({ activities }: { activities?: ProgressActivity[] }) => 
                 <div className="ml-3">
                   <p className="text-sm font-medium">{activity.title}</p>
                   <p className="text-xs text-muted-foreground">{formatDateSafe(activity.date)}</p>
+                  {(activity.courseId || activity.unitId || activity.topicId) && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {[activity.courseId && `Course ${activity.courseId}`,
+                        activity.unitId && `Unit ${activity.unitId}`,
+                        activity.topicId && `Topic ${activity.topicId}`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
                 </div>
               </li>
             ))}

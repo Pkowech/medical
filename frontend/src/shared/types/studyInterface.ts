@@ -60,7 +60,7 @@ export interface CourseProgressResponse {
   courseId?: string;
   course?: { title?: string };
   title?: string;
-  progressPercentage?: number;
+  progressPercentage?: number | null;
   lastAccessedAt?: string;
 }
 

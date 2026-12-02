@@ -1951,7 +1951,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       pKnown: number;
       evidenceCount: number;
       evidenceSufficiency: 'no_evidence' | 'not_calibrated';
-      lastEvidenceAt: Date | null;
+      lastStateUpdatedAt: Date;
       freshness: 'current' | 'stale' | 'unknown';
     }>
   > {
@@ -1979,11 +1979,23 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     });
 
     return states.map((state) => {
-      const evidenceCount = Math.max(0, state.attempts);
+      if (!Number.isFinite(state.pKnown) || state.pKnown < 0 || state.pKnown > 1) {
+        throw new Error(`Invalid BKT probability for skill ${state.skillId}`);
+      }
+      if (!Number.isInteger(state.attempts) || state.attempts < 0) {
+        throw new Error(`Invalid BKT attempt count for skill ${state.skillId}`);
+      }
+      if (
+        !(state.lastUpdated instanceof Date) ||
+        !Number.isFinite(state.lastUpdated.getTime()) ||
+        state.lastUpdated.getTime() > Date.now()
+      ) {
+        throw new Error(`Invalid BKT state timestamp for skill ${state.skillId}`);
+      }
+
+      const evidenceCount = state.attempts;
       const hasEvidence = evidenceCount > 0;
       const ageMs = Date.now() - state.lastUpdated.getTime();
-      const hasValidTimestamp =
-        Number.isFinite(state.lastUpdated.getTime()) && ageMs >= 0;
       return {
         topicId: state.skillId,
         topicName: state.skill.name,
@@ -1997,10 +2009,8 @@ export class AssessmentAnalyticsService implements OnModuleInit {
         pKnown: state.pKnown,
         evidenceCount,
         evidenceSufficiency: hasEvidence ? 'not_calibrated' : 'no_evidence',
-        lastEvidenceAt: hasEvidence && hasValidTimestamp
-          ? state.lastUpdated
-          : null,
-        freshness: !hasEvidence || !hasValidTimestamp
+        lastStateUpdatedAt: state.lastUpdated,
+        freshness: !hasEvidence
           ? 'unknown'
           : ageMs > MASTERY_STALE_AFTER_MS
             ? 'stale'

@@ -34,7 +34,7 @@ export interface Course extends BaseEntity {
   thumbnailUrl?: string;
   isEnrolled?: boolean;
   progress?: number;
-  progressPercentage?: number;
+  progressPercentage?: number | null;
   unitId?: string;
   nextTopicId?: string;
   modules?: CourseModule[];

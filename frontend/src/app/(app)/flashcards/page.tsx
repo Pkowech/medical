@@ -132,7 +132,7 @@ export default function FlashcardsPage() {
           <CardContent>
             <div className="flex items-center">
               <Clock className="h-8 w-8 text-orange-500 mr-3" />
-              <div className="text-3xl font-bold">{stats?.due || 0}</div>
+              <div className="text-3xl font-bold">{stats?.due ?? '—'}</div>
             </div>
           </CardContent>
         </Card>
@@ -143,7 +143,7 @@ export default function FlashcardsPage() {
           <CardContent>
             <div className="flex items-center">
               <CheckCircle2 className="h-8 w-8 text-green-500 mr-3" />
-              <div className="text-3xl font-bold">{stats?.mastered || 0}</div>
+              <div className="text-3xl font-bold">{stats?.mastered ?? '—'}</div>
             </div>
           </CardContent>
         </Card>
@@ -167,7 +167,9 @@ export default function FlashcardsPage() {
           <CardHeader>
             <CardTitle className="flex justify-between items-center">
               <span>All Medical Cards</span>
-              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">{stats?.total || 0} cards</span>
+              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
+                {stats?.totalCards ?? '—'} cards
+              </span>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -177,15 +179,26 @@ export default function FlashcardsPage() {
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground mb-1">
                 <span>Long interval (30+ days)</span>
-                <span>{stats?.total ? Math.round(((stats.mastered || 0) / stats.total) * 100) : 0}%</span>
+                <span>
+                  {stats?.totalCards && stats.mastered !== null
+                    ? `${Math.round((stats.mastered / stats.totalCards) * 100)}%`
+                    : '—'}
+                </span>
               </div>
-              <Progress value={stats?.total ? ((stats.mastered || 0) / stats.total) * 100 : 0} className="h-2" />
+              <Progress
+                value={
+                  stats?.totalCards && stats.mastered !== null
+                    ? (stats.mastered / stats.totalCards) * 100
+                    : 0
+                }
+                className="h-2"
+              />
             </div>
           </CardContent>
           <CardFooter>
             <Button
               className="w-full"
-              disabled={!user || !stats?.due}
+              disabled={!user || stats?.due === null || stats?.due === undefined || stats.due === 0}
               onClick={() => {
                 const query = searchParams.toString();
                 router.push(`/flashcards/all${query ? `?${query}` : ''}`);
@@ -193,9 +206,11 @@ export default function FlashcardsPage() {
             >
               {!user
                 ? 'Sign in to review'
-                : stats?.due
+                : stats?.due === null || stats?.due === undefined
+                  ? 'Statistics unavailable'
+                : stats.due > 0
                   ? 'Review due cards'
-                  : stats?.total
+                  : stats.totalCards > 0
                     ? 'All caught up'
                     : 'No cards yet'}
             </Button>

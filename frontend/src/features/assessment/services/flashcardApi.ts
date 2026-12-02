@@ -49,12 +49,12 @@ export interface CardStats {
   totalCards: number;
   dueToday: number;
   mastered: number;
-  needsReview: number;
-  avgEaseFactor: number;
+  notMastered: number;
+  avgEaseFactor: number | null;
   total: number;
   due: number;
   upcoming: number;
-  averageInterval: number;
+  averageInterval: number | null;
 }
 
 export interface HighRiskTopic {

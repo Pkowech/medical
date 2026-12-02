@@ -95,6 +95,7 @@ export class ProgressController {
     const [
       overviewResult,
       coursesResult,
+      assessmentTrendsResult,
       enrolledUnitsResult,
       activitiesResult,
       peerComparisonResult,
@@ -105,6 +106,7 @@ export class ProgressController {
     ] = await Promise.allSettled([
       this.progressService.getUserOverallProgress(userId),
       this.progressService.getCourseProgress(userId),
+      this.progressService.getAssessmentTrends(userId),
       this.progressService.getEnrolledUnitsDashboard(userId),
       this.progressService.getUserActivities(userId),
       this.progressService.getPeerComparison(userId),
@@ -116,14 +118,14 @@ export class ProgressController {
 
     const listState = (
       result: PromiseSettledResult<unknown[]>,
-    ): 'available' | 'empty' | 'unavailable' =>
-      result.status === 'rejected'
-        ? 'unavailable'
-        : result.value.length === 0
-          ? 'empty'
-          : 'available';
+    ): 'available' | 'empty' | 'unavailable' => {
+      if (result.status === 'rejected' || !Array.isArray(result.value)) {
+        return 'unavailable';
+      }
+      return result.value.length === 0 ? 'empty' : 'available';
+    };
     const nullableState = (
-      result: PromiseSettledResult<unknown | null | undefined>,
+      result: PromiseSettledResult<unknown>,
     ): 'available' | 'empty' | 'unavailable' =>
       result.status === 'rejected'
         ? 'unavailable'
@@ -142,26 +144,35 @@ export class ProgressController {
           )
         ? 'available'
         : 'empty';
-    const progressTrends = overviewStats?.progressTrends;
-    const hasAssessmentTrend = Array.isArray(progressTrends)
-      ? progressTrends.some((trend) =>
-          ['score', 'assessment', 'assessment_score', 'average_score'].includes(
-            String(trend.type ?? '').toLowerCase(),
-          ),
-        )
-      : false;
+    const assessmentTrends =
+      assessmentTrendsResult.status === 'fulfilled'
+        ? assessmentTrendsResult.value
+        : null;
     const assessmentTrendsState =
-      overviewStats?.analyticsAvailable !== true
+      assessmentTrendsResult.status === 'rejected' ||
+      !Array.isArray(assessmentTrends)
         ? 'unavailable'
-        : hasAssessmentTrend
+        : assessmentTrends.length > 0
           ? 'available'
           : 'empty';
+    const coursesState =
+      coursesResult.status === 'rejected' || !Array.isArray(coursesResult.value)
+        ? 'unavailable'
+        : coursesResult.value.length === 0
+          ? 'empty'
+          : coursesResult.value.some(
+                (course) =>
+                  typeof course.progressPercentage !== 'number' ||
+                  !Number.isFinite(course.progressPercentage),
+              )
+            ? 'partial'
+            : 'available';
     const sectionStates = {
       overview:
         overviewResult.status === 'fulfilled' && overviewStats
           ? 'available'
           : 'unavailable',
-      courses: listState(coursesResult),
+      courses: coursesState,
       enrolledUnits: listState(enrolledUnitsResult),
       activities: listState(activitiesResult),
       assessmentTrends: assessmentTrendsState,
@@ -189,6 +200,9 @@ export class ProgressController {
     const unavailableSections = Object.entries(sectionStates)
       .filter(([, state]) => state === 'unavailable')
       .map(([section]) => section);
+    const partialSections = Object.entries(sectionStates)
+      .filter(([, state]) => state === 'partial')
+      .map(([section]) => section);
     const allCollectionSectionsEmpty = [
       sectionStates.courses,
       sectionStates.enrolledUnits,
@@ -206,7 +220,7 @@ export class ProgressController {
     const status =
       unavailableSections.length === Object.keys(sectionStates).length
         ? 'unavailable'
-        : unavailableSections.length > 0
+        : unavailableSections.length > 0 || partialSections.length > 0
           ? 'partial'
           : allCollectionSectionsEmpty && !dashboardHasSummaryData
             ? 'empty'
@@ -215,6 +229,7 @@ export class ProgressController {
     return {
       status,
       sectionStates,
+      partialSections,
       overview:
         overviewResult.status === 'fulfilled' ? overviewResult.value : null,
       courses: coursesResult.status === 'fulfilled' ? coursesResult.value : [],
@@ -224,6 +239,11 @@ export class ProgressController {
           : [],
       activities:
         activitiesResult.status === 'fulfilled' ? activitiesResult.value : [],
+      assessmentTrends:
+        assessmentTrendsResult.status === 'fulfilled' &&
+        Array.isArray(assessmentTrendsResult.value)
+          ? assessmentTrendsResult.value
+          : null,
       weeklyStudyTime:
         weeklyStudyTimeState !== 'unavailable' ? weeklyStudyTime : null,
       achievements:

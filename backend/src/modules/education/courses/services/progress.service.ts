@@ -1117,22 +1117,28 @@ export class ProgressService {
           status: { in: [EnrollmentStatus.active, EnrollmentStatus.completed] },
         },
         include: {
-          course: { select: { id: true, title: true } },
+          course: { select: { id: true, title: true, estimatedHours: true } },
         },
       });
 
       const progressEnrollments = await Promise.all(
-        enrollments.map(async (e): Promise<UserEnrollment> => {
+        enrollments.map(async (e): Promise<UserEnrollment & { estimatedHours: number | null }> => {
           const progress = await this.calculateCourseProgress(
             userId,
             e.courseId,
           );
+          const progressPercentage =
+            typeof progress?.percentage === 'number' &&
+            Number.isFinite(progress.percentage)
+              ? Math.round(progress.percentage)
+              : null;
           return {
             courseId: e.courseId,
             courseTitle: e.course?.title ?? undefined,
-            progressPercentage: Math.round(progress?.percentage ?? 0),
+            progressPercentage,
             lastAccessedAt: e.enrolledAt,
-            isCompleted: (progress?.percentage ?? 0) >= 100,
+            isCompleted: progressPercentage !== null && progressPercentage >= 100,
+            estimatedHours: e.course?.estimatedHours ?? null,
           };
         }),
       );
@@ -1140,20 +1146,41 @@ export class ProgressService {
       const completedCourses = progressEnrollments.filter(
         enrollment => enrollment.isCompleted,
       ).length;
-      const averageCourseProgress = progressEnrollments.length
-        ? Math.round(
-            progressEnrollments.reduce(
-              (total, enrollment) => total + enrollment.progressPercentage,
-              0,
-            ) / progressEnrollments.length,
+      const hasWeightedCourseProgress =
+        progressEnrollments.length > 0 &&
+        progressEnrollments.every(
+          (enrollment) =>
+            enrollment.progressPercentage !== null &&
+            enrollment.estimatedHours !== null &&
+            Number.isFinite(enrollment.estimatedHours) &&
+            enrollment.estimatedHours > 0,
+        );
+      const totalEstimatedHours = hasWeightedCourseProgress
+        ? progressEnrollments.reduce(
+            (total, enrollment) => total + enrollment.estimatedHours!,
+            0,
           )
         : 0;
+      const averageCourseProgress = hasWeightedCourseProgress
+        ? Math.round(
+            progressEnrollments.reduce(
+              (total, enrollment) =>
+                total +
+                enrollment.progressPercentage! * enrollment.estimatedHours!,
+              0,
+            ) / totalEstimatedHours,
+          )
+        : null;
       const stats = baseStats
         ? {
             ...baseStats,
             totalCourses: progressEnrollments.length,
             completedCourses,
-            inProgressCourses: progressEnrollments.length - completedCourses,
+            inProgressCourses: progressEnrollments.filter(
+              (enrollment) =>
+                enrollment.progressPercentage !== null &&
+                !enrollment.isCompleted,
+            ).length,
             averageCourseProgress,
           }
         : undefined;
@@ -1206,41 +1233,88 @@ export class ProgressService {
 
       const progressItems = await Promise.all(
         enrollments.map(async (e) => {
-          if (!e.course) {
-            return null;
-          }
-          const analytics = await this.calculateCourseProgress(
-            userId,
-            e.courseId,
-          );
+          const analytics = e.course
+            ? await this.calculateCourseProgress(userId, e.courseId)
+            : null;
+          const hasProgress =
+            typeof analytics?.percentage === 'number' &&
+            Number.isFinite(analytics.percentage);
           return {
             id: e.courseId,
             userId: e.userId,
             courseId: e.courseId,
-            title: e.course?.title || e.course?.name || 'Untitled Course',
-            courseName: e.course?.name || e.course?.title || 'Untitled Course',
-            status: getProgressStatus(analytics?.percentage ?? 0),
-            progressPercentage: Math.round(analytics?.percentage ?? 0),
-            completedUnits: analytics?.completedUnits ?? 0,
-            timeSpent: 0,
+            title: e.course?.title || e.course?.name || undefined,
+            courseName: e.course?.name || e.course?.title || undefined,
+            status: hasProgress
+              ? getProgressStatus(analytics.percentage)
+              : undefined,
+            progressPercentage: hasProgress
+              ? Math.round(analytics.percentage)
+              : null,
+            completedUnits:
+              hasProgress && Number.isFinite(analytics.completedUnits)
+                ? analytics.completedUnits
+                : null,
+            timeSpent: null,
             lastAccessedAt: e.enrolledAt,
-            totalUnits: analytics?.totalUnits ?? 0,
+            totalUnits:
+              hasProgress && Number.isFinite(analytics.totalUnits)
+                ? analytics.totalUnits
+                : null,
+            estimatedHours: e.course?.estimatedHours ?? null,
           };
         }),
       );
 
-      const result: CourseProgress[] = [];
-      for (const item of progressItems) {
-        if (item) {
-          result.push(item);
-        }
-      }
-
-      return result;
+      return progressItems;
     } catch (error) {
       handleServiceError(error, this.logger, 'getCourseProgress');
       throw error;
     }
+  }
+
+  async getAssessmentTrends(
+    userId: string,
+  ): Promise<Array<{ month: string; averagePercentage: number; attemptCount: number }>> {
+    const attempts = await this.prisma.quizAttempt.findMany({
+      where: { userId, completedAt: { not: null } },
+      select: { completedAt: true, percentage: true },
+      orderBy: { completedAt: 'asc' },
+    });
+    const monthlyAttempts = new Map<
+      string,
+      { totalPercentage: number; attemptCount: number }
+    >();
+
+    for (const attempt of attempts) {
+      const completedAt = attempt.completedAt;
+      if (!(completedAt instanceof Date) || !Number.isFinite(completedAt.getTime())) {
+        continue;
+      }
+      if (
+        typeof attempt.percentage !== 'number' ||
+        !Number.isFinite(attempt.percentage) ||
+        attempt.percentage < 0 ||
+        attempt.percentage > 100
+      ) {
+        continue;
+      }
+
+      const month = completedAt.toISOString().slice(0, 7);
+      const bucket = monthlyAttempts.get(month) ?? {
+        totalPercentage: 0,
+        attemptCount: 0,
+      };
+      bucket.totalPercentage += attempt.percentage;
+      bucket.attemptCount += 1;
+      monthlyAttempts.set(month, bucket);
+    }
+
+    return Array.from(monthlyAttempts, ([month, bucket]) => ({
+      month,
+      averagePercentage: bucket.totalPercentage / bucket.attemptCount,
+      attemptCount: bucket.attemptCount,
+    }));
   }
 
   async startUnit(userId: string, unitId: string): Promise<any> {

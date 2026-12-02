@@ -81,6 +81,28 @@ export const ProgressDashboard = () => {
   const unavailableSections = [
     ...(progressData?.dataWarnings ?? []),
   ];
+  const courseState = progressData?.sectionStates?.courses;
+  const courseProgressValue =
+    courseState === 'unavailable'
+      ? 'Unavailable'
+      : courseState === 'empty'
+        ? 'No enrollments'
+        : typeof progressData?.overallProgress === 'number'
+          ? `${Math.round(progressData.overallProgress)}%`
+          : 'Unavailable';
+  const courseProgressSubtitle =
+    courseState === 'unavailable'
+      ? 'Course data unavailable'
+      : courseState === 'empty'
+        ? 'No active or completed course enrollments'
+        : courseState === 'partial'
+          ? 'Some enrolled course progress is unavailable'
+          : typeof progressData?.overallProgress !== 'number'
+            ? 'Course workload weights are unavailable'
+            : typeof progressData.coursesCompleted === 'number' &&
+                typeof progressData.totalCourses === 'number'
+              ? `Weighted by estimated course hours · ${progressData.coursesCompleted}/${progressData.totalCourses} courses completed`
+              : 'Course totals unavailable';
   const assessmentChartData = {
     labels: assessmentTrends.map((trend) => trend.month),
     datasets: [
@@ -151,7 +173,7 @@ export const ProgressDashboard = () => {
         <Card className="border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/20">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-amber-900 dark:text-amber-200">
-              Some progress data is unavailable ({unavailableSections.join(', ')}). The sections below may be incomplete.
+              Some progress sections are unavailable or partial ({unavailableSections.join(', ')}). The sections below may be incomplete.
             </p>
             <button
               type="button"
@@ -166,21 +188,9 @@ export const ProgressDashboard = () => {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           icon={Target}
-          title="Overall Progress"
-          value={
-            progressData?.sectionStates?.courses === 'unavailable'
-              ? 'Unavailable'
-              : typeof progressData?.overallProgress === 'number'
-                ? `${Math.round(progressData.overallProgress)}%`
-                : 'No courses enrolled'
-          }
-          subtitle={
-            progressData?.sectionStates?.courses === 'unavailable'
-              ? 'Course data unavailable'
-              : progressData?.totalCourses === undefined
-                ? 'Course totals unavailable'
-                : `${progressData.coursesCompleted ?? 0}/${progressData.totalCourses} courses completed`
-          }
+          title="Weighted Course Progress"
+          value={courseProgressValue}
+          subtitle={courseProgressSubtitle}
           colorClass="bg-indigo-600"
         />
         <StatCard
@@ -214,9 +224,18 @@ export const ProgressDashboard = () => {
       {progressData?.sectionStates?.courses === 'unavailable' ? (
         <Card><CardContent className="p-4 text-sm text-muted-foreground">Course progress is unavailable.</CardContent></Card>
       ) : progressData?.courseProgress?.length ? (
-        <CourseProgressList courses={progressData.courseProgress} />
+        <>
+          {progressData.sectionStates?.courses === 'partial' && (
+            <p className="text-sm text-amber-700 dark:text-amber-300">
+              Some active enrollments do not have calculable course progress yet.
+            </p>
+          )}
+          <CourseProgressList courses={progressData.courseProgress} />
+        </>
+      ) : progressData?.sectionStates?.courses === 'empty' ? (
+        <Card><CardContent className="p-4 text-sm text-muted-foreground">No course enrollments.</CardContent></Card>
       ) : (
-        <Card><CardContent className="p-4 text-sm text-muted-foreground">No enrolled course progress to show.</CardContent></Card>
+        <Card><CardContent className="p-4 text-sm text-muted-foreground">Enrolled course progress is unavailable.</CardContent></Card>
       )}
 
       <Card>
@@ -270,7 +289,7 @@ export const ProgressDashboard = () => {
               </CardHeader>
               <CardContent>
                 <p className="mb-3 text-xs text-muted-foreground">
-                  Rust-reported assessment trend points grouped by calendar month. Sample count: {assessmentSampleCount} observations across the months shown.
+                  Completed quiz attempts grouped by UTC calendar month. Every retry counts as a separate observation; sample count: {assessmentSampleCount} attempts across the months shown.
                 </p>
                 {assessmentTrends.length > 0
                   ? <LineChart data={assessmentChartData} height={260} />
@@ -338,7 +357,7 @@ export const ProgressDashboard = () => {
                         {topic.evidenceSufficiency === 'not_calibrated'
                           ? `Evidence: ${topic.evidenceCount} observations; sufficiency is not calibrated.`
                           : 'Evidence: 0 observations.'}
-                        {topic.lastEvidenceAt ? ` · Last state update: ${new Date(topic.lastEvidenceAt).toLocaleDateString()}` : ''}
+                        {topic.lastStateUpdatedAt ? ` · Last state update: ${new Date(topic.lastStateUpdatedAt).toLocaleDateString()}` : ''}
                         {topic.freshness === 'stale'
                           ? ' · Stale: last update is older than 30 days; not current.'
                           : topic.freshness === 'current'
@@ -362,7 +381,7 @@ export const ProgressDashboard = () => {
 
         <TabsContent value="activity" className="mt-0 space-y-6">
           <p className="text-sm text-muted-foreground">
-            Recent canonical activity only (up to 20 records). This view does not yet support pagination or claim to show complete history.
+            Recent canonical activity only (up to 20 records). This view does not yet support pagination or claim to show complete history; synchronization status is not stored in these activity records.
           </p>
           {progressData?.sectionStates?.activities === 'unavailable' ? (
             <Card><CardContent className="p-4 text-sm text-muted-foreground">Activity history is unavailable.</CardContent></Card>

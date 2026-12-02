@@ -187,15 +187,30 @@ const MedicalEducationDashboard = () => {
     ? trendPoints.length > 0
     : trendPoints.some(point => point.value > 0);
   const hasFlashcardActivity = Boolean(
-    data.flashcards?.due || data.flashcards?.mastered || data.flashcards?.learning,
+    data.flashcards?.due || data.flashcards?.mastered || data.flashcards?.notMastered,
   );
-  const enrolledCourses = data.courseData?.filter(course => (course.progressPercentage ?? 0) < 100) ?? [];
+  const enrolledCourses = data.courseData?.filter(
+    course => course.progressPercentage === null || course.progressPercentage < 100,
+  ) ?? [];
   const completedCourseCount = data.courseData?.filter(
-    course => (course.progressPercentage ?? 0) >= 100,
+    course => course.progressPercentage !== null && course.progressPercentage >= 100,
   ).length ?? 0;
-  const inProgressCourseCount = enrolledCourses.length;
-  const totalCourseCount = data.courseData?.length ?? 0;
-  const activeCourse = data.courseData?.find(course => course.progressPercentage < 100);
+  const inProgressCourseCount = enrolledCourses.filter(
+    course => course.progressPercentage !== null,
+  ).length;
+  const courseProgressUnavailable =
+    data.sectionStates?.courses === 'unavailable' ||
+    data.sectionStates?.courses === 'partial' ||
+    data.courseData?.some(course => course.progressPercentage === null) === true;
+  const totalCourseCount =
+    data.sectionStates?.courses === 'unavailable'
+      ? 'Unavailable'
+      : data.totalCourses ?? data.courseData?.length ?? 'Unavailable';
+  const activeCourse =
+    data.courseData?.find(
+      course => course.progressPercentage !== null && course.progressPercentage < 100,
+    ) ??
+    data.courseData?.find(course => course.progressPercentage === null);
   const firstCourse = data.courseData?.[0];
   const displayCourse = activeCourse ?? firstCourse;
   const openCourse = (course: {
@@ -224,7 +239,11 @@ const MedicalEducationDashboard = () => {
     const hasRealUnit = (course: { unitId?: string }) =>
       Boolean(course.unitId && !course.unitId.startsWith('placeholder-'));
     const enrolledUnit =
-      data.courseData?.find(course => course.progressPercentage < 100 && hasRealUnit(course)) ??
+      data.courseData?.find(
+        course =>
+          (course.progressPercentage === null || course.progressPercentage < 100) &&
+          hasRealUnit(course),
+      ) ??
       data.courseData?.find(hasRealUnit);
     if (enrolledUnit?.unitId) {
       router.push(`/quiz/unit/${enrolledUnit.unitId}`);
@@ -350,22 +369,30 @@ const MedicalEducationDashboard = () => {
                   </p>
                   {displayCourse && (
                     <div className="mt-4 flex items-center gap-3">
-                      <div
-                        className="h-2 w-48 max-w-[55vw] overflow-hidden rounded-full bg-secondary dark:bg-card/15"
-                        role="progressbar"
-                        aria-label={`${displayCourse.name} progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.min(100, Math.max(0, displayCourse.progressPercentage))}
-                      >
-                        <div
-                          className="h-full rounded-full bg-blue-600 transition-[width] dark:bg-blue-400"
-                          style={{ width: `${Math.min(100, Math.max(0, displayCourse.progressPercentage))}%` }}
-                        />
-                      </div>
-                      <span className="text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                        {Math.round(displayCourse.progressPercentage)}% complete
-                      </span>
+                      {displayCourse.progressPercentage === null ? (
+                        <span className="text-xs font-medium text-muted-foreground dark:text-muted-foreground">
+                          Course progress unavailable
+                        </span>
+                      ) : (
+                        <>
+                          <div
+                            className="h-2 w-48 max-w-[55vw] overflow-hidden rounded-full bg-secondary dark:bg-card/15"
+                            role="progressbar"
+                            aria-label={`${displayCourse.name} progress`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.min(100, Math.max(0, displayCourse.progressPercentage))}
+                          >
+                            <div
+                              className="h-full rounded-full bg-blue-600 transition-[width] dark:bg-blue-400"
+                              style={{ width: `${Math.min(100, Math.max(0, displayCourse.progressPercentage))}%` }}
+                            />
+                          </div>
+                          <span className="text-xs font-medium text-muted-foreground dark:text-muted-foreground">
+                            {Math.round(displayCourse.progressPercentage)}% complete
+                          </span>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -431,16 +458,16 @@ const MedicalEducationDashboard = () => {
             <StatCard
               icon={PlayCircle}
               title="In progress"
-              value={inProgressCourseCount}
-              subtitle="Ready to continue"
+              value={courseProgressUnavailable ? 'Unavailable' : inProgressCourseCount}
+              subtitle={courseProgressUnavailable ? 'Some course progress is unavailable' : 'Ready to continue'}
               colorClass="bg-emerald-600"
               onClick={() => router.push('/courses')}
             />
             <StatCard
               icon={BookMarked}
               title="Completed"
-              value={completedCourseCount}
-              subtitle="Courses finished"
+              value={courseProgressUnavailable ? 'Unavailable' : completedCourseCount}
+              subtitle={courseProgressUnavailable ? 'Some course progress is unavailable' : 'Courses finished'}
               colorClass="bg-violet-600"
               onClick={() => router.push('/courses')}
             />
@@ -520,16 +547,16 @@ const MedicalEducationDashboard = () => {
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-border rounded-xl bg-muted py-4 text-center">
                   <div>
-                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.due || 0}</p>
+                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.due ?? '—'}</p>
                     <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">Due today</p>
                   </div>
                   <div>
-                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.mastered || 0}</p>
+                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.mastered ?? '—'}</p>
                     <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">Mastered</p>
                   </div>
                   <div>
-                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.learning || 0}</p>
-                    <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">In progress</p>
+                    <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.notMastered ?? '—'}</p>
+                    <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">Not yet mastered</p>
                   </div>
                 </div>
                 <button
@@ -785,7 +812,7 @@ const MedicalEducationDashboard = () => {
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {enrolledCourses
-              .map((course: { id?: string; unitId?: string; nextTopicId?: string; name?: string; progressPercentage?: number; color?: string; nextTopic?: string; timeLeft?: string; lastUpdated?: number }, index) => (
+              .map((course: { id?: string; unitId?: string; nextTopicId?: string; name?: string; progressPercentage?: number | null; color?: string; nextTopic?: string; timeLeft?: string; lastUpdated?: number }, index) => (
               <div
                 key={`${course.id ?? 'course'}-${course.unitId ?? index}`}
                 onClick={() => openCourse(course)}
@@ -815,21 +842,26 @@ const MedicalEducationDashboard = () => {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground dark:text-muted-foreground">Progress</span>
                     <span className="font-semibold text-foreground dark:text-foreground">
-                      {course.progressPercentage ?? 0}%
+                      {typeof course.progressPercentage === 'number'
+                        ? `${course.progressPercentage}%`
+                        : 'Unavailable'}
                     </span>
                   </div>
+                  {typeof course.progressPercentage === 'number' && (
                     <div className="h-2 bg-secondary dark:bg-secondary rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full bg-linear-to-r ${course.color || 'from-emerald-500 to-teal-400'} transition-all duration-1000 ease-out dynamic-width`}
-                        style={{ '--width': `${course.progressPercentage ?? 0}%` } as React.CSSProperties}
+                        style={{ '--width': `${course.progressPercentage}%` } as React.CSSProperties}
                       />
                     </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-muted-foreground dark:text-muted-foreground flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {course.timeLeft} left
                     </p>
-                    {(course.progressPercentage ?? 0) >= 75 && (
+                    {typeof course.progressPercentage === 'number' &&
+                      course.progressPercentage >= 75 && (
                       <span className="text-xs bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400 px-2 py-0.5 rounded-full font-medium">
                         Almost done!
                       </span>

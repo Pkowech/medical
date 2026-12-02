@@ -230,7 +230,11 @@ export const CoursesDashboard = () => {
               return {
                 ...(itemObj.course as Course),
                 isEnrolled: true,
-                progressPercentage: (typeof itemObj.progressPercentage === 'number' ? itemObj.progressPercentage : 0),
+                progressPercentage:
+                  typeof itemObj.progressPercentage === 'number' &&
+                  Number.isFinite(itemObj.progressPercentage)
+                    ? itemObj.progressPercentage
+                    : null,
                 lastAccessed: typeof itemObj.lastAccessed === 'string'
                   ? itemObj.lastAccessed
                   : (itemObj.course as Course).lastAccessed,
@@ -502,9 +506,8 @@ export const CoursesDashboard = () => {
                     course={courseProgressById.has(course.id)
                       ? {
                           ...course,
-                          progressPercentage: courseProgressById.get(course.id)?.progressPercentage
-                            ?? course.progressPercentage
-                            ?? 0,
+                          progressPercentage:
+                            courseProgressById.get(course.id)?.progressPercentage ?? null,
                         }
                       : course}
                     onUnenrollCourse={requestCourseUnenrollment}
@@ -754,7 +757,11 @@ const CourseCard = ({
   router,
 }: CourseCardProps) => {
   const isEnrolled = Boolean(course.isEnrolled);
-  const progress = Math.min(100, Math.max(0, Number(course.progressPercentage) || 0));
+  const progress =
+    typeof course.progressPercentage === 'number' &&
+    Number.isFinite(course.progressPercentage)
+      ? Math.min(100, Math.max(0, course.progressPercentage))
+      : null;
   const owner = getInstructorDisplayName(course.instructor ?? course.createdBy);
   const courseName = course.title || course.name;
   const topicCount = course.units?.reduce((count, unit) => count + (unit.topics?.length ?? 0), 0);
@@ -827,7 +834,7 @@ const CourseCard = ({
           >
             <h3 className="line-clamp-2 text-lg font-semibold leading-tight">{courseName}</h3>
           </button>
-          {Math.round(progress) >= 100 && isEnrolled && (
+          {progress !== null && Math.round(progress) >= 100 && isEnrolled && (
             <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-100">
               <CheckCircle className="h-3.5 w-3.5" />
               Completed
@@ -867,9 +874,13 @@ const CourseCard = ({
             <div className="mt-auto space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground dark:text-muted-foreground">
                 <span>Course progress</span>
-                <span className="font-semibold">{Math.round(progress)}%</span>
+                <span className="font-semibold">
+                  {progress === null ? 'Progress unavailable' : `${Math.round(progress)}%`}
+                </span>
               </div>
-              <Progress value={progress} className="h-1.5 bg-muted dark:bg-card" />
+              {progress !== null && (
+                <Progress value={progress} className="h-1.5 bg-muted dark:bg-card" />
+              )}
             </div>
           </>
         ) : (
@@ -915,11 +926,13 @@ const CourseCard = ({
           className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
         >
           {isEnrolled
-            ? Math.round(progress) >= 100
+            ? progress !== null && Math.round(progress) >= 100
               ? 'Review course'
-              : progress > 0
+              : progress !== null && progress > 0
                 ? 'Continue'
-                : 'Start course'
+                : progress === null
+                  ? 'Open course'
+                  : 'Start course'
             : 'View class'}
           <ChevronRight className="h-4 w-4" />
         </button>

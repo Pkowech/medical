@@ -5,8 +5,11 @@
 - **Implemented:** learner-scoped dashboard sections, canonical source boundaries,
   section states, and four-tab navigation.
 - **Unit-tested:** mastery evidence mapping, partial dashboard state mapping,
+  completed-attempt monthly aggregation, course/flashcard mapping,
   study-duration filters, and export payload shape.
-- **Integration-tested:** selected existing backend lifecycle/contract tests only.
+- **Integration-tested:** not verified in this run; the two backend endpoint
+  lifecycle cases requiring `BACKEND_URL` were skipped. PostgreSQL-backed
+  dashboard aggregation was not exercised.
 - **Browser-tested:** not verified in this audit.
 - **Production-verified:** not verified.
 
@@ -15,13 +18,16 @@
 - **Overview:** enrolled-course coverage from canonical topic progress, course
   completion summary, valid persisted study time, and the next three deadlines.
   Goals and flashcard operations remain in their owning workspaces.
-- **Insights:** Rust-reported completed-assessment trend points grouped by
-  calendar month, and the previous seven UTC calendar days of valid completed
-  study sessions. Study-session duration is attributed to the UTC end date; a
-  session crossing midnight is not split across dates.
+- **Insights:** completed persisted `quiz_attempts` grouped by UTC calendar
+  month, and the previous seven UTC calendar days of valid completed
+  `study_sessions`. Each completed retry counts as a separate assessment
+  observation; the monthly sample count is the number of attempts. Study
+  duration is attributed to the UTC end date; a session crossing midnight is
+  not split across dates. Course/path trend points from Rust are not assessment
+  scores.
 - **Mastery:** Rust-written BKT values read from `user_skill_states`, mapped
   deterministically through its `skill_id -> topics.id` foreign key. The view
-  shows the observation count and last state-update time. Evidence sufficiency
+  shows the non-negative attempt count and `lastStateUpdatedAt`. Evidence sufficiency
   is **not calibrated**; no confidence score or fixed attempt threshold is
   claimed. Estimates older than 30 days are marked stale and are not described
   as current. Topic prerequisite relationships are not shown because their
@@ -35,7 +41,12 @@
 - Curriculum coverage comes from `topic_progress` (Prisma `Progress`) and
   published curriculum structure. Quiz performance does not mark content
   complete.
-- Assessment performance and trend points come from completed `quiz_attempts`.
+- Assessment performance and trend points come from completed `quiz_attempts`;
+  incomplete attempts are excluded and all completed retries count separately.
+- The dashboard's aggregate course-progress figure is weighted by each
+  enrolled course's configured `estimatedHours`. It is unavailable when any
+  enrolled course lacks a calculable progress value or a positive estimate;
+  no equal or arbitrary fallback weights are used.
 - Study duration comes only from valid, ended `study_sessions` with
   non-negative persisted duration. Resource-level `topic_progress.timeSpent`,
   activity details, goals, learning-path records, and `analytics_events` are not
@@ -44,14 +55,18 @@
   state for display. Missing BKT states are not represented as a zero estimate.
 - Flashcard counts come from the authenticated learner's
   `UserFlashcardProgress` records, never BKT state or curriculum completion.
+  `notMastered` means all cards outside the configured long-interval mastered
+  rule; it is not a scheduling-state classification. Empty-deck average ease
+  and interval values are null, and failed requests retain unavailable status
+  with null metrics.
 - `user_activities` is the canonical user-facing activity/streak projection,
   not the source of quiz score, curriculum completion, or study duration.
 - `analytics_events` remains historical analytics input, not learning truth.
 
 ## Response states and cache behavior
 
-Dashboard sections report `available`, `empty`, or `unavailable`; the aggregate
-reports `available`, `empty`, `unavailable`, or `partial`. A failed section
+Dashboard sections report `available`, `empty`, `unavailable`, or `partial`;
+the aggregate reports `available`, `empty`, `unavailable`, or `partial`. A failed section
 query remains unavailable even though its compatibility array field is empty.
 The frontend retains independent Mastery and Flashcard responses when the
 dashboard aggregator fails and displays section-specific unavailable states.
@@ -66,7 +81,7 @@ integration tests were not run in this audit.
 
 | Endpoint | Owner and authorization | Data/response | Frontend consumer | Compatibility and cache |
 | --- | --- | --- | --- | --- |
-| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
+| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
 | `GET /progress/me` | Education `ProgressController`; JWT, principal-scoped | `OverallProgressDto` | No direct consumer found | Compatibility self route; overall-progress subquery may use the per-user, 1-hour cache. |
 | `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | `progressService.getRecentActivities`; dashboard aggregate uses same service | Current recent-history API; no pagination; no endpoint cache. |
 | `GET /progress/learning-insights/:userId` | Education `ProgressController`; JWT plus explicit self-or-admin check | Quiz-attempt and activity summary from `AssessmentAnalyticsService` | `aiAnalyticsService.getLearningAnalytics` | Compatibility ID route; service caches under `user-learning:v2:<userId>`. |

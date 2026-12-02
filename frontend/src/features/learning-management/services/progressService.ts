@@ -27,6 +27,11 @@ import type {
 } from '@/shared/types/progressInterface';
 import { toast } from 'sonner';
 import { flashcardApi } from '@/features/assessment/services/flashcardApi';
+import {
+  mapAssessmentTrendData,
+  mapCourseProgressData,
+  mapFlashcardStats,
+} from './progressDataMappers';
 
 /**
  * Format error for logging - handles various error types
@@ -116,14 +121,9 @@ const asRecord = (value: unknown): UnknownRecord | undefined =>
 
 const normalizeDashboardActivity = (item: RawActivity): ProgressActivity => {
   const details = asRecord(item.details);
-  const metadata = asRecord(item.metadata);
-  const durationMinutes =
-    asNumber(item.durationMinutes) ??
-    (details
-      ? (asNumber(details.studyTimeDeltaMinutes) ?? asNumber(details.timeSpent))
-      : undefined) ??
-    (metadata ? asNumber(metadata.duration) : undefined);
   const score = asNumber(item.score) ?? (details ? asNumber(details.score) : undefined);
+  const association = (key: 'courseId' | 'unitId' | 'topicId'): string | undefined =>
+    asString(item[key], '') || (details ? asString(details[key], '') : '') || undefined;
 
   return {
     id: asString(item.id, '') || asString(item._id, '') || generateId(),
@@ -131,8 +131,10 @@ const normalizeDashboardActivity = (item: RawActivity): ProgressActivity => {
     title: asString(item.title, '') || asString(item.description, '') || 'Activity',
     date:
       asString(item.date, '') || asString(item.createdAt, '') || asString(item.timestamp, '') || '',
-    durationMinutes,
     score,
+    courseId: association('courseId'),
+    unitId: association('unitId'),
+    topicId: association('topicId'),
   };
 };
 
@@ -143,6 +145,8 @@ interface DashboardApiResponse {
   sectionStates?: Partial<Record<ProgressSection, ProgressSectionState>>;
   overview?: UnknownRecord;
   unavailableSections?: string[];
+  partialSections?: string[];
+  assessmentTrends?: unknown;
   streaks?: LearningStreakSummary | null;
   courses?: RawCourseProgress[];
   activities?: RawActivity[];
@@ -290,7 +294,6 @@ const progressService = {
 
       const overviewData = overviewRes;
       const activitiesData = activitiesRes;
-      const coursesData = Array.isArray(coursesRes) ? coursesRes : [];
       const achievementsData = achievementsRes;
       const peerData = peerRes;
       // streaksRes is the data
@@ -301,7 +304,17 @@ const progressService = {
           ? dashboardData.unavailableSections
           : []
       );
+      const backendPartial = new Set(
+        Array.isArray(dashboardData.partialSections)
+          ? dashboardData.partialSections
+          : []
+      );
       const serverSectionStates = dashboardData.sectionStates ?? {};
+      const courseMapping = mapCourseProgressData(coursesRes);
+      const assessmentTrendMapping = mapAssessmentTrendData(
+        dashboardData.assessmentTrends,
+      );
+      const flashcardStats = mapFlashcardStats(flashcardResult);
       const inferSectionState = (
         section: ProgressSection,
         value: unknown,
@@ -363,17 +376,20 @@ const progressService = {
       const dataWarnings = new Set(backendUnavailable);
       if (progressResult.status === 'rejected') dataWarnings.add('dashboard data');
       if (masteryResult.status === 'rejected') dataWarnings.add('mastery');
-      if (flashcardResult.status === 'rejected') dataWarnings.add('flashcards');
+      for (const section of backendPartial) dataWarnings.add(section);
 
       const sectionStates: Partial<Record<ProgressSection, ProgressSectionState>> = {
         overview: inferSectionState('overview', overviewData),
-        courses: inferSectionState('courses', coursesRes, 'courses'),
+        courses: backendUnavailable.has('courses')
+          ? 'unavailable'
+          : backendPartial.has('courses') || courseMapping.state === 'partial'
+            ? 'partial'
+            : courseMapping.state,
         enrolledUnits: inferSectionState('enrolledUnits', enrolledUnitsRes, 'enrolled units'),
         activities: inferSectionState('activities', activitiesData),
-        assessmentTrends: inferSectionState(
-          'assessmentTrends',
-          statsObj?.analyticsAvailable === false ? undefined : statsObj?.progressTrends,
-        ),
+        assessmentTrends: backendUnavailable.has('assessmentTrends')
+          ? 'unavailable'
+          : assessmentTrendMapping.state,
         studyTime: inferSectionState(
           'studyTime',
           typeof stats?.totalStudyTime === 'number' ? stats.totalStudyTime : undefined,
@@ -395,117 +411,17 @@ const progressService = {
               ? 'available'
               : 'empty',
         flashcards:
-          flashcardResult.status === 'rejected'
-            ? 'unavailable'
-            : flashcardResult.value.totalCards > 0
-              ? 'available'
-              : 'empty',
+          flashcardStats.status,
       };
       for (const [section, state] of Object.entries(sectionStates)) {
-        if (state === 'unavailable') dataWarnings.add(section);
+        if (state === 'unavailable' || state === 'partial') {
+          dataWarnings.add(section);
+        }
       }
 
-      // Map progressTrends to performanceTrends
-      interface RawTrend {
-        date?: string;
-        type?: string;
-        value?: number | string;
-      }
-      const rawTrends =
-        stats?.analyticsAvailable === false
-          ? []
-          : ((stats as unknown as Record<string, unknown>)['progressTrends'] as
-              RawTrend[] | undefined) || [];
-      const monthlyData = new Map<
-        string,
-        {
-          month: string;
-          totalScore: number;
-          scoreCount: number;
-          totalHours: number;
-          hoursCount: number;
-        }
-      >();
-
-      const getMonthBucket = (date: Date) => {
-        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        let bucket = monthlyData.get(key);
-        if (!bucket) {
-          bucket = {
-            month: date.toLocaleString('default', { month: 'short', year: '2-digit' }),
-            totalScore: 0,
-            scoreCount: 0,
-            totalHours: 0,
-            hoursCount: 0,
-          };
-          monthlyData.set(key, bucket);
-        }
-        return bucket;
-      };
-
-      rawTrends.forEach(trend => {
-        if (!trend || !trend.date) return;
-        const date = new Date(trend.date);
-        if (Number.isNaN(date.getTime())) return;
-        const bucket = getMonthBucket(date);
-        const value = Number(trend.value);
-        if (!Number.isFinite(value)) return;
-
-        // Aggregate based on trend type
-        const type = String(trend.type || '').toLowerCase();
-        if (['score', 'assessment', 'assessment_score', 'average_score'].includes(type)) {
-          bucket.totalScore += value;
-          bucket.scoreCount++;
-        } else if (['hours', 'study_time', 'study_duration'].includes(type)) {
-          bucket.totalHours += value;
-          bucket.hoursCount++;
-        }
-      });
-
-      const hasTrendMetrics = Array.from(monthlyData.values()).some(
-        month => month.scoreCount > 0 || month.hoursCount > 0
-      );
-      if (!hasTrendMetrics) {
-        monthlyData.clear();
-      }
-
-      const performanceTrends = Array.from(monthlyData.entries())
-        .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
-        .map(([, month]) => month)
-        .map(month => ({
-          month: month.month,
-          score: month.scoreCount > 0 ? Math.round(month.totalScore / month.scoreCount) : 0,
-          hours: Math.round(month.totalHours * 10) / 10,
-          scoreCount: month.scoreCount,
-          hoursCount: month.hoursCount,
-        }));
-
-      const courseProgress: CourseProgress[] = coursesData.flatMap(course => {
-        const courseId = asString(course.courseId, '') || asString(course.id, '');
-        if (!courseId) return [];
-        const progressPercentage =
-          asNumber(course.progressPercentage) ?? asNumber(course.progress);
-        if (progressPercentage === undefined || !Number.isFinite(progressPercentage)) {
-          return [];
-        }
-        return [
-          {
-            id: courseId,
-            title:
-              asString(course.title, '') || asString(course.courseName, '') || 'Untitled Course',
-            progressPercentage,
-            completed: course.completed === true || progressPercentage >= 100,
-            lastAccessedAt: asString(course.lastAccessedAt, '') || undefined,
-          },
-        ];
-      });
-      const overallProgress =
-        sectionStates.courses === 'unavailable' || courseProgress.length === 0
-          ? null
-          : Math.round(
-              courseProgress.reduce((total, course) => total + course.progressPercentage, 0) /
-                courseProgress.length
-            );
+      const courseProgress = courseMapping.courses;
+      const overallProgress = courseMapping.weightedProgress;
+      const performanceTrends = assessmentTrendMapping.trends;
       const weeklyProgress =
         sectionStates.weeklyStudyTime !== 'unavailable' &&
         Array.isArray(weeklyStudyTime)
@@ -522,7 +438,7 @@ const progressService = {
       const status: ProgressDashboardStatus =
         sectionStatesList.every(state => state === 'unavailable')
           ? 'unavailable'
-          : sectionStatesList.some(state => state === 'unavailable')
+          : sectionStatesList.some(state => state === 'unavailable' || state === 'partial')
             ? 'partial'
             : dashboardData.status === 'empty'
               ? 'empty'
@@ -628,25 +544,8 @@ const progressService = {
         weeklyProgress,
         studyGroups: [],
         flashcards: {
-          due:
-            flashcardResult.status === 'fulfilled'
-              ? flashcardResult.value.dueToday
-              : 0,
-          mastered:
-            flashcardResult.status === 'fulfilled'
-              ? flashcardResult.value.mastered
-              : 0,
-          learning:
-            flashcardResult.status === 'fulfilled'
-              ? flashcardResult.value.needsReview
-              : 0,
-          status:
-            flashcardResult.status === 'fulfilled'
-              ? flashcardResult.value.totalCards > 0
-                ? 'measured'
-                : 'empty'
-              : 'unavailable',
-          decks: [], // Decks would need another endpoint or mapping
+          ...flashcardStats,
+          decks: [],
           stats: undefined,
           cards: [],
         },
