@@ -13,19 +13,30 @@ export interface SearchHistoryItem {
 }
 
 class SearchHistoryService {
-  private readonly storageKey = 'medical_search_history';
+  private readonly legacyStorageKey = 'medical_search_history';
+  private readonly storageKeyPrefix = 'medical_search_history:';
   private readonly maxItems = SEARCH_CONFIG.MAX_SEARCH_HISTORY_ITEMS;
+
+  private getStorageKey(userId: string | null | undefined): string | null {
+    if (!userId) return null;
+    return `${this.storageKeyPrefix}${encodeURIComponent(userId)}`;
+  }
 
   /**
    * Get search history from localStorage
    */
-  getHistory(): SearchHistoryItem[] {
+  getHistory(userId: string | null | undefined): SearchHistoryItem[] {
+    const storageKey = this.getStorageKey(userId);
+    if (!storageKey || typeof window === 'undefined') return [];
     try {
-      const stored = localStorage.getItem(this.storageKey);
+      localStorage.removeItem(this.legacyStorageKey);
+      const stored = localStorage.getItem(storageKey);
       if (!stored) return [];
       const history = JSON.parse(stored) as SearchHistoryItem[];
       // Validate and filter expired entries
-      return history.filter(item => typeof item.query === 'string' && item.query.length > 0);
+      return Array.isArray(history)
+        ? history.filter(item => typeof item?.query === 'string' && item.query.length > 0)
+        : [];
     } catch (error) {
       console.error('Failed to get search history:', error);
       return [];
@@ -35,11 +46,22 @@ class SearchHistoryService {
   /**
    * Add item to search history
    */
-  addToHistory(query: string, type?: string, resultCount?: number): void {
-    if (!query || query.trim().length === 0) return;
+  addToHistory(
+    userId: string | null | undefined,
+    query: string,
+    type?: string,
+    resultCount?: number,
+  ): void {
+    const storageKey = this.getStorageKey(userId);
+    if (
+      !storageKey ||
+      typeof window === 'undefined' ||
+      !query ||
+      query.trim().length === 0
+    ) return;
 
     try {
-      let history = this.getHistory();
+      let history = this.getHistory(userId);
 
       // Remove duplicate (most recent version should be at top)
       history = history.filter(item => item.query.toLowerCase() !== query.toLowerCase());
@@ -55,7 +77,7 @@ class SearchHistoryService {
       // Limit to max items
       history = history.slice(0, this.maxItems);
 
-      localStorage.setItem(this.storageKey, JSON.stringify(history));
+      localStorage.setItem(storageKey, JSON.stringify(history));
     } catch (error) {
       console.error('Failed to add to search history:', error);
     }
@@ -64,12 +86,14 @@ class SearchHistoryService {
   /**
    * Remove item from history
    */
-  removeFromHistory(query: string): void {
+  removeFromHistory(userId: string | null | undefined, query: string): void {
+    const storageKey = this.getStorageKey(userId);
+    if (!storageKey) return;
     try {
-      const history = this.getHistory().filter(
+      const history = this.getHistory(userId).filter(
         item => item.query.toLowerCase() !== query.toLowerCase()
       );
-      localStorage.setItem(this.storageKey, JSON.stringify(history));
+      localStorage.setItem(storageKey, JSON.stringify(history));
     } catch (error) {
       console.error('Failed to remove from search history:', error);
     }
@@ -78,9 +102,11 @@ class SearchHistoryService {
   /**
    * Clear all search history
    */
-  clearHistory(): void {
+  clearHistory(userId: string | null | undefined): void {
+    const storageKey = this.getStorageKey(userId);
+    if (!storageKey) return;
     try {
-      localStorage.removeItem(this.storageKey);
+      localStorage.removeItem(storageKey);
     } catch (error) {
       console.error('Failed to clear search history:', error);
     }
@@ -89,16 +115,16 @@ class SearchHistoryService {
   /**
    * Get recent searches
    */
-  getRecentSearches(limit: number = 5): SearchHistoryItem[] {
-    return this.getHistory().slice(0, limit);
+  getRecentSearches(userId: string | null | undefined, limit: number = 5): SearchHistoryItem[] {
+    return this.getHistory(userId).slice(0, limit);
   }
 
   /**
    * Search history items by query (case-insensitive)
    */
-  searchHistory(query: string): SearchHistoryItem[] {
+  searchHistory(userId: string | null | undefined, query: string): SearchHistoryItem[] {
     const lowerQuery = query.toLowerCase();
-    return this.getHistory().filter(item =>
+    return this.getHistory(userId).filter(item =>
       item.query.toLowerCase().includes(lowerQuery)
     );
   }

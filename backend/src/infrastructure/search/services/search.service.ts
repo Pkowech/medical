@@ -249,6 +249,12 @@ export class SearchService {
               m.user_id = $${userParamIdx}
               OR EXISTS (SELECT 1 FROM material_shares ms
                 WHERE ms.material_id = m.id AND ms.user_id = $${userParamIdx})
+              OR EXISTS (SELECT 1 FROM material_folders mf
+                WHERE mf.id = m.folder_id
+                  AND (mf.owner_id = $${userParamIdx}
+                    OR EXISTS (SELECT 1 FROM material_folder_shares mfs
+                      WHERE mfs.folder_id = mf.id
+                        AND mfs.user_id = $${userParamIdx})))
               OR (
                 COALESCE(m.metadata->>'shareWithCourse', 'true') <> 'false'
                 AND EXISTS (SELECT 1 FROM course_enrollments ce
@@ -256,14 +262,18 @@ export class SearchService {
                   WHERE ce.user_id = $${userParamIdx}
                     AND ce.status IN ('active', 'completed')
                     AND ce.course_id = COALESCE(m.course_id,
-                      (SELECT u.course_id FROM units u WHERE u.id = m.unit_id))
+                      (SELECT u.course_id FROM units u WHERE u.id = m.unit_id),
+                      (SELECT u.course_id FROM topics t
+                        JOIN units u ON u.id = t.unit_id WHERE t.id = m.topic_id))
                     AND c.status = 'published')
               )
               OR EXISTS (SELECT 1 FROM courses c
                 LEFT JOIN course_instructors ci
                   ON ci.course_id = c.id AND ci.user_id = $${userParamIdx}
                 WHERE c.id = COALESCE(m.course_id,
-                  (SELECT u.course_id FROM units u WHERE u.id = m.unit_id))
+                  (SELECT u.course_id FROM units u WHERE u.id = m.unit_id),
+                  (SELECT u.course_id FROM topics t
+                    JOIN units u ON u.id = t.unit_id WHERE t.id = m.topic_id))
                   AND c.status = 'published'
                   AND (c.created_by_id = $${userParamIdx} OR ci.id IS NOT NULL))
               OR (m.user_id IS NULL AND m.course_id IS NULL

@@ -302,42 +302,35 @@ export class GlobalSearchSyncService implements OnModuleInit {
           !material ||
           material.status !== 'published' ||
           material.archivedAt ||
-          material.withdrawnAt ||
-          material.course?.status === 'draft' ||
-          material.course?.status === 'archived' ||
-          material.unit?.isPublished === false ||
-          material.unit?.course.status !== undefined &&
-            material.unit.course.status !== 'published' ||
-          material.topic?.status !== undefined &&
-            material.topic.status !== 'published' ||
-          material.topic?.unit.isPublished === false ||
-          material.topic?.unit.course.status !== undefined &&
-            material.topic.unit.course.status !== 'published'
+          material.withdrawnAt
         ) {
           return null;
         }
+        if (
+          (material.course && material.course.status !== 'published') ||
+          (material.unit &&
+            (!material.unit.isPublished ||
+              material.unit.course.status !== 'published')) ||
+          (material.topic &&
+            (material.topic.status !== 'published' ||
+              !material.topic.unit.isPublished ||
+              material.topic.unit.course.status !== 'published'))
+        ) {
+          return null;
+        }
+        const courseId =
+          material.courseId ?? material.unit?.courseId ?? material.topic?.unit.courseId;
+        const unitId = material.unitId ?? material.unit?.id ?? material.topic?.unit.id;
+        const topicId = material.topicId ?? material.topic?.id;
         return {
           title: material.title,
           description: material.description,
           content: this.limitContent(material.content),
           tags: material.tags,
           metadata: {
-            ...(material.courseId || material.unit?.courseId || material.topic?.unit.courseId
-              ? {
-                  courseId:
-                    material.courseId ??
-                    material.unit?.courseId ??
-                    material.topic?.unit.courseId!,
-                }
-              : {}),
-            ...(material.unitId || material.unit?.id || material.topic?.unit.id
-              ? {
-                  unitId: material.unitId ?? material.unit?.id ?? material.topic?.unit.id!,
-                }
-              : {}),
-            ...(material.topicId || material.topic?.id
-              ? { topicId: material.topicId ?? material.topic?.id! }
-              : {}),
+            ...(courseId ? { courseId } : {}),
+            ...(unitId ? { unitId } : {}),
+            ...(topicId ? { topicId } : {}),
           },
           updatedAt: material.updatedAt,
         };

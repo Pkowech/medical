@@ -26,13 +26,8 @@ export const SEARCH_CONFIG = {
   RETRY_DELAY_MS: 1000,
   RETRY_BACKOFF_MULTIPLIER: 2,
   
-  // Cache settings
-  CACHE_TTL_MS: 5 * 60 * 1000, // 5 minutes
-  CACHE_MAX_SIZE: 50, // Max number of cached searches
-  
   // Search history
   MAX_SEARCH_HISTORY_ITEMS: 10,
-  SEARCH_HISTORY_STORAGE_KEY: 'medical_search_history',
   
   // Analytics
   TRACK_SEARCH_ANALYTICS: true,
@@ -72,22 +67,9 @@ export const SEARCH_RESULT_TYPES = {
   UNIT: 'unit',
   TOPIC: 'topic',
   QUIZ: 'quiz',
-  USER: 'user',
 } as const;
 
 export type SearchResultType = typeof SEARCH_RESULT_TYPES[keyof typeof SEARCH_RESULT_TYPES];
-
-/**
- * Type-to-route mapping for navigation
- */
-export const SEARCH_RESULT_ROUTES: Record<SearchResultType, string> = {
-  course: '/courses',
-  material: '/materials',
-  unit: '/units',
-  topic: '/topics',
-  quiz: '/assessment',
-  user: '/profile',
-};
 
 /**
  * Result type badge colors for UI
@@ -98,7 +80,6 @@ export const SEARCH_RESULT_COLORS: Record<SearchResultType, { bg: string; text: 
   unit: { bg: 'bg-purple-100', text: 'text-purple-700' },
   topic: { bg: 'bg-pink-100', text: 'text-pink-700' },
   quiz: { bg: 'bg-purple-100', text: 'text-purple-700' },
-  user: { bg: 'bg-muted', text: 'text-muted-foreground' },
 };
 
 /**

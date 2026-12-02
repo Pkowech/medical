@@ -7,6 +7,7 @@ import { AlertCircle, RotateCcw, Search as SearchIcon, X } from 'lucide-react';
 import { formatSearchMetrics, getRelevanceLevel, getRelevanceColorClasses, isRetryableError } from '@/features/search/utils/searchUtils';
 import { sanitizeHtml } from '@/lib/utils/sanitizeHtml';
 import { SEARCH_CONFIG } from '@/features/search/config/searchConfig';
+import { getSearchResultHref } from '@/features/search/utils/searchRoutes';
 
 interface SearchResultsProps {
   initialQuery?: string;
@@ -84,7 +85,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
           <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Filter by type</h2>
             <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-              {['all', 'course', 'unit', 'topic', 'material', 'quiz', 'user'].map((f) => (
+              {['all', 'course', 'unit', 'topic', 'material', 'quiz'].map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -194,6 +195,8 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
               <p>
                 {isSearchPending ? (
                   'Searching...'
+                ) : error ? (
+                  'Search unavailable'
                 ) : queryIsLongEnough ? (
                   <>
                     {total === 0 ? 'No results' : `Showing ${results.length} of ${total} results`}
@@ -223,12 +226,8 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
             )}
 
             {queryIsLongEnough && !isSearchPending && results.map((r, idx) => {
-              let href = `/profile/${r.id}`;
-              if (r.type === 'course') href = `/courses/${r.id}`;
-              else if (r.type === 'material') href = `/materials/${r.id}`;
-              else if (r.type === 'unit') href = `/units/${r.id}`;
-              else if (r.type === 'topic') href = `/topics/${r.id}`;
-              else if (r.type === 'quiz') href = '/assessment';
+              const href = getSearchResultHref(r);
+              if (!href) return null;
 
               const relevanceLevel = getRelevanceLevel(r.relevance);
               const relevanceColors = getRelevanceColorClasses(r.relevance);
@@ -322,7 +321,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                 <button
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="px-3 py-1 border rounded disabled:opacity-50"
+                  className="min-h-11 min-w-20 rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
                   aria-label="Previous page"
                 >
                   Prev
@@ -330,7 +329,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                 <button
                   onClick={() => setPage(p => Math.min(Math.ceil(total / limit), p + 1))}
                   disabled={page >= Math.ceil(total / limit)}
-                  className="px-3 py-1 border rounded disabled:opacity-50"
+                  className="min-h-11 min-w-20 rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
                   aria-label="Next page"
                 >
                   Next

@@ -1133,6 +1133,7 @@ export class CoursesService {
       }
 
       await this.prisma.course.delete({ where: { id } });
+      await this.searchSync.syncEntity('course', id);
       await this.clearCache(existingCourse);
       this.logger.log('Course deleted successfully', { courseId: id, userId });
       return { message: 'Course deleted successfully' };

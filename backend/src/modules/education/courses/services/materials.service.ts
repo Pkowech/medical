@@ -819,6 +819,7 @@ export class MaterialsService {
       }
 
       await this.prisma.material.delete({ where: { id } });
+      await this.searchSync.syncEntity('material', id);
       this.logger.log('Material deleted', { materialId: id, userId });
     } catch (error) {
       handleServiceError(error, this.logger, 'remove');

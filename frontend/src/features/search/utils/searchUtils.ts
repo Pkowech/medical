@@ -4,16 +4,7 @@
  */
 
 import { sanitizeHtml } from '@/lib/utils/sanitizeHtml';
-import { SEARCH_RESULT_ROUTES, SEARCH_RESULT_COLORS, SearchResultType } from '../config/searchConfig';
-
-/**
- * Get navigation URL for a search result
- */
-export function getSearchResultRoute(type: string, id: string): string {
-  const baseRoute = SEARCH_RESULT_ROUTES[type as SearchResultType] || '/';
-  if (type === 'quiz') return baseRoute;
-  return `${baseRoute}/${id}`;
-}
+import { SEARCH_RESULT_COLORS, SearchResultType } from '../config/searchConfig';
 
 /**
  * Get badge colors for a search result type
@@ -175,16 +166,6 @@ export function getKeyboardShortcut(event: KeyboardEvent): string | null {
 export function matchesKeyboardShortcut(event: KeyboardEvent, targets: readonly string[]): boolean {
   const shortcut = getKeyboardShortcut(event);
   return shortcut ? targets.includes(shortcut) : false;
-}
-
-/**
- * Generate search history key for localStorage
- */
-export function getSearchHistoryKey(userId?: string): string {
-  if (userId) {
-    return `search_history_${userId}`;
-  }
-  return 'search_history';
 }
 
 /**

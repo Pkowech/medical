@@ -8,6 +8,7 @@ import { Prisma, Topic } from '@prisma/client';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { FtsUtils } from '#common/utils/fts.utils';
 import { Role } from '#modules/auth/constants/role.constants';
+import { GlobalSearchSyncService } from '../../../../infrastructure/search/services/global-search-sync.service';
 
 export interface TopicMutationInput {
   unitId?: string;
@@ -26,7 +27,10 @@ type TopicWithTitle = Topic & { title: string };
 
 @Injectable()
 export class TopicsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly searchSync: GlobalSearchSyncService,
+  ) {}
 
   private async canManageCourseById(
     courseId: string,
@@ -311,6 +315,7 @@ export class TopicsService {
     });
 
     await FtsUtils.updateFtsVector(this.prisma, 'topics', topic.id);
+    await this.searchSync.syncEntity('topic', topic.id);
     return this.toResponse(topic);
   }
 
@@ -348,6 +353,7 @@ export class TopicsService {
     });
 
     await FtsUtils.updateFtsVector(this.prisma, 'topics', topic.id);
+    await this.searchSync.syncEntity('topic', topic.id);
     return this.toResponse(topic);
   }
 
@@ -412,5 +418,6 @@ export class TopicsService {
       }
       throw error;
     }
+    await this.searchSync.syncEntity('topic', id);
   }
 }

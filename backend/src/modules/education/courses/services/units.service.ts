@@ -790,6 +790,7 @@ export class UnitsService {
       });
 
       await this.clearCacheForUnit(existingUnit);
+      await this.searchSync.syncEntity('unit', id);
       this.logger.log('Unit deleted successfully', { unitId: id, userId });
       return { message: 'Unit deleted successfully' };
     } catch (error) {

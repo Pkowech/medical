@@ -1,12 +1,12 @@
 import { useCallback, useState, useRef, useEffect } from 'react';
 import { SearchError, searchEntities } from '../services/searchService';
 import { SEARCH_CONFIG } from '../config/searchConfig';
+import { useAuthStore } from '@/features/auth/store/useAuthStore';
 
 export interface SearchMetrics {
   queryTime: number;
   totalTime: number;
   resultCount: number;
-  cacheHit?: boolean;
   retryAttempts?: number;
 }
 
@@ -71,8 +71,10 @@ export function useSearch(): UseSearchReturn {
   // Metrics state
   const [metrics, setMetrics] = useState<SearchMetrics | null>(null);
 
-  // Refs for cleanup and retry logic
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
+  const userIdRef = useRef(userId);
   const lastSearchParamsRef = useRef<SearchParams | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -88,13 +90,14 @@ export function useSearch(): UseSearchReturn {
       contextType?: string,
       contextId?: string
     ) => {
-      // Abort previous request
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
+      const requestId = ++requestIdRef.current;
+      abortRef.current?.abort();
+      abortRef.current = null;
 
       // Clear empty or too-short queries
       if (!query || query.trim().length < SEARCH_CONFIG.MIN_QUERY_LENGTH) {
+        lastSearchParamsRef.current = null;
+        setLoading(false);
         setResults([]);
         setTotal(0);
         setFacets({});
@@ -122,7 +125,9 @@ export function useSearch(): UseSearchReturn {
           limit,
           courseContextId: contextId,
           contextType,
-        });
+        }, { signal: ctrl.signal });
+
+        if (ctrl.signal.aborted || requestId !== requestIdRef.current) return;
 
         // Process response
         setResults((response.results || []) as SearchResult[]);
@@ -141,7 +146,7 @@ export function useSearch(): UseSearchReturn {
 
         // Track search analytics (non-blocking)
         trackSearchAnalytics({
-          query,
+          queryLength: query.length,
           type,
           resultCount: response.results?.length || 0,
           totalFound: response.total || 0,
@@ -153,7 +158,7 @@ export function useSearch(): UseSearchReturn {
         });
       } catch (err: unknown) {
         // Handle abort signal
-        if (err instanceof Error && err.name === 'AbortError') {
+        if (ctrl.signal.aborted || requestId !== requestIdRef.current) {
           return;
         }
 
@@ -182,7 +187,10 @@ export function useSearch(): UseSearchReturn {
         setFacets({});
         console.error('Search error:', err);
       } finally {
-        setLoading(false);
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+          abortRef.current = null;
+        }
       }
     },
     []
@@ -203,6 +211,9 @@ export function useSearch(): UseSearchReturn {
    * Clear current search and errors
    */
   const clearSearch = useCallback(() => {
+    requestIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
     setResults([]);
     setTotal(0);
     setFacets({});
@@ -210,11 +221,25 @@ export function useSearch(): UseSearchReturn {
     setSynonymsMatched([]);
     setError(null);
     setMetrics(null);
-    if (abortRef.current) {
-      abortRef.current.abort();
-    }
     lastSearchParamsRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (userIdRef.current === userId) return;
+    userIdRef.current = userId;
+    requestIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    lastSearchParamsRef.current = null;
+    setResults([]);
+    setTotal(0);
+    setFacets({});
+    setExpandedQuery(undefined);
+    setSynonymsMatched([]);
+    setLoading(false);
+    setError(null);
+    setMetrics(null);
+  }, [userId]);
 
   /**
    * Cleanup on unmount
@@ -249,7 +274,7 @@ export function useSearch(): UseSearchReturn {
  * Track search analytics (non-blocking)
  */
 async function trackSearchAnalytics(data: {
-  query: string;
+  queryLength: number;
   type: string;
   resultCount: number;
   totalFound: number;
@@ -260,10 +285,11 @@ async function trackSearchAnalytics(data: {
   }
 
   try {
-    // This would integrate with your analytics service
-    // For now, just log to console in development
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Search analytics:', data);
+      console.warn('Search analytics:', {
+        ...data,
+        queryLength: data.queryLength,
+      });
     }
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {

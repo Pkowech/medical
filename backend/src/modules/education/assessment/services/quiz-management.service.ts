@@ -772,6 +772,7 @@ export class QuizManagementService {
       existingQuiz.topicId ? [existingQuiz.topicId] : [],
       [id],
     );
+    await this.searchSync.syncEntity('quiz', id);
     this.logger.log(`Deleted quiz ${id} by user ${creatorId}`);
   }
 }
