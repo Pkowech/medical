@@ -91,7 +91,8 @@ class FlashcardApiService {
     if (filters.unitId) params.set('unitId', filters.unitId);
     if (filters.topicId) params.set('topicId', filters.topicId);
     const query = params.toString();
-    const response = await api.get(`/flashcards/due/${userId}${query ? `?${query}` : ''}`);
+    void userId;
+    const response = await api.get(`/flashcards/due/me${query ? `?${query}` : ''}`);
     return response.data as UserFlashcardProgress[];
   }
 
@@ -136,7 +137,7 @@ class FlashcardApiService {
     if (filters.unitId) params.set('unitId', filters.unitId);
     if (filters.topicId) params.set('topicId', filters.topicId);
     const query = params.toString();
-    const response = await api.get(`/flashcards/overview/${userId}${query ? `?${query}` : ''}`);
+    const response = await api.get(`/flashcards/overview/me${query ? `?${query}` : ''}`);
     return response.data as CardStats;
   }
 

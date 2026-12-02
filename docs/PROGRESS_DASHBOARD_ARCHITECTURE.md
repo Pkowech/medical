@@ -30,3 +30,15 @@ Admin system-overview dependencies are not used by learner analytics.
 The workspace requires loading skeletons, explicit unavailable sections,
 retry behavior, accessible charts, empty states, and no silent conversion of
 missing evidence into zero.
+
+## Implemented data boundaries
+
+- Topic mastery is sourced from the `/blueprint/mastery/me` topic-level contract.
+- Flashcard counts are sourced from `/flashcards/overview/me`, not BKT values.
+- Study trends use the dashboard's study-session aggregate and are unavailable
+  instead of reconstructed from recent activity durations.
+- Streaks use the dashboard `streaks` response and are unavailable when that
+  section is rejected.
+- Peer comparison is omitted rather than filled with fabricated zero values.
+- Overview no longer embeds Goals, Spaced Repetition, or recommendation widgets.
+- `/analytics` redirects to `/progress`.

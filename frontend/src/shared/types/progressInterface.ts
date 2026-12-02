@@ -133,11 +133,11 @@ export interface DetailedCourseProgress {
  * Aggregated statistics derived from user's learning progress
  */
 export interface ProgressStats {
-  overallProgress: number;
-  coursesCompleted: number;
-  totalCourses: number;
-  streak: number;
-  lastActivity: string | null;
+  overallProgress: number | null;
+  coursesCompleted?: number;
+  totalCourses?: number;
+  streak?: number;
+  lastActivity?: string | null;
   totalSessions?: number;
   totalTime?: number;
   totalStudyTime?: number;
@@ -153,6 +153,20 @@ export interface LearningStreakSummary {
   currentStreak: number;
   longestStreak: number;
   lastActivityDate: string | null;
+}
+
+export interface MasteryTopic {
+  topicId: string;
+  topicName: string;
+  courseId: string | null;
+  courseName: string | null;
+  unitId: string | null;
+  unitName: string | null;
+  pKnown: number;
+  evidenceCount: number;
+  evidenceSufficiency:
+    'no_evidence' | 'insufficient_evidence' | 'sufficient_evidence';
+  lastEvidenceAt: string | null;
 }
 
 /**
@@ -298,6 +312,7 @@ export interface FlashcardStats {
   due: number;
   mastered: number;
   learning: number;
+  status: 'measured' | 'unavailable';
   decks?: FlashcardDeck[];
   cards?: FlashcardCard[];
   stats?: FlashcardStatistics;
@@ -414,7 +429,8 @@ export interface Specialization {
  * Master interface combining all progress-related information
  */
 export interface ProgressData {
-  overallProgress: number;
+  overallProgress: number | null;
+  masteryTopics?: MasteryTopic[];
   dataWarnings?: string[];
   dailyStreak?: number;
   weeklyStudyMinutes?: number;

@@ -69,7 +69,7 @@ export class BlueprintController {
   @Get('mastery/me')
   @ApiOperation({ summary: 'Get topic mastery levels for the authenticated user' })
   async getMyMastery(@Request() req: any) {
-    return this.analyticsService.getMastery(req.user.id);
+    return this.analyticsService.getTopicMastery(req.user.id);
   }
 
   @Get('mastery/:userId')

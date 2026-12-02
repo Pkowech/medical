@@ -1938,6 +1938,67 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     }
   }
 
+  async getTopicMastery(userId: string): Promise<
+    Array<{
+      topicId: string;
+      topicName: string;
+      courseId: string | null;
+      courseName: string | null;
+      unitId: string | null;
+      unitName: string | null;
+      pKnown: number;
+      evidenceCount: number;
+      evidenceSufficiency:
+        'no_evidence' | 'insufficient_evidence' | 'sufficient_evidence';
+      lastEvidenceAt: Date | null;
+    }>
+  > {
+    const states = await this.prisma.userSkillState.findMany({
+      where: { userId },
+      include: {
+        skill: {
+          select: {
+            id: true,
+            name: true,
+            unitId: true,
+            unit: {
+              select: {
+                id: true,
+                name: true,
+                title: true,
+                courseId: true,
+                course: { select: { id: true, title: true, name: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ pKnown: 'asc' }, { lastUpdated: 'desc' }],
+    });
+
+    return states.map((state) => {
+      const evidenceCount = state.attempts;
+      return {
+        topicId: state.skillId,
+        topicName: state.skill.name,
+        courseId: state.skill.unit.courseId ?? null,
+        courseName:
+          state.skill.unit.course.title ?? state.skill.unit.course.name ?? null,
+        unitId: state.skill.unitId,
+        unitName: state.skill.unit.title ?? state.skill.unit.name,
+        pKnown: state.pKnown,
+        evidenceCount,
+        evidenceSufficiency:
+          evidenceCount <= 0
+            ? 'no_evidence'
+            : evidenceCount < 3
+              ? 'insufficient_evidence'
+              : 'sufficient_evidence',
+        lastEvidenceAt: evidenceCount > 0 ? state.lastUpdated : null,
+      };
+    });
+  }
+
   /**
    * Get spaced repetition (flashcard) statistics for a user.
    * Proxies to Rust SpacedRepetitionAnalytics.get_user_stats()

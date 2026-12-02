@@ -37,6 +37,20 @@ export class FlashcardsController {
     return this.flashcardsService.createFlashcard(currentUser.id, dto);
   }
 
+  @Get('due/me')
+  async getMyDueCards(
+    @Query('courseId') courseId: string | undefined,
+    @Query('unitId') unitId: string | undefined,
+    @Query('topicId') topicId: string | undefined,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.schedulingService.getDueCards(currentUser.id, {
+      courseId,
+      unitId,
+      topicId,
+    });
+  }
+
   @Get('due/:userId')
   async getDueCards(
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -94,6 +108,20 @@ export class FlashcardsController {
       currentUser.id,
       idempotencyKey,
     );
+  }
+
+  @Get('overview/me')
+  async getMyCardStats(
+    @Query('courseId') courseId: string | undefined,
+    @Query('unitId') unitId: string | undefined,
+    @Query('topicId') topicId: string | undefined,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.schedulingService.getCardStats(currentUser.id, {
+      courseId,
+      unitId,
+      topicId,
+    });
   }
 
   @Get('overview/:userId')

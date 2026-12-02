@@ -9,8 +9,23 @@ const ProgressExport = ({ progressData, analytics }: { progressData?: ProgressDa
       schema: 'medtrack-progress-export',
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
-      progress: progressData ?? null,
-      analytics: analytics ?? null,
+      status: progressData ? 'partial' : 'unavailable',
+      progress: progressData
+        ? {
+            overallProgress: progressData.overallProgress,
+            coursesCompleted: progressData.coursesCompleted,
+            totalCourses: progressData.totalCourses,
+            streak: progressData.streak,
+            studyHours: progressData.stats?.studyHours,
+            courseProgress: progressData.courseProgress,
+            recentActivities: progressData.recentActivities,
+            achievements: progressData.achievements,
+            upcomingDeadlines: progressData.upcomingDeadlines,
+            masteryTopics: progressData.masteryTopics,
+            dataWarnings: progressData.dataWarnings,
+          }
+        : null,
+      analytics: analytics ?? undefined,
     };
     const filename = `progress-dashboard-${new Date().toISOString().slice(0,10)}.json`;
     downloadJson(payload, filename);

@@ -12,9 +12,6 @@ import { useSession } from 'next-auth/react';
 import CourseProgressList from '@/features/learning-management/components/progress/CourseProgressList';
 import ActivitiesList from '@/features/learning-management/components/progress/ActivitiesList';
 import AchievementsList from '@/features/learning-management/components/progress/AchievementsList';
-import { RecommendationsWidget } from '@/features/learning-management/components/RecommendationsWidget';
-import { SpacedRepetitionWidget } from '@/features/assessment/components/SpacedRepetitionWidget';
-import { GoalsProgressWidget } from '@/features/learning-management/components/goals/goals-progress-widget';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import progressService from '@/features/learning-management/services/progressService';
 import { StatCard } from '@/shared/components/ui/StatCard';
@@ -265,7 +262,13 @@ export const ProgressDashboard = () => {
         <StatCard
           icon={Target}
           title="Overall Progress"
-          value={`${Math.round(progressData?.overallProgress || 0)}%`}
+          value={
+            progressData?.overallProgress === null
+              ? 'Unavailable'
+              : typeof progressData?.overallProgress === 'number'
+                ? `${Math.round(progressData.overallProgress)}%`
+                : 'Unavailable'
+          }
           subtitle={`${progressData?.coursesCompleted || 0}/${progressData?.totalCourses || 0} Courses`}
           colorClass="bg-indigo-600"
         />
@@ -285,37 +288,19 @@ export const ProgressDashboard = () => {
         />
       </div>
 
-      {/* Recommendations & Spaced Repetition & Learning Goals Section */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 h-full">
-            <RecommendationsWidget />
-            <SpacedRepetitionWidget />
-          </div>
-        </div>
-        <GoalsProgressWidget />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle>Assessment Scores by Month</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Goals</CardTitle></CardHeader>
           <CardContent>
-            {assessmentTrends.length > 0
-              ? <LineChart data={assessmentChartData} height={260} />
-              : <p className="py-8 text-center text-sm text-muted-foreground">No assessment trend data available.</p>}
+            <p className="mb-3 text-sm text-muted-foreground">Review active goals and academic milestones in the owning workspace.</p>
+            <a className="text-sm font-medium underline" href="/study-planner/goals">Open Learning Goals</a>
           </CardContent>
         </Card>
-
         <Card>
-          <CardHeader>
-            <CardTitle>Study Hours by Month</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Practice</CardTitle></CardHeader>
           <CardContent>
-            {studyTimeTrends.length > 0
-              ? <BarChart data={studyTimeChartData} height={260} />
-              : <p className="py-8 text-center text-sm text-muted-foreground">No study-time trend data available.</p>}
+            <p className="mb-3 text-sm text-muted-foreground">Practice and flashcard scheduling remain dedicated assessment tools.</p>
+            <a className="text-sm font-medium underline" href="/flashcards">Open Flashcards</a>
           </CardContent>
         </Card>
       </div>
@@ -348,21 +333,47 @@ export const ProgressDashboard = () => {
         </TabsContent>
 
         <TabsContent value="mastery" className="mt-0 space-y-6">
-          {attentionChains.length > 0 ? (
+          {(progressData?.dataWarnings ?? []).includes('mastery data') ? (
             <Card>
               <CardHeader>
-                <CardTitle>Knowledge Gaps and Prerequisite Risks</CardTitle>
+                <CardTitle>Mastery analytics unavailable</CardTitle>
               </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">The knowledge estimate service could not be reached.</p>
+              </CardContent>
+            </Card>
+          ) : progressData?.masteryTopics && progressData.masteryTopics.length > 0 ? (
+            <Card>
+              <CardHeader><CardTitle>Topic mastery estimates</CardTitle></CardHeader>
               <CardContent className="space-y-3">
-                {attentionChains.map(chain => (
-                  <div key={chain.weakTopic.id} className="rounded-lg border p-3">
-                    <p className="font-semibold">{chain.weakTopic.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Estimated knowledge: {(chain.weakTopic.pKnown * 100).toFixed(0)}%.
-                      This is an evidence-based BKT estimate, not a direct test score.
-                    </p>
-                  </div>
-                ))}
+                {progressData.masteryTopics.map(topic => {
+                  const evidenceLabel =
+                    topic.evidenceSufficiency === 'no_evidence'
+                      ? 'No evidence'
+                      : topic.evidenceSufficiency === 'insufficient_evidence'
+                        ? 'Insufficient evidence'
+                        : topic.pKnown >= 0.7
+                          ? 'Strong estimated knowledge'
+                          : 'Developing knowledge';
+                  return (
+                    <div key={topic.topicId} className="rounded-lg border p-3">
+                      <p className="font-semibold">{topic.topicName}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {[topic.courseName, topic.unitName].filter(Boolean).join(' / ') || 'Course context unavailable'}
+                      </p>
+                      <p className="mt-1 text-sm">
+                        {topic.evidenceSufficiency === 'no_evidence'
+                          ? 'No estimated knowledge is available.'
+                          : `Estimated knowledge: ${(topic.pKnown * 100).toFixed(0)}%`}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {evidenceLabel} · Evidence: {topic.evidenceCount}
+                        {topic.lastEvidenceAt ? ` · Last evidence: ${new Date(topic.lastEvidenceAt).toLocaleDateString()}` : ''}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">This is a probabilistic BKT estimate, not a direct examination score.</p>
+                    </div>
+                  );
+                })}
               </CardContent>
             </Card>
           ) : (

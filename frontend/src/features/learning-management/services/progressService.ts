@@ -20,8 +20,10 @@ import type {
   RecommendedPathSummary,
   ExtendedProgressStats,
   LearningStreakSummary,
+  MasteryTopic,
 } from '@/shared/types/progressInterface';
 import { toast } from 'sonner';
+import { flashcardApi } from '@/features/assessment/services/flashcardApi';
 
 /**
  * Format error for logging - handles various error types
@@ -136,6 +138,7 @@ const generateId = (): string => `${Math.random().toString(36).slice(2)}${Date.n
 interface DashboardApiResponse {
   overview?: UnknownRecord;
   unavailableSections?: string[];
+  streaks?: LearningStreakSummary | null;
   courses?: RawCourseProgress[];
   activities?: RawActivity[];
   weeklyStudyTime?: Array<{ date: string; minutes: number }> | null;
@@ -247,12 +250,10 @@ const progressService = {
   async getAllProgressData(userId: string): Promise<ProgressData> {
     try {
       void userId;
-      // Fetch aggregated data + mastery data in parallel (2 requests instead of 8)
-      // Use allSettled to ensure that even if one endpoint (e.g. gRPC-backed mastery) fails,
-      // the dashboard can still render with the remaining data.
-      const [progressResult, masteryResult] = await Promise.allSettled([
+      const [progressResult, masteryResult, flashcardResult] = await Promise.allSettled([
         api.get<DashboardApiResponse>('/progress/dashboard/me'),
-        api.get<Record<string, number>>('/blueprint/mastery/me'),
+        api.get<MasteryTopic[]>('/blueprint/mastery/me'),
+        flashcardApi.getCardStats(userId),
       ]);
 
       const dashboardRes = progressResult.status === 'fulfilled' ? progressResult.value : null;
@@ -272,14 +273,13 @@ const progressService = {
         activities: activitiesRes,
         achievements: achievementsRes,
         peerComparison: peerRes,
+        streaks: streaksRes,
         deadlines: deadlinesRes,
         dueReviews: dueReviewsRes,
         enrolledUnits: enrolledUnitsRes,
+        unavailableSections,
+        weeklyStudyTime,
       } = dashboardData;
-
-      // Compatibility wrapping to match previous structure expectations (where each was an Axios response or null)
-      // Actually, we can just extract the data directly since getDashboardData returns the *data* directly, not Axios responses.
-      // Wait, `dashboardRes` IS an Axios response. `dashboardRes.data` contains the object associated.
 
       const overviewData = overviewRes;
       const activitiesData = activitiesRes;
@@ -301,22 +301,19 @@ const progressService = {
         }
       }
 
-      const stats: ExtendedProgressStats = statsObj
-        ? (statsObj as unknown as ExtendedProgressStats)
-        : {
-            overallProgress: 0,
-            coursesCompleted: 0,
-            totalCourses: 0,
-            streak: 0,
-            lastActivity: null,
-          };
-      // Support different streak field names returned by backend
-      const statsRecord = stats as unknown as UnknownRecord;
-      stats.streak =
-        stats.streak ??
-        (statsRecord['streakDays'] as number | undefined) ??
-        (statsRecord['currentStreak'] as number | undefined) ??
-        0;
+      const stats: ExtendedProgressStats | undefined =
+        statsObj
+          ? (statsObj as unknown as ExtendedProgressStats)
+          : undefined;
+      const streakUnavailable =
+        !streaksRes ||
+        unavailableSections?.includes('streaks');
+      const streak =
+        streakUnavailable
+          ? undefined
+          : typeof streaksRes.currentStreak === 'number'
+            ? streaksRes.currentStreak
+            : undefined;
 
       const enrolledUnitsRaw: UnknownRecord[] = Array.isArray(enrolledUnitsRes)
         ? (enrolledUnitsRes as UnknownRecord[])
@@ -328,7 +325,9 @@ const progressService = {
         ? (achievementsData as Achievement[])
         : [];
       const dueReviews = Array.isArray(dueReviewsData) ? (dueReviewsData as UnknownRecord[]) : [];
-      const mastery = masteryRes?.data || {};
+      const mastery = masteryResult.status === 'fulfilled'
+        ? (masteryRes?.data ?? [])
+        : [];
       const deadlines = Array.isArray(deadlinesData) ? (deadlinesData as UnknownRecord[]) : [];
       const dataWarnings = new Set(
         Array.isArray(dashboardData.unavailableSections) ? dashboardData.unavailableSections : []
@@ -395,20 +394,6 @@ const progressService = {
       );
       if (!hasTrendMetrics) {
         monthlyData.clear();
-        recentActivities.forEach(activity => {
-          const date = new Date(activity.date);
-          if (!activity.date || Number.isNaN(date.getTime())) return;
-          const bucket = getMonthBucket(date);
-
-          if (typeof activity.score === 'number' && Number.isFinite(activity.score)) {
-            bucket.totalScore += activity.score;
-            bucket.scoreCount++;
-          }
-          if (typeof activity.durationMinutes === 'number' && activity.durationMinutes > 0) {
-            bucket.totalHours += activity.durationMinutes / 60;
-            bucket.hoursCount++;
-          }
-        });
       }
 
       const performanceTrends = Array.from(monthlyData.entries())
@@ -431,41 +416,42 @@ const progressService = {
               unitProgressValues.reduce((total, value) => total + value, 0) /
                 unitProgressValues.length
             )
-          : stats.overallProgress || 0;
+          : (stats?.overallProgress ?? null);
 
-      // Calculate average mastery from p_known values
-      const masteryValues = Object.values(mastery).filter(
-        (value): value is number => typeof value === 'number' && Number.isFinite(value)
-      );
+      const masteryTopics =
+        masteryResult.status === 'fulfilled'
+          ? mastery
+          : null;
 
       const result: ProgressData = {
         overallProgress,
+        masteryTopics: masteryTopics ?? undefined,
         dataWarnings: Array.from(dataWarnings),
         stats: {
           overallProgress,
-          coursesCompleted: stats.coursesCompleted || 0,
-          totalCourses: stats.totalCourses || 0,
+          coursesCompleted: stats?.coursesCompleted,
+          totalCourses: stats?.totalCourses,
           totalStudyTime:
-            typeof stats.totalStudyTime === 'number' && Number.isFinite(stats.totalStudyTime)
+            typeof stats?.totalStudyTime === 'number' && Number.isFinite(stats.totalStudyTime)
               ? stats.totalStudyTime
               : undefined,
           studyHours:
-            typeof stats.studyHours === 'number' && Number.isFinite(stats.studyHours)
+            typeof stats?.studyHours === 'number' && Number.isFinite(stats.studyHours)
               ? stats.studyHours
-              : typeof stats.totalStudyTime === 'number' && Number.isFinite(stats.totalStudyTime)
+              : typeof stats?.totalStudyTime === 'number' && Number.isFinite(stats.totalStudyTime)
                 ? Math.round((stats.totalStudyTime / 60) * 10) / 10
                 : undefined,
           averageScore:
-            typeof stats.averageScore === 'number' && Number.isFinite(stats.averageScore)
+            typeof stats?.averageScore === 'number' && Number.isFinite(stats.averageScore)
               ? Math.round(stats.averageScore)
-              : 0,
-          streak: stats.streak || 0,
-          lastActivity: stats.lastActivity || null,
+              : undefined,
+          streak: streak,
+          lastActivity: streaksRes?.lastActivityDate ?? null,
         },
-        coursesCompleted: stats.coursesCompleted || 0,
-        totalCourses: stats.totalCourses || 0,
-        streak: stats.streak || 0,
-        lastActivity: stats.lastActivity || null,
+        coursesCompleted: stats?.coursesCompleted,
+        totalCourses: stats?.totalCourses,
+        streak,
+        lastActivity: streaksRes?.lastActivityDate ?? null,
         courseProgress: coursesData.flatMap(course => {
           const courseId = asString(course.courseId, '') || asString(course.id, '');
           if (!courseId) return [];
@@ -545,36 +531,47 @@ const progressService = {
         weeklyProgress: Array.from({ length: 7 }, (_, i) => {
           const studyDay = dashboardData.weeklyStudyTime?.[i];
           const [year, month, day] = (studyDay?.date ?? '').split('-').map(Number);
-          const d = studyDay && year && month && day ? new Date(year, month - 1, day) : new Date();
-          if (!studyDay) d.setDate(d.getDate() - (6 - i));
+          const d =
+            studyDay && year && month && day
+              ? new Date(year, month - 1, day)
+              : new Date();
+          const studyDayAvailable =
+            dashboardData.weeklyStudyTime !== null &&
+            !dataWarnings.has('weekly study time');
           return {
             day: d.toLocaleString('default', { weekday: 'short' }),
-            hours:
-              typeof studyDay?.minutes === 'number'
-                ? Math.round((studyDay.minutes / 60) * 10) / 10
-                : 0,
-            target: 4,
+            hours: studyDayAvailable && typeof studyDay?.minutes === 'number'
+              ? Math.round((studyDay.minutes / 60) * 10) / 10
+              : 0,
+            target: 0,
           };
         }),
         studyGroups: [],
         flashcards: {
-          due: dueReviews.length,
-          mastered: masteryValues.filter(m => m > 0.9).length, // Heuristic for mastered concepts
-          learning: masteryValues.filter(m => m > 0 && m <= 0.9).length,
+          due:
+            flashcardResult.status === 'fulfilled'
+              ? flashcardResult.value.dueToday
+              : 0,
+          mastered:
+            flashcardResult.status === 'fulfilled'
+              ? flashcardResult.value.mastered
+              : 0,
+          learning:
+            flashcardResult.status === 'fulfilled'
+              ? flashcardResult.value.needsReview
+              : 0,
+          status:
+            flashcardResult.status === 'fulfilled'
+              ? 'measured'
+              : 'unavailable',
           decks: [], // Decks would need another endpoint or mapping
-          stats: { accuracy: 0, sessions: 0, avgTimePerCard: '0s' },
-          cards: Array.isArray(dueReviews) ? (dueReviews as unknown as FlashcardCard[]) : [],
+          stats: undefined,
+          cards: [],
         },
 
         performanceTrends,
         recommendedStudy: [],
-        peerComparison: peerData || {
-          yourAverage: 0,
-          cohortAverage: 0,
-          topPerformer: 0,
-          rank: 0,
-          totalStudents: 0,
-        },
+        peerComparison: peerData ?? undefined,
         aiInsights: [],
       };
 
@@ -741,21 +738,13 @@ const progressService = {
   /**
    * Get peer comparison and analytics
    */
-  async getPeerComparison(userId: string): Promise<PeerComparison> {
+  async getPeerComparison(userId: string): Promise<PeerComparison | null> {
     try {
       const response = await api.get<PeerComparison>(`/progress/peer-comparison/${userId}`);
-      return (
-        response.data || {
-          yourAverage: 0,
-          cohortAverage: 0,
-          topPerformer: 0,
-          rank: 0,
-          totalStudents: 0,
-        }
-      );
+      return response.data ?? null;
     } catch (error) {
       console.error('Error fetching peer comparison:', formatError(error));
-      return { yourAverage: 0, cohortAverage: 0, topPerformer: 0, rank: 0, totalStudents: 0 };
+      throw error;
     }
   },
 
@@ -791,59 +780,14 @@ const progressService = {
   },
 
   /**
-   * Compute a local fallback streak from recent activities
-   */
-  computeLocalStreak(activities?: ProgressActivity[]): number {
-    if (!activities || activities.length === 0) return 0;
-
-    const daySet = new Set<string>();
-    activities.forEach(a => {
-      const dStr = a.date;
-      if (!dStr) return;
-      const d = new Date(dStr);
-      if (isNaN(d.getTime())) return;
-      daySet.add(d.toDateString());
-    });
-
-    if (daySet.size === 0) return 0;
-
-    let streakCount = 0;
-    const today = new Date();
-    for (let i = 0; ; i++) {
-      const check = new Date(today);
-      check.setDate(today.getDate() - i);
-      const key = check.toDateString();
-      if (daySet.has(key)) {
-        streakCount++;
-      } else {
-        break;
-      }
-      if (streakCount > 365) break;
-    }
-
-    return streakCount;
-  },
-
-  /**
    * Fetches the complete enriched progress data for a user
    */
   async getEnrichedProgressData(userId: string): Promise<ProgressData> {
     // Basic aggregated data which already calls the dashboard endpoint
     const progressData = await this.getAllProgressData(userId);
 
-    // Compute central streak
-    const backendStreak = (progressData.stats as ProgressStats)?.streak ?? 0;
-    const recentActivities = progressData.recentActivities ?? [];
-    const localStreak = this.computeLocalStreak(recentActivities);
-    const finalStreak = backendStreak || localStreak || 0;
-
     const enriched: ProgressData = {
       ...progressData,
-      stats: {
-        ...(progressData.stats as object),
-        streak: finalStreak,
-      } as ProgressStats,
-      streak: finalStreak,
       studySessions: [], // Replaced by recentActivities logic
       featuredSpecializations: [], // Fetched dynamically where needed
       pathProgress: [],

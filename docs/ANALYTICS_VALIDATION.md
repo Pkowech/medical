@@ -23,3 +23,11 @@ Blueprint readiness is a weighted assessment-evidence score. It is not an
 examination-pass probability and must not be displayed as one. Missing and
 insufficient evidence are explicit states, and the existing implementation
 still requires broader database-backed validation before production release.
+
+## Progress regression coverage
+
+Static and unit-contract tests cover removal of mastery-to-flashcard
+contamination, removal of activity-duration study-trend reconstruction,
+peer-fallback removal, and the versioned Progress export envelope. Database
+integration coverage remains required for live dashboard partial responses,
+session totals, flashcard records, and cross-user authorization.
