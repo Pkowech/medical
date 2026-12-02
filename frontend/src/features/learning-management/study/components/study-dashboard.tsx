@@ -95,65 +95,6 @@ export const StudyDashboard: React.FC = () => {
     .slice(0, 3);
   return (
     <div className="min-w-0 space-y-4 bg-background/50 dark:bg-card/50">
-      <section
-        aria-labelledby="today-learning"
-        className="space-y-3 rounded-xl border border-border bg-card/80 p-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="today-learning" className="text-lg font-semibold text-foreground">
-              Today’s Learning
-            </h2>
-            <p className="text-sm text-muted-foreground">Your next scheduled learning sessions.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push('/study-planner/schedule')}
-            className="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"
-          >
-            View schedule
-          </button>
-        </div>
-        {todayScheduleLoading ? (
-          <div
-            role="status"
-            aria-label="Loading today’s learning"
-            className="h-16 animate-pulse rounded-lg bg-muted"
-          />
-        ) : todayEvents.length > 0 ? (
-          <ul className="space-y-2">
-            {todayEvents.map(event => (
-              <li
-                key={`${event.type ?? 'event'}-${event.id}`}
-                className="flex items-start gap-3 rounded-lg border border-border bg-background/70 p-3"
-              >
-                <Clock3
-                  aria-hidden="true"
-                  className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">{event.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {event.allDay
-                      ? 'All day'
-                      : event.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                    {event.location ? ` · ${event.location}` : ''}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : todaySchedule?.errors.length ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Some schedule sources could not be loaded. Open the schedule to check your sessions.
-          </p>
-        ) : (
-          <p className="rounded-lg bg-background/70 px-3 py-4 text-sm text-muted-foreground">
-            No upcoming learning sessions today.
-          </p>
-        )}
-      </section>
-
       <section aria-labelledby="study-planner-actions" className="space-y-3">
         <div>
           <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
@@ -214,6 +155,65 @@ export const StudyDashboard: React.FC = () => {
             </Link>
           ))}
         </nav>
+      </section>
+
+      <section
+        aria-labelledby="today-learning"
+        className="space-y-3 rounded-xl border border-border bg-card/80 p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="today-learning" className="text-lg font-semibold text-foreground">
+              Today’s Learning
+            </h2>
+            <p className="text-sm text-muted-foreground">Your next scheduled learning sessions.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push('/study-planner/schedule')}
+            className="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"
+          >
+            View schedule
+          </button>
+        </div>
+        {todayScheduleLoading ? (
+          <div
+            role="status"
+            aria-label="Loading today’s learning"
+            className="h-16 animate-pulse rounded-lg bg-muted"
+          />
+        ) : todayEvents.length > 0 ? (
+          <ul className="space-y-2">
+            {todayEvents.map(event => (
+              <li
+                key={`${event.type ?? 'event'}-${event.id}`}
+                className="flex items-start gap-3 rounded-lg border border-border bg-background/70 p-3"
+              >
+                <Clock3
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">{event.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {event.allDay
+                      ? 'All day'
+                      : event.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                    {event.location ? ` · ${event.location}` : ''}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : todaySchedule?.errors.length ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Some schedule sources could not be loaded. Open the schedule to check your sessions.
+          </p>
+        ) : (
+          <p className="rounded-lg bg-background/70 px-3 py-4 text-sm text-muted-foreground">
+            No upcoming learning sessions today.
+          </p>
+        )}
       </section>
 
       {scheduleAnalytics && (
