@@ -323,12 +323,13 @@ self.addEventListener('sync', event => {
           if (owner) await releaseSyncLease(db, owner);
         } finally {
           db.close();
-          if (syncedActivity) {
-            const clients = await self.clients.matchAll({
-              type: 'window',
-              includeUncontrolled: true,
-            });
-            for (const client of clients) {
+          const clients = await self.clients.matchAll({
+            type: 'window',
+            includeUncontrolled: true,
+          });
+          for (const client of clients) {
+            client.postMessage({ type: 'SYNC_OUTBOX_UPDATED' });
+            if (syncedActivity) {
               client.postMessage({ type: 'SYNC_OUTBOX_COMPLETE' });
             }
           }

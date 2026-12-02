@@ -135,9 +135,9 @@ export class SearchService {
     type: string | undefined,
     page: number,
     limit: number,
-    contextType?: 'course' | 'unit' | 'topic',
-    courseContextId?: string,
-    userId?: string,
+    contextType: 'course' | 'unit' | 'topic' | undefined,
+    courseContextId: string | undefined,
+    userId: string,
   ): Promise<{ results: any[]; total: number; facets: Record<string, number> }> {
     return this.prisma.$transaction(
       async (transaction) => {
@@ -249,12 +249,6 @@ export class SearchService {
               m.user_id = $${userParamIdx}
               OR EXISTS (SELECT 1 FROM material_shares ms
                 WHERE ms.material_id = m.id AND ms.user_id = $${userParamIdx})
-              OR EXISTS (SELECT 1 FROM material_folders mf
-                WHERE mf.id = m.folder_id
-                  AND (mf.owner_id = $${userParamIdx}
-                    OR EXISTS (SELECT 1 FROM material_folder_shares mfs
-                      WHERE mfs.folder_id = mf.id
-                        AND mfs.user_id = $${userParamIdx})))
               OR (
                 COALESCE(m.metadata->>'shareWithCourse', 'true') <> 'false'
                 AND EXISTS (SELECT 1 FROM course_enrollments ce
@@ -278,6 +272,18 @@ export class SearchService {
                   AND (c.created_by_id = $${userParamIdx} OR ci.id IS NOT NULL))
               OR (m.user_id IS NULL AND m.course_id IS NULL
                 AND m.unit_id IS NULL AND m.topic_id IS NULL)
+            )
+            AND (
+              m.folder_id IS NULL
+              OR m.user_id = $${userParamIdx}
+              OR EXISTS (SELECT 1 FROM material_shares ms
+                WHERE ms.material_id = m.id AND ms.user_id = $${userParamIdx})
+              OR EXISTS (SELECT 1 FROM material_folders mf
+                WHERE mf.id = m.folder_id
+                  AND (mf.owner_id = $${userParamIdx}
+                    OR EXISTS (SELECT 1 FROM material_folder_shares mfs
+                      WHERE mfs.folder_id = mf.id
+                        AND mfs.user_id = $${userParamIdx})))
             )
             AND (m.course_id IS NULL OR EXISTS (SELECT 1 FROM courses c
               WHERE c.id = m.course_id AND c.status = 'published'))
@@ -331,6 +337,28 @@ export class SearchService {
     // Use websearch_to_tsquery for robust handling of arbitrary user text (handles quotes, hyphens, etc.)
     // Fallback to to_tsquery if websearch_to_tsquery unavailable in this PostgreSQL version
     const tsqueryCall = `websearch_to_tsquery('english', $1)`;
+    const routeContextFilter = `
+      AND (entity_type <> 'unit' OR (
+        metadata->>'courseId' IS NOT NULL
+        AND metadata->>'unitId' = entity_id
+      ))
+      AND (entity_type <> 'topic' OR (
+        metadata->>'courseId' IS NOT NULL
+        AND metadata->>'unitId' IS NOT NULL
+        AND metadata->>'topicId' = entity_id
+      ))
+      AND (entity_type <> 'quiz' OR EXISTS (
+        SELECT 1 FROM quizzes q
+        WHERE q.id = entity_id
+          AND (
+            (q.topic_id IS NULL AND q.topic_practice_for_id IS NULL)
+            OR (
+              metadata->>'courseId' IS NOT NULL
+              AND metadata->>'unitId' IS NOT NULL
+              AND metadata->>'topicId' IS NOT NULL
+            )
+          )
+      ))`;
 
     // 1. Fetch results with ranking, snippets, and total count in one query (using window function)
     const resultsQuery = `
@@ -348,8 +376,9 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
-      AND entity_type <> 'user'
+      AND entity_type IN ('course', 'unit', 'topic', 'material', 'quiz')
       ${typeFilterForResults} ${contextFilterForResults} ${visibilityFilter}
+      ${routeContextFilter}
       ORDER BY (fts_relevance * 0.8 + trgm_relevance * 0.2) DESC, created_at DESC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
@@ -381,8 +410,9 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
-      AND entity_type <> 'user'
+      AND entity_type IN ('course', 'unit', 'topic', 'material', 'quiz')
       ${contextFilterForFacets} ${facetsVisibilityFilter}
+      ${routeContextFilter}
       GROUP BY entity_type
     `;
 
@@ -444,7 +474,7 @@ export class SearchService {
     contextId: string | undefined,
     userId: string,
   ): void {
-    if (!query || query.trim().length === 0) {
+    if (typeof query !== 'string' || query.trim().length === 0) {
       throw new BadRequestException('Search query cannot be empty');
     }
     if (query.length < this.MIN_QUERY_LENGTH) {
@@ -472,6 +502,9 @@ export class SearchService {
     }
     if (contextType && !contextId) {
       throw new BadRequestException('A context ID is required for the selected context type');
+    }
+    if (contextId && contextId.length > 128) {
+      throw new BadRequestException('Context ID cannot exceed 128 characters');
     }
     if (!userId) {
       throw new BadRequestException('Authenticated user is required for search.');

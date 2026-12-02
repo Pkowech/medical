@@ -1,103 +1,193 @@
-"""Unit tests for the pure search-validation helpers formerly in test-search.js."""
-
-import re
-
-import pytest
+from ts_runtime import run_typescript
 
 
-def sanitize_query(query: str) -> str:
-    sanitized = query.strip()
-    sanitized = re.sub(r"[^\w\s]", " ", sanitized)
-    return re.sub(r"\s+", " ", sanitized).strip()
+def test_search_enforces_pagination_visibility_and_personal_context():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { SearchService } = require('./src/infrastructure/search/services/search.service.ts');
+
+const statements = [];
+const parameters = [];
+const transaction = {
+  $executeRawUnsafe: async (sql, ...values) => {
+    statements.push(sql);
+    parameters.push(values);
+  },
+  $queryRawUnsafe: async (sql, ...values) => {
+    statements.push(sql);
+    parameters.push(values);
+    if (sql.includes('SELECT entity_id')) {
+      return [{
+        id: 'quiz-1',
+        type: 'quiz',
+        title: 'Topic practice',
+        description: null,
+        metadata: { courseId: 'course-1', unitId: 'unit-1', topicId: 'topic-1' },
+        snippet: 'practice',
+        total_count: 1,
+        fts_relevance: 0.8,
+        trgm_relevance: 0.1,
+      }];
+    }
+    return [{ type: 'quiz', count: 1 }];
+  },
+};
+
+const service = Object.create(SearchService.prototype);
+service.prisma = {
+  $transaction: async (callback, options) => {
+    assert.equal(options.maxWait, 1000);
+    assert.equal(options.timeout, 6000);
+    return callback(transaction);
+  },
+};
+service.synonymService = {
+  expandQuery: async query => ({ expandedQuery: query, matches: [] }),
+};
+service.aiAnalytics = { trackEvent: async () => undefined };
+service.logger = { debug: () => undefined, error: () => undefined, warn: () => undefined };
+
+(async () => {
+  const response = await service.search({
+    query: 'heart attack',
+    page: 1,
+    limit: 20,
+    type: 'all',
+    contextType: 'topic',
+    courseContextId: 'topic-1',
+  }, 'learner-1');
+
+  assert.equal(response.total, 1);
+  assert.equal(response.results[0].metadata.topicId, 'topic-1');
+  assert.match(statements[0], /SET LOCAL statement_timeout = '5000ms'/);
+  assert.match(statements[1], /metadata->>'topicId' = \$3/);
+  assert.match(statements[1], /entity_type IN \('course', 'unit', 'topic', 'material', 'quiz'\)/);
+  assert.match(statements[1], /u\.is_published = TRUE/);
+  assert.match(statements[1], /t\.status = 'published'/);
+  assert.match(statements[1], /m\.status = 'published'/);
+  assert.match(statements[1], /q\.is_published = TRUE/);
+  assert.match(statements[1], /ep\.status = 'published'/);
+  assert.match(statements[1], /LIMIT \$5 OFFSET \$6/);
+  assert.deepEqual(parameters[1].slice(0, 4), [
+    'heart attack',
+    'heart attack',
+    'topic-1',
+    'learner-1',
+  ]);
+  assert.match(statements[2], /metadata->>'topicId' = \$3/);
+  await assert.rejects(
+    service.search({ query: 'heart', page: 1001, limit: 20 }, 'learner-1'),
+    error => error.getStatus() === 400,
+  );
+  await assert.rejects(
+    service.search({ query: 'heart', page: 1, limit: 20, type: 'user' }, 'learner-1'),
+    error => error.getStatus() === 400,
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
 
 
-def generate_cache_key(query: str, page: int = 1, limit: int = 10, kind: str = "all") -> str:
-    normalized_query = re.sub(r"\s+", "_", query.lower().strip())
-    return f"search:{normalized_query}:p{page}:l{limit}:{kind}"
+def test_search_sync_retries_and_deletes_unpublished_and_stale_entries():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const {
+  GlobalSearchSyncService,
+} = require('./src/infrastructure/search/services/global-search-sync.service.ts');
+
+const deleted = [];
+let courseFetchCount = 0;
+const service = Object.create(GlobalSearchSyncService.prototype);
+service.logger = { log: () => undefined, warn: () => undefined, error: () => undefined };
+service.delay = async () => undefined;
+service.prisma = {
+  course: {
+    findUnique: async () => {
+      courseFetchCount += 1;
+      if (courseFetchCount < 3) throw new Error('temporary database failure');
+      return { id: 'course-1', name: 'Course', title: null, description: null, tags: [], status: 'published', updatedAt: new Date('2026-01-01T00:00:00Z') };
+    },
+    findMany: async () => [],
+  },
+  unit: { findMany: async () => [] },
+  topic: { findMany: async () => [] },
+  material: { findMany: async () => [] },
+  quiz: { findMany: async () => [] },
+  globalSearchIndex: {
+    findUnique: async () => null,
+    findMany: async ({ where }) => where.entityType === 'unit'
+      ? [{ id: 'unit_deleted', entityId: 'deleted-unit' }]
+      : [],
+    upsert: async () => undefined,
+    deleteMany: async args => { deleted.push(args.where); return { count: 1 }; },
+  },
+  $executeRawUnsafe: async () => 1,
+};
+
+(async () => {
+  await service.syncEntity('course', 'course-1');
+  assert.equal(courseFetchCount, 3);
+
+  service.prisma.course.findUnique = async () => ({
+    id: 'draft-course',
+    name: 'Draft',
+    title: null,
+    description: null,
+    tags: [],
+    status: 'draft',
+    updatedAt: new Date(),
+  });
+  await service.syncEntity('course', 'draft-course');
+  assert.ok(deleted.some(where => where.id === 'course_draft-course'));
+
+  await service.syncAll();
+  assert.ok(deleted.some(where => where.id && where.id.in?.includes('unit_deleted')));
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
 
 
-def validate_search_input(query: str, page: int, limit: int) -> list[str]:
-    errors = []
-    if not query or not query.strip():
-        errors.append("Search query cannot be empty")
-    elif len(query) < 2:
-        errors.append("Search query must be at least 2 characters")
-    elif len(query) > 200:
-        errors.append("Search query cannot exceed 200 characters")
+def test_partial_sync_failure_does_not_prune_stale_entries():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const {
+  GlobalSearchSyncService,
+} = require('./src/infrastructure/search/services/global-search-sync.service.ts');
 
-    if page < 1:
-        errors.append("Page number must be at least 1")
-    if limit < 1 or limit > 100:
-        errors.append("Limit must be between 1 and 100")
-    return errors
+const deletions = [];
+const service = Object.create(GlobalSearchSyncService.prototype);
+service.logger = { log: () => undefined, warn: () => undefined, error: () => undefined };
+service.delay = async () => undefined;
+service.prisma = {
+  course: {
+    findMany: async () => [{ id: 'unavailable-course' }],
+    findUnique: async () => { throw new Error('database unavailable'); },
+  },
+  unit: { findMany: async () => [] },
+  topic: { findMany: async () => [] },
+  material: { findMany: async () => [] },
+  quiz: { findMany: async () => [] },
+  globalSearchIndex: {
+    deleteMany: async args => { deletions.push(args.where); return { count: 1 }; },
+    findMany: async () => [],
+  },
+};
 
-
-def calculate_ttl(query: str) -> int:
-    word_count = len(query.strip().split()) or 1
-    if word_count >= 6:
-        return 7200
-    if word_count >= 4:
-        return 3600
-    return 1800
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("query", "expected"),
-    [
-        ("medicine", "medicine"),
-        ("C++", "C"),
-        ("what's", "what s"),
-        ("cardiology basics", "cardiology basics"),
-        ("machine | learning", "machine learning"),
-        ("  anatomy  ", "anatomy"),
-        ("<script>alert()</script>", "script alert script"),
-        ("it's|mine", "it s mine"),
-    ],
-)
-def test_sanitize_query_removes_punctuation_and_collapses_whitespace(query, expected):
-    assert sanitize_query(query) == expected
-
-
-@pytest.mark.unit
-def test_cache_key_normalizes_case_and_whitespace():
-    queries = ("Cardiology", "cardiology", "CARDIOLOGY", "cardiology  ", "  cardiology")
-    keys = {generate_cache_key(query) for query in queries}
-    assert keys == {"search:cardiology:p1:l10:all"}
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("query", "page", "limit", "expected_errors"),
-    [
-        ("", 1, 10, ["Search query cannot be empty"]),
-        ("a", 1, 10, ["Search query must be at least 2 characters"]),
-        ("ab", 1, 10, []),
-        ("ab", 0, 10, ["Page number must be at least 1"]),
-        ("ab", 1, 101, ["Limit must be between 1 and 100"]),
-        ("x" * 201, 1, 10, ["Search query cannot exceed 200 characters"]),
-        ("", 0, 101, [
-            "Search query cannot be empty",
-            "Page number must be at least 1",
-            "Limit must be between 1 and 100",
-        ]),
-    ],
-)
-def test_search_input_validation(query, page, limit, expected_errors):
-    assert validate_search_input(query, page, limit) == expected_errors
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("query", "expected_ttl"),
-    [
-        ("cardiology", 1800),
-        ("emergency medicine", 1800),
-        ("advanced cardiac care", 1800),
-        ("advanced cardiac electrophysiology", 1800),
-        ("advanced cardiac electrophysiology assessment", 3600),
-        ("advanced cardiac electrophysiology assessment certification exam", 7200),
-    ],
-)
-def test_adaptive_ttl_increases_with_query_word_count(query, expected_ttl):
-    assert calculate_ttl(query) == expected_ttl
+(async () => {
+  await assert.rejects(service.syncAll(), /reconciliation incomplete/);
+  assert.equal(deletions.some(where => where.id?.in), false);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )

@@ -27,6 +27,15 @@ function isRetryableFailedItem(item: SyncQueueItem): boolean {
 class SyncService {
   private isFlushing = false; // Concurrency lock to prevent parallel flushes
 
+  private getActiveUserId(): string | undefined {
+    return (
+      useAuthStore.getState().user?.id ||
+      (typeof localStorage !== 'undefined'
+        ? localStorage.getItem('medtrack-offline-user') || undefined
+        : undefined)
+    );
+  }
+
   private async getDb() {
     return initDB();
   }
@@ -154,8 +163,10 @@ class SyncService {
     try {
       const db = await this.getDb();
       const items = await db.getAll(SYNC_STORE_NAME);
-      const pendingItems = items.filter(item => item.status !== 'failed');
-      const failedItems = items.filter(item => item.status === 'failed');
+      const activeUserId = this.getActiveUserId();
+      const userItems = activeUserId ? items.filter(item => item.userId === activeUserId) : [];
+      const pendingItems = userItems.filter(item => item.status !== 'failed');
+      const failedItems = userItems.filter(item => item.status === 'failed');
       const failedChanges = failedItems.length;
       const retryableFailedChanges = failedItems.filter(isRetryableFailedItem).length;
       const count = pendingItems.length;
@@ -173,7 +184,7 @@ class SyncService {
         isFlushing: this.isFlushing,
         readyToSync:
           reachable && pendingItems.some(item => (item.nextAttemptAt ?? 0) <= Date.now()),
-        latestFailure: items
+        latestFailure: userItems
           .filter(item => item.lastError)
           .sort((a, b) => b.createdAt - a.createdAt)[0]?.lastError,
       };
@@ -545,11 +556,17 @@ class SyncService {
   }
 
   async retryAllFailedItems(): Promise<void> {
+    const activeUserId = this.getActiveUserId();
+    if (!activeUserId) return;
     const db = await this.getDb();
     const items = await this.getQueueItems();
     const tx = db.transaction(SYNC_STORE_NAME, 'readwrite');
     for (const item of items) {
-      if (item.status === 'failed' && isRetryableFailedItem(item)) {
+      if (
+        item.userId === activeUserId &&
+        item.status === 'failed' &&
+        isRetryableFailedItem(item)
+      ) {
         await tx.store.put({
           ...item,
           status: 'pending',
@@ -564,11 +581,13 @@ class SyncService {
   }
 
   async discardAllFailedItems(): Promise<void> {
+    const activeUserId = this.getActiveUserId();
+    if (!activeUserId) return;
     const db = await this.getDb();
     const tx = db.transaction(SYNC_STORE_NAME, 'readwrite');
     const items = await tx.store.getAll();
     for (const item of items) {
-      if (item.status === 'failed') {
+      if (item.userId === activeUserId && item.status === 'failed') {
         await tx.store.delete(item.id);
       }
     }

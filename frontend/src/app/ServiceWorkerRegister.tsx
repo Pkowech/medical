@@ -71,6 +71,9 @@ export function ServiceWorkerRegister() {
     };
 
     const onServiceWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'SYNC_OUTBOX_UPDATED') {
+        window.dispatchEvent(new Event('learning:offline-sync-updated'));
+      }
       if (event.data?.type === 'SYNC_OUTBOX_COMPLETE') {
         window.dispatchEvent(new Event('learning:offline-sync-complete'));
       }

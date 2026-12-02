@@ -12,7 +12,7 @@ interface SearchEntityData {
   updatedAt: Date;
 }
 
-const SEARCHABLE_TYPES: SearchEntityType[] = [
+const SEARCHABLE_TYPES: Exclude<SearchEntityType, 'user'>[] = [
   'course',
   'unit',
   'topic',
@@ -435,7 +435,20 @@ export class GlobalSearchSyncService implements OnModuleInit {
   }
 
   private async getAllIds(type: Exclude<SearchEntityType, 'user'>): Promise<string[]> {
-    const records = await this.prisma[type].findMany({ select: { id: true } });
+    const records = await (() => {
+      switch (type) {
+        case 'course':
+          return this.prisma.course.findMany({ select: { id: true } });
+        case 'unit':
+          return this.prisma.unit.findMany({ select: { id: true } });
+        case 'topic':
+          return this.prisma.topic.findMany({ select: { id: true } });
+        case 'material':
+          return this.prisma.material.findMany({ select: { id: true } });
+        case 'quiz':
+          return this.prisma.quiz.findMany({ select: { id: true } });
+      }
+    })();
     return records.map((record: { id: string }) => record.id);
   }
 

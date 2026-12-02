@@ -53,6 +53,7 @@ export function useConnectivity() {
         });
     };
     const handleOffline = () => setIsOnline(false);
+    const handleQueueUpdated = () => void refreshStatus();
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
       void syncService
@@ -67,6 +68,7 @@ export function useConnectivity() {
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('learning:offline-sync-updated', handleQueueUpdated);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // 2. Poll Sync Status (Simple approach since SyncService doesn't emit events)
@@ -80,6 +82,7 @@ export function useConnectivity() {
       disposed = true;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('learning:offline-sync-updated', handleQueueUpdated);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(intervalId);
     };

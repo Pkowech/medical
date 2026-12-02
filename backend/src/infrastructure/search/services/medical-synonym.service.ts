@@ -84,7 +84,7 @@ export class MedicalSynonymService implements OnModuleInit {
   private toWebSearchPhrase(value: string): string {
     const phrase = value.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim().replace(/\s+/g, ' ');
     if (!phrase) return '';
-    return phrase.includes(' ') ? `"${phrase}"` : phrase;
+    return phrase.includes(' ') || phrase.includes('-') ? `"${phrase}"` : phrase;
   }
 
   private async seedInitialSynonyms() {
