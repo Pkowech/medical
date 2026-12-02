@@ -9,7 +9,7 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import { AdminAnalyticsService } from '../services/admin-analytics.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RoleGuard } from '#common/guards/roles.guard';

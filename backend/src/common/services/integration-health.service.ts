@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { LearningAnalyticsService } from '#modules/ai-analytics/services/learning-analytics.service';
+import { AiAnalyticsService } from '#modules/ai-analytics/services/ai-analytics.service';
 import { getErrorMessage } from '#common/utils/error.utils';
 import { RedisService } from '#infrastructure/redis/redis.service';
 
@@ -17,6 +18,7 @@ export class IntegrationHealthService {
 
   constructor(
     private readonly learningAnalyticsService: LearningAnalyticsService,
+    private readonly aiAnalyticsService: AiAnalyticsService,
     private readonly redisService: RedisService,
   ) {}
 
