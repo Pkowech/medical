@@ -88,7 +88,10 @@ export class AdminController {
   }
 
   @Get('system-overview/data')
-  @ApiOperation({ summary: 'Get system-wide metrics' })
+  @ApiOperation({
+    summary: 'Deprecated compatibility alias for canonical system analytics',
+    deprecated: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Returns system-wide analytics metrics',

@@ -44,6 +44,7 @@ export class AdminAnalyticsController {
   }
 
   @Get('ai-summary')
+  @ApiOperation({ summary: 'Deprecated alias for summary', deprecated: true })
   getSystemAnalyticsFromAI() {
     return this.adminAnalyticsService.getSystemAnalyticsFromAI();
   }
