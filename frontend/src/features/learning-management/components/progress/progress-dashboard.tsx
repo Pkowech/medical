@@ -14,7 +14,7 @@ import ActivitiesList from '@/features/learning-management/components/progress/A
 import AchievementsList from '@/features/learning-management/components/progress/AchievementsList';
 import { RecommendationsWidget } from '@/features/learning-management/components/RecommendationsWidget';
 import { SpacedRepetitionWidget } from '@/features/assessment/components/SpacedRepetitionWidget';
-import { LearningGoalsWidget } from '@/features/learning-management/components/LearningGoalsWidget';
+import { GoalsProgressWidget } from '@/features/learning-management/components/goals/goals-progress-widget';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import progressService from '@/features/learning-management/services/progressService';
 import { StatCard } from '@/shared/components/ui/StatCard';
@@ -272,7 +272,7 @@ export const ProgressDashboard = () => {
             <SpacedRepetitionWidget />
           </div>
         </div>
-        <LearningGoalsWidget />
+        <GoalsProgressWidget />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

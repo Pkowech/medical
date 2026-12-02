@@ -20,6 +20,7 @@ import {
   GoalStatus,
   LearningGoal,
   ExamType,
+  GoalLifecycleStatus,
 } from '@prisma/client';
 
 export class TargetCriteriaDto {
@@ -331,10 +332,10 @@ export class CreateLearningGoalDto extends BaseGoalDto {
 export class UpdateLearningGoalDto extends PartialType(CreateLearningGoalDto) {}
 
 export class GoalFiltersDto {
-  @ApiPropertyOptional({ enum: GoalStatus, description: 'Filter by status' })
+  @ApiPropertyOptional({ enum: GoalLifecycleStatus, description: 'Filter by lifecycle status' })
   @IsOptional()
-  @IsEnum(GoalStatus)
-  status?: GoalStatus;
+  @IsEnum(GoalLifecycleStatus)
+  status?: GoalLifecycleStatus;
 
   @ApiPropertyOptional({
     enum: GoalCategory,

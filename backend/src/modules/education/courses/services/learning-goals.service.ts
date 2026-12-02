@@ -410,7 +410,12 @@ export class LearningGoalsService {
     if (filters.upcoming) {
       const now = new Date();
       where.targetDate = { gte: now };
-      where.status = { not: ProgressStatus.completed };
+      where.lifecycleStatus = { notIn: [
+        GoalLifecycleStatus.completed,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.abandoned,
+        GoalLifecycleStatus.expired,
+      ] };
     } else if (filters.status) {
       const lifecycleStatus = filters.status as unknown as GoalLifecycleStatus;
       where.lifecycleStatus = lifecycleStatus;
@@ -424,15 +429,26 @@ export class LearningGoalsService {
     }
 
     if (filters.dueSoon) {
+      const now = new Date();
       const nextWeek = new Date();
       nextWeek.setDate(nextWeek.getDate() + 7);
-      where.targetDate = { lte: nextWeek };
-      where.status = { not: ProgressStatus.completed };
+      where.targetDate = { gte: now, lte: nextWeek };
+      where.lifecycleStatus = { notIn: [
+        GoalLifecycleStatus.completed,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.abandoned,
+        GoalLifecycleStatus.expired,
+      ] };
     }
 
     if (filters.overdue) {
       where.targetDate = { lt: new Date() };
-      where.status = { not: ProgressStatus.completed };
+      where.lifecycleStatus = { notIn: [
+        GoalLifecycleStatus.completed,
+        GoalLifecycleStatus.cancelled,
+        GoalLifecycleStatus.abandoned,
+        GoalLifecycleStatus.expired,
+      ] };
     }
 
     if (filters.search) {
@@ -1996,11 +2012,19 @@ export class LearningGoalsService {
     if (!goal) {
       throw new NotFoundException('Goal not found');
     }
+    const lifecycleStatus = this.mapLifecycleStatus(goal);
+    const history = goal.LearningGoalProgress
+      .slice()
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     return {
       goalId,
-      progress: goal.progress,
-      status: goal.status,
-      history: goal.LearningGoalProgress,
+      progress: typeof goal.progress === 'number'
+        ? Math.min(100, Math.max(0, goal.progress))
+        : 0,
+      status: lifecycleStatus,
+      targetDate: goal.targetDate,
+      completedAt: goal.completedAt,
+      history,
     };
   }
 

@@ -339,7 +339,9 @@ export const GoalsManagementInterface: React.FC = () => {
                   {goal.status}
                 </span>
                 <span className="px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
-                  {goal.category.replace('_', ' ')}
+                  {typeof goal.category === 'string'
+                    ? goal.category.replace(/_/g, ' ')
+                    : 'Uncategorised'}
                 </span>
                 {goal.metadata && typeof goal.metadata === 'object' && (goal.metadata as any).createdFromOnboarding && (
                   <span className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -782,9 +784,60 @@ export const GoalsManagementInterface: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-xl">
             <h3 className="text-lg font-bold">Goal analytics</h3>
-            <pre className="mt-4 max-h-80 overflow-auto rounded-lg bg-muted p-4 text-xs">
-              {JSON.stringify(goalAnalytics, null, 2)}
-            </pre>
+            {typeof goalAnalytics.error === 'string' ? (
+              <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                {goalAnalytics.error}
+              </p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-border bg-muted/40 p-4">
+                    <div className="text-xs text-muted-foreground">Progress</div>
+                    <div className="mt-1 text-2xl font-bold">
+                      {typeof goalAnalytics.progress === 'number'
+                        ? `${Math.round(goalAnalytics.progress)}%`
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border bg-muted/40 p-4">
+                    <div className="text-xs text-muted-foreground">Status</div>
+                    <div className="mt-1 text-lg font-semibold capitalize">
+                      {typeof goalAnalytics.status === 'string'
+                        ? goalAnalytics.status
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                </div>
+                {Array.isArray(goalAnalytics.history) && goalAnalytics.history.length > 0 ? (
+                  <div>
+                    <h4 className="mb-2 text-sm font-semibold">Progress history</h4>
+                    <div className="max-h-48 space-y-2 overflow-auto">
+                      {goalAnalytics.history.map((entry, index) => {
+                        const item = entry as Record<string, unknown>;
+                        const progress = typeof item.progress === 'number'
+                          ? `${Math.round(item.progress)}%`
+                          : typeof item.progressValue === 'number'
+                            ? `${Math.round(item.progressValue)}%`
+                            : 'No value';
+                        const date = typeof item.createdAt === 'string'
+                          ? formatDateOnly(item.createdAt)
+                          : 'Date unavailable';
+                        return (
+                          <div key={typeof item.id === 'string' ? item.id : index} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+                            <span>{date}</span>
+                            <span className="font-semibold">{progress}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
+                    No progress history has been recorded.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="mt-5 flex justify-end">
               <button type="button" onClick={() => setGoalAnalytics(null)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Close</button>
             </div>

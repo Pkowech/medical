@@ -30,7 +30,13 @@ export const LearningGoalsWidget = () => {
 
   useEffect(() => {
     const fetchData = async () => {
-      if (!session?.user?.id) return;
+      if (!session?.user?.id) {
+        setIsLoading(false);
+        setError(null);
+        setGoals([]);
+        setStats(null);
+        return;
+      }
 
       try {
         setIsLoading(true);

@@ -25,9 +25,25 @@ export const GoalsProgressWidget: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user?.id) return;
-    fetchGoals();
-    fetchAnalytics();
+    if (!user?.id) {
+      setLoading(false);
+      setGoals([]);
+      setAnalytics(null);
+      return;
+    }
+    let cancelled = false;
+    const fetchData = async () => {
+      setLoading(true);
+      await Promise.all([
+        fetchGoals().finally(() => undefined),
+        fetchAnalytics(),
+      ]);
+      if (!cancelled) setLoading(false);
+    };
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, [user?.id]);
 
   const fetchGoals = async () => {
@@ -36,7 +52,7 @@ export const GoalsProgressWidget: React.FC = () => {
       if (response.success && Array.isArray(response.data)) {
         setGoals(
           response.data
-            .filter(goal => ['active', 'inProgress', 'notStarted'].includes(goal.status))
+            .filter(goal => ['active', 'planned', 'blocked'].includes(goal.status))
             .slice(0, 3),
         );
       } else {
@@ -92,8 +108,6 @@ export const GoalsProgressWidget: React.FC = () => {
         streakData: { currentStreak: 0, longestStreak: 0 },
         upcomingDeadlines: [],
       });
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -164,7 +178,7 @@ export const GoalsProgressWidget: React.FC = () => {
       </div>
 
       {/* Quick Stats */}
-      {analytics && goals.length > 0 && (
+      {analytics && (
         <div className="mt-6 grid grid-cols-2 gap-4 border-t border-border pt-6 text-center">
           <div>
             <div className="text-2xl font-bold text-foreground">{analytics.activeGoals}</div>
@@ -214,7 +228,11 @@ export const GoalsProgressWidget: React.FC = () => {
                       >
                         {goal.priority}
                       </span>
-                      <span className="capitalize">{goal.category.replace('_', ' ')}</span>
+                      <span className="capitalize">
+                        {typeof goal.category === 'string'
+                          ? goal.category.replace(/_/g, ' ')
+                          : 'Uncategorised'}
+                      </span>
                     </div>
                   </div>
 

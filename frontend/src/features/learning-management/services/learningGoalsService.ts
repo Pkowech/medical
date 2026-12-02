@@ -108,17 +108,15 @@ class LearningGoalsService {
   }
 
   async getGoals(filters?: Record<string, unknown>): Promise<LearningGoal[]> {
-    try {
-      const response = await apiService.get<ApiResponse<LearningGoal[]>>(
-        this.BASE_URL,
-        { params: filters }
-      );
-      const data = response.data?.data || response.data;
-      return Array.isArray(data) ? data : [];
-    } catch (error) {
-      console.error('Error fetching learning goals:', error);
-      return [];
+    const response = await apiService.get<ApiResponse<LearningGoal[]>>(
+      this.BASE_URL,
+      { params: filters }
+    );
+    const data = response.data?.data || response.data;
+    if (!Array.isArray(data)) {
+      throw new Error('The learning goals response was invalid.');
     }
+    return data;
   }
 
   async getGoalById(id: string): Promise<LearningGoal | null> {
