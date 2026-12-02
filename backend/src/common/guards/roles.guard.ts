@@ -60,7 +60,7 @@ export class RoleGuard implements CanActivate {
     const activeRoleNames = activeRoles.map(role => role.name);
     const hasRequiredRole = activeRoleNames.some(activeRole =>
       requiredRoles.some(requiredRole =>
-        (roleHierarchy[activeRole as RoleName] ?? 0) >=
+        (roleHierarchy[activeRole] ?? 0) >=
         (roleHierarchy[requiredRole as RoleName] ?? 0),
       ),
     );
