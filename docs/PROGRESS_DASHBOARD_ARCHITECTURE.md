@@ -8,12 +8,18 @@
   completed-attempt monthly aggregation, course/flashcard mapping,
   published-course eligibility and batched course aggregation, empty versus
   unavailable course progress, deadline and mastery response validation,
-  study-duration filters, independent dashboard data options, and filtered
-  export payloads.
+  study-duration filters, seven-day UTC summary validation, study deadline
+  normalization/deduplication, learner-scoped activity attribution and bounded
+  course filtering, selected-course view-state derivation, independent dashboard
+  data options, and filtered export payloads.
 - **Integration-tested:** not verified in this run; the two backend endpoint
   lifecycle cases requiring `BACKEND_URL` were skipped. PostgreSQL-backed
   dashboard aggregation was not exercised.
-- **Browser-tested:** not verified in this audit.
+- PostgreSQL integration could not be exercised because `DATABASE_URL` is unset
+  and the local Docker daemon is unavailable.
+- **Browser-tested:** not verified in this audit. Playwright is available as a
+  package, but no running application or browser environment was started for
+  route-level desktop/mobile verification.
 - **Production-verified:** not verified.
 
 ## Views and limitations
@@ -38,6 +44,8 @@
   duration is attributed to the UTC end date; a session crossing midnight is
   not split across dates. The assessment selector supports 30-, 90-, and
   365-day windows. Per-month attempt counts are shown alongside scores.
+  Weekly session summaries require seven unique, consecutive UTC dates;
+  malformed or incomplete rows are surfaced as partial or unavailable.
   Course/path trend points from Rust are not assessment scores.
 - **Mastery:** Rust-written BKT values read from `user_skill_states`, mapped
   deterministically through its `skill_id -> topics.id` foreign key. The view
@@ -46,17 +54,21 @@
   claimed. Estimates older than 30 days are marked stale and are not described
   as current. Topic prerequisite relationships are not shown because their
   mapping has not been validated for this dashboard.
-- **Activity:** canonical `user_activities`, limited to the latest 20 records.
-  Pagination, filtering, and offline synchronization status are not currently
-  exposed; the page explicitly avoids claiming complete history. Activity type,
-  timestamp, and supported learning-object associations are displayed; sync
-  state is not reconstructed from metadata.
+- **Activity:** canonical `user_activities`, with up to 20 records per view.
+  The selected-course view resolves supported activity sources to courses in
+  batched relation reads and scans at most 500 recent records; it reports a
+  partial state if that bound is reached before 20 matching records are found.
+  The activity API still has no pagination, so the page does not claim complete
+  history. Activity type, timestamp, and supported learning-object associations
+  are displayed; sync state is not reconstructed from metadata.
 
 The page uses separate React Query requests for the dashboard aggregate,
 `/blueprint/mastery/me`, and `/flashcards/overview/me`. A mastery or flashcard
 failure therefore does not delay or erase available dashboard sections. The
-legacy `getAllProgressData` service method continues to fetch all sources by
-default for existing consumers.
+query orchestration is isolated in `useProgressDashboard`; derived display
+state is isolated in `progressDashboardViewModel`, with separate header and
+Overview presentation components. The legacy `getAllProgressData` service
+method continues to fetch all sources by default for existing consumers.
 
 Course progress batches curriculum and progress reads across published
 enrollments rather than issuing one set of reads per course. Its denominator
@@ -66,9 +78,11 @@ or unpublished courses; archived enrollment rows are retained as history.
 Published courses with no eligible units return an empty progress state rather
 than a fabricated zero. The separate overall summary also scopes its course
 count and weighted progress to active/completed enrollments for published
-courses. It uses estimated course hours only when every included progress and
-weight is valid; otherwise the aggregate percentage is unavailable rather than
-an unweighted substitute.
+courses. Enrollments with no published units have an explicit empty state and
+are excluded from the weighted average rather than counted as zero progress.
+The average uses estimated course hours only when every measurable progress
+value and weight is valid and none is unavailable; otherwise it is unavailable
+rather than an unweighted substitute.
 
 ## Metric ownership
 
@@ -115,9 +129,9 @@ integration tests were not run in this audit.
 
 | Endpoint | Owner and authorization | Data/response | Frontend consumer | Compatibility and cache |
 | --- | --- | --- | --- | --- |
-| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | Progress page's dashboard query; compatibility consumers use `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
+| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges; optional `courseId` filter uses batched activity attribution | Progress page's dashboard query; compatibility consumers use `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. Course-filtered activity scans a bounded recent window and can report partial. |
 | `GET /progress/me` | Education `ProgressController`; JWT, principal-scoped | `OverallProgressDto` | No direct consumer found | Compatibility self route; overall-progress subquery may use the per-user, 1-hour cache. |
-| `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | No direct frontend consumer found; the dashboard aggregate uses the same service method | Compatibility recent-history API; no pagination; no endpoint cache. |
+| `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows with supported relational course/unit/topic attribution | No direct frontend consumer found; the dashboard aggregate uses the same service method | Compatibility recent-history API; no pagination or course query parameter; no endpoint cache. |
 | `GET /progress/learning-insights/:userId` | Education `ProgressController`; JWT plus explicit self-or-admin check | Quiz-attempt and activity summary from `AssessmentAnalyticsService` | `aiAnalyticsService.getLearningAnalytics` | Compatibility ID route; service caches under `user-learning:v2:<userId>`. |
 | `GET /learning/insights` | No backend route or frontend consumer found | Not implemented | None found | Do not assume it is a supported alias. |
 | `GET /analytics/me` | AI Analytics `AnalyticsController`; JWT, principal-scoped | User profile stats plus Rust-backed detailed analytics | No direct consumer found | Compatibility self route; service-level user-keyed analytics caches apply. |

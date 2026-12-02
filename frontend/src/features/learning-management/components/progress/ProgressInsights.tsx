@@ -110,7 +110,7 @@ export default function ProgressInsights({
               />
               <ul className="mt-3 space-y-1 text-xs text-muted-foreground" aria-label="Study hours by UTC day">
                 {weeklyProgress.map(day => (
-                  <li key={day.day}>{day.day}: {day.hours.toFixed(1)} hours</li>
+                  <li key={day.date ?? day.day}>{day.day}: {day.hours.toFixed(1)} hours</li>
                 ))}
               </ul>
             </>

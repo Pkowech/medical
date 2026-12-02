@@ -31,14 +31,14 @@ export default function ProgressActivitySection({
       ) : state === 'empty' ? (
         <Card><CardContent className="p-4 text-sm text-muted-foreground">No recent activity is recorded.</CardContent></Card>
       ) : state === 'partial' && activities.length === 0 ? (
-        <Card><CardContent className="p-4 text-sm text-muted-foreground">Activity records were returned, but none had valid identifiers.</CardContent></Card>
+        <Card><CardContent className="p-4 text-sm text-muted-foreground">The recent activity response was incomplete or malformed; no reliable records remain to show.</CardContent></Card>
       ) : courseScoped && activities.length === 0 ? (
         <Card><CardContent className="p-4 text-sm text-muted-foreground">No recent activity is associated with this course.</CardContent></Card>
       ) : (
         <>
           {state === 'partial' && (
             <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
-              Some activity records were missing stable IDs and were omitted.
+              Some recent activity may be missing or unattributed; results are limited to a recent window.
             </p>
           )}
           <ActivitiesList activities={activities} />

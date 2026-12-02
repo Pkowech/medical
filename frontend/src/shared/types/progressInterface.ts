@@ -231,6 +231,7 @@ export interface ProgressActivity {
   courseId?: string;
   unitId?: string;
   topicId?: string;
+  materialId?: string;
   durationMinutes?: number;
   score?: number;
   lastUpdated?: number; // Timestamp for offline sync ordering
@@ -378,6 +379,7 @@ export interface Deadline {
   title: string;
   date: string;
   type: 'exam' | 'assignment' | 'quiz' | 'goal' | 'schedule';
+  sourceType?: string;
   priority: 'high' | 'medium' | 'low';
   course: string;
   courseId?: string;
@@ -421,6 +423,7 @@ export interface PerformanceTrend {
  */
 export interface WeeklyProgress {
   day: string;
+  date?: string;
   hours: number;
   target?: number;
 }
@@ -537,6 +540,7 @@ export interface RawActivity extends UnknownRecord {
   courseId?: string;
   unitId?: string;
   topicId?: string;
+  materialId?: string;
 }
 
 export interface RawCourseProgress extends UnknownRecord {

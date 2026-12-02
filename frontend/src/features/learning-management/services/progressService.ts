@@ -33,6 +33,7 @@ import {
   mapDeadlineData,
   mapFlashcardStats,
   mapMasteryData,
+  mapWeeklyStudyTimeData,
 } from './progressDataMappers';
 
 /**
@@ -125,7 +126,7 @@ interface DashboardApiResponse {
   streaks?: LearningStreakSummary | null;
   courses?: RawCourseProgress[];
   activities?: RawActivity[];
-  weeklyStudyTime?: Array<{ date: string; minutes: number }> | null;
+  weeklyStudyTime?: unknown;
   achievements?: Achievement[];
   peerComparison?: PeerComparison;
   deadlines?: UnknownRecord[];
@@ -217,7 +218,11 @@ const progressService = {
           ? Promise.allSettled([this.getMyMasteryData()])
           : Promise.resolve([]),
         includeFlashcards
-          ? Promise.allSettled([flashcardApi.getCardStats(userId)])
+          ? Promise.allSettled([
+              flashcardApi.getCardStats(userId, {
+                ...(filters.courseId ? { courseId: filters.courseId } : {}),
+              }),
+            ])
           : Promise.resolve([]),
       ]);
 
@@ -274,6 +279,7 @@ const progressService = {
       const assessmentTrendMapping = mapAssessmentTrendData(
         dashboardData.assessmentTrends,
       );
+      const weeklyStudyTimeMapping = mapWeeklyStudyTimeData(weeklyStudyTime);
       const flashcardStats = flashcardResult
         ? mapFlashcardStats(flashcardResult)
         : undefined;
@@ -367,11 +373,19 @@ const progressService = {
           'studyTime',
           typeof stats?.totalStudyTime === 'number' ? stats.totalStudyTime : undefined,
         ),
-        weeklyStudyTime: inferSectionState(
-          'weeklyStudyTime',
-          weeklyStudyTime,
-          'weekly study time',
-        ),
+        weeklyStudyTime:
+          backendUnavailable.has('weeklyStudyTime') ||
+          serverSectionStates.weeklyStudyTime === 'unavailable' ||
+          weeklyStudyTimeMapping.state === 'unavailable'
+            ? 'unavailable'
+            : backendPartial.has('weeklyStudyTime') ||
+                serverSectionStates.weeklyStudyTime === 'partial' ||
+                weeklyStudyTimeMapping.state === 'partial'
+              ? 'partial'
+              : serverSectionStates.weeklyStudyTime === 'empty' &&
+                  weeklyStudyTimeMapping.state === 'available'
+                ? 'partial'
+                : weeklyStudyTimeMapping.state,
         achievements: inferSectionState('achievements', achievementsData),
         peerComparison: inferSectionState('peerComparison', peerRes, 'peer comparison'),
         streaks: inferSectionState('streaks', streaksRes),
@@ -405,16 +419,8 @@ const progressService = {
       const overallProgress = courseMapping.weightedProgress;
       const performanceTrends = assessmentTrendMapping.trends;
       const weeklyProgress =
-        sectionStates.weeklyStudyTime !== 'unavailable' &&
-        Array.isArray(weeklyStudyTime)
-          ? weeklyStudyTime.map(studyDay => {
-              const [year, month, day] = studyDay.date.split('-').map(Number);
-              const date = new Date(Date.UTC(year, month - 1, day));
-              return {
-                day: date.toLocaleString('default', { weekday: 'short', timeZone: 'UTC' }),
-                hours: Math.round((studyDay.minutes / 60) * 10) / 10,
-              };
-            })
+        sectionStates.weeklyStudyTime !== 'unavailable'
+          ? weeklyStudyTimeMapping.progress
           : undefined;
       const sectionStatesList = Object.values(sectionStates);
       const status: ProgressDashboardStatus =

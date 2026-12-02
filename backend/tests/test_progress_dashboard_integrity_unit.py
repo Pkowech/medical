@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from ts_runtime import run_typescript
 
 
@@ -353,6 +355,7 @@ const {
   mapDeadlineData,
   mapFlashcardStats,
   mapMasteryData,
+  mapWeeklyStudyTimeData,
 } = require(pathApi.resolve(
   process.cwd(),
   '../frontend/src/features/learning-management/services/progressDataMappers.ts',
@@ -497,8 +500,42 @@ const deadlines = mapDeadlineData([{
 assert.equal(deadlines.state, 'partial');
 assert.equal(deadlines.deadlines.length, 1);
 assert.equal(deadlines.deadlines[0].daysLeft, 3);
+const studyDeadline = mapDeadlineData([{
+  id: 'study-event',
+  title: 'Study session',
+  date: '2026-12-05T00:00:00.000Z',
+  type: 'study',
+  priority: 'medium',
+  course: 'Course',
+}], new Date('2026-12-02T10:00:00.000Z'));
+assert.equal(studyDeadline.state, 'available');
+assert.equal(studyDeadline.deadlines[0].type, 'schedule');
+assert.equal(studyDeadline.deadlines[0].sourceType, 'study');
 assert.equal(mapDeadlineData([]).state, 'empty');
 assert.equal(mapDeadlineData(null).state, 'unavailable');
+
+const validEmptyWeek = Array.from({ length: 7 }, (_, index) => {
+  const date = new Date(Date.UTC(2026, 11, 29 + index)).toISOString().slice(0, 10);
+  return { date, minutes: 0 };
+});
+assert.equal(mapWeeklyStudyTimeData(validEmptyWeek).state, 'empty');
+assert.equal(mapWeeklyStudyTimeData(validEmptyWeek).progress.length, 7);
+assert.equal(mapWeeklyStudyTimeData([
+  ...validEmptyWeek.slice(0, 3),
+  { date: '2027-01-05', minutes: 20 },
+  ...validEmptyWeek.slice(4),
+]).state, 'partial');
+const duplicateWeek = mapWeeklyStudyTimeData([
+  ...validEmptyWeek,
+  { date: validEmptyWeek[0].date, minutes: 60 },
+]);
+assert.equal(duplicateWeek.state, 'partial');
+assert.equal(duplicateWeek.progress.some(day => day.date === validEmptyWeek[0].date), false);
+assert.equal(mapWeeklyStudyTimeData([
+  ...validEmptyWeek.slice(0, 6),
+  { date: '2027-01-04', minutes: -1 },
+]).state, 'partial');
+assert.equal(mapWeeklyStudyTimeData([]).state, 'unavailable');
 
 const cardStats = values => mapFlashcardStats({ status: 'fulfilled', value: values });
 const emptyDeck = cardStats({
@@ -1025,6 +1062,7 @@ service.prisma = {
 };
 service.calculateCourseProgress = async (_userId, courseId) => ({
   percentage: courseId === 'short' ? 50 : 100,
+  totalUnits: 1,
 });
 service.calculateUserStats = async () => ({ totalCourses: 2 });
 
@@ -1090,6 +1128,61 @@ service.calculateUserStats = async () => ({ totalCourses: 3 });
   assert.equal(result.stats.totalCourses, 1);
   assert.equal(result.stats.averageCourseProgress, 50);
   assert.deepEqual(result.enrollments.map(enrollment => enrollment.courseId), ['current']);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_legacy_progress_aggregation_applies_course_filter_to_flashcards():
+    source = (
+        Path(__file__).resolve().parents[2]
+        / "frontend"
+        / "src"
+        / "features"
+        / "learning-management"
+        / "services"
+        / "progressService.ts"
+    ).read_text(encoding="utf-8")
+    assert "flashcardApi.getCardStats(userId, {" in source
+    assert "courseId: filters.courseId" in source
+
+
+def test_overall_progress_excludes_empty_courses_from_weighted_average():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressService } =
+  require('./src/modules/education/courses/services/progress.service.ts');
+const service = Object.create(ProgressService.prototype);
+const enrollments = [
+  { userId: 'learner-1', courseId: 'measurable', course: {
+    id: 'measurable', title: 'Measurable', estimatedHours: 10, status: 'published',
+  } },
+  { userId: 'learner-1', courseId: 'empty', course: {
+    id: 'empty', title: 'Empty', estimatedHours: 30, status: 'published',
+  } },
+];
+service.redisService = { get: async () => null, set: async () => {} };
+service.logger = { log() {}, warn() {}, error: console.error };
+service.prisma = {
+  courseEnrollment: { findMany: async () => enrollments },
+  progress: { findMany: async () => [] },
+};
+service.calculateCourseProgress = async (_userId, courseId) =>
+  courseId === 'empty'
+    ? { percentage: 0, completedUnits: 0, totalUnits: 0 }
+    : { percentage: 50, completedUnits: 1, totalUnits: 2 };
+service.calculateUserStats = async () => ({ totalCourses: 2 });
+
+(async () => {
+  const result = await service.getUserOverallProgress('learner-1');
+  assert.equal(result.stats.totalCourses, 2);
+  assert.equal(result.stats.averageCourseProgress, 50);
+  assert.equal(result.enrollments[1].progressState, 'empty');
+  assert.equal(result.enrollments[1].progressPercentage, null);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
@@ -1303,5 +1396,431 @@ assert.deepEqual(payload.progress.flashcards, {
   status: 'unavailable',
 });
 assert.equal(payload.progress.sectionStates.flashcards, 'unavailable');
+"""
+    )
+
+
+def test_study_deadlines_include_study_events_and_deduplicate_only_linked_sources():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { StudyService } =
+  require('./src/modules/education/courses/services/study.service.ts');
+const service = Object.create(StudyService.prototype);
+service.prisma = {
+  deadline: {
+    findMany: async () => [{
+      id: 'deadline-1',
+      sourceKey: 'shared-deadline-source',
+      title: 'Assignment',
+      dueDate: new Date('2099-01-01T10:00:00.000Z'),
+      metadata: { type: 'assignment' },
+      courseId: 'course-1',
+      course: { title: 'Course' },
+      priority: 'high',
+    }],
+  },
+  learningGoal: {
+    findMany: async () => [{
+      id: 'goal-1',
+      title: 'Goal',
+      targetDate: new Date('2099-01-02T10:00:00.000Z'),
+      courseId: 'course-1',
+      course: { title: 'Course' },
+      priority: 1,
+    }],
+  },
+  scheduleEvent: {
+    findMany: async () => [
+      {
+        id: 'linked-goal',
+        title: 'Goal',
+        date: new Date('2099-01-02T10:00:00.000Z'),
+        type: 'goal',
+        goalId: 'goal-1',
+        metadata: null,
+        courseId: 'course-1',
+        priority: 1,
+      },
+      {
+        id: 'linked-deadline',
+        title: 'Duplicate assignment',
+        date: new Date('2099-01-01T10:00:00.000Z'),
+        type: 'assignment',
+        goalId: null,
+        metadata: { deadlineId: 'deadline-1' },
+        courseId: 'course-1',
+        priority: 1,
+      },
+      {
+        id: 'shared-source',
+        title: 'Duplicate source',
+        date: new Date('2099-01-01T10:00:00.000Z'),
+        type: 'assignment',
+        sourceKey: 'shared-deadline-source',
+        goalId: null,
+        metadata: null,
+        courseId: 'course-1',
+        priority: 1,
+      },
+      {
+        id: 'study-event',
+        title: 'Study session',
+        date: new Date('2099-01-03T10:00:00.000Z'),
+        type: 'study',
+        goalId: null,
+        metadata: null,
+        courseId: 'course-1',
+        priority: 2,
+      },
+      {
+        id: 'unlinked-similar-goal',
+        title: 'Goal',
+        date: new Date('2099-01-02T10:00:00.000Z'),
+        type: 'goal',
+        goalId: null,
+        metadata: null,
+        courseId: 'course-1',
+        priority: 1,
+      },
+    ],
+  },
+};
+
+(async () => {
+  const deadlines = await service.getDeadlines('learner-1');
+  assert.deepEqual(
+    deadlines.map(deadline => deadline.id).sort(),
+    ['deadline-1', 'goal-1', 'study-event', 'unlinked-similar-goal'],
+  );
+  assert.equal(deadlines.find(deadline => deadline.id === 'study-event').type, 'study');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_activity_context_is_batched_and_derived_from_canonical_relations():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressService } =
+  require('./src/modules/education/courses/services/progress.service.ts');
+const service = Object.create(ProgressService.prototype);
+const activity = (id, type, details) => ({
+  id, userId: 'learner-1', type, details, createdAt: new Date('2026-12-01T10:00:00Z'),
+});
+const activities = [
+  activity('study-activity', 'STUDY_SESSION', { studySessionId: 'session-1' }),
+  activity('quiz-activity', 'QUIZ_ATTEMPT', { quizAttemptId: 'attempt-1' }),
+  activity('flashcard-activity', 'FLASHCARD_REVIEW', {
+    sourceId: 'flashcard-result-1', flashcardId: 'flashcard-1',
+  }),
+  activity('path-activity', 'LEARNING', { moduleId: 'module-1' }),
+];
+let studySessionCalls = 0;
+let quizAttemptCalls = 0;
+let flashcardResultCalls = 0;
+service.prisma = {
+  userActivity: { findMany: async ({ where }) => {
+    assert.deepEqual(where, { userId: 'learner-1' });
+    return activities;
+  } },
+  studySession: { findMany: async ({ where }) => {
+    studySessionCalls += 1;
+    assert.deepEqual(where, { userId: 'learner-1', id: { in: ['session-1'] } });
+    return [{
+      id: 'session-1', topicId: 'topic-study', materialId: null,
+      topic: { id: 'topic-study', unitId: 'unit-study', unit: { courseId: 'course-study' } },
+      material: null,
+    }];
+  } },
+  quizAttempt: { findMany: async ({ where }) => {
+    quizAttemptCalls += 1;
+    assert.equal(where.userId, 'learner-1');
+    return [{
+      id: 'attempt-1', quizId: 'quiz-1',
+      quiz: {
+        id: 'quiz-1', unitId: 'unit-quiz', topicId: null,
+        unit: { id: 'unit-quiz', courseId: 'course-quiz' }, topic: null,
+      },
+    }];
+  } },
+  flashcardResult: { findMany: async ({ where }) => {
+    flashcardResultCalls += 1;
+    assert.equal(where.userId, 'learner-1');
+    return [{
+      id: 'flashcard-result-1', flashcardId: 'flashcard-1',
+      flashcard: { id: 'flashcard-1', question: {
+        courseId: null, unitId: null,
+        topicLinks: [{
+          topic: { id: 'topic-card', unitId: 'unit-card', unit: { courseId: 'course-card' } },
+        }],
+      } },
+    }];
+  } },
+  flashcard: { findMany: async () => [] },
+  material: { findMany: async () => [] },
+  topic: { findMany: async () => [] },
+  unit: { findMany: async () => [] },
+  quiz: { findMany: async () => [] },
+  learningPathModule: { findMany: async () => [{
+    id: 'module-1', courseId: 'course-path', unitId: null, quizId: null,
+    unit: null, quiz: null,
+  }] },
+};
+
+(async () => {
+  const attributed = await service.getUserActivities('learner-1');
+  assert.deepEqual(
+    attributed.map(row => [row.id, row.courseId]),
+    [
+      ['study-activity', 'course-study'],
+      ['quiz-activity', 'course-quiz'],
+      ['flashcard-activity', 'course-card'],
+      ['path-activity', 'course-path'],
+    ],
+  );
+  assert.equal(studySessionCalls, 1);
+  assert.equal(quizAttemptCalls, 1);
+  assert.equal(flashcardResultCalls, 1);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_course_activity_filter_scans_recent_pages_and_reports_bounded_partial():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressService } =
+  require('./src/modules/education/courses/services/progress.service.ts');
+const makeActivity = (id, courseId) => ({
+  id, userId: 'learner-1', type: 'LEARNING', details: { courseId },
+  createdAt: new Date('2026-12-01T10:00:00Z'),
+});
+const service = Object.create(ProgressService.prototype);
+const pages = [
+  Array.from({ length: 100 }, (_, index) => makeActivity(`first-${index}`, 'other')),
+  [makeActivity('match-1', 'course-target'), makeActivity('match-2', 'course-target')],
+];
+const queries = [];
+service.prisma = {
+  userActivity: { findMany: async args => {
+    queries.push(args);
+    return args.cursor ? pages[1] : pages[0];
+  } },
+};
+
+(async () => {
+  const filtered = await service.getUserActivitiesForCourse('learner-1', 'course-target');
+  assert.deepEqual(filtered.activities.map(row => row.id), ['match-1', 'match-2']);
+  assert.equal(filtered.isPartial, false);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(queries[1].cursor, { id: 'first-99' });
+  assert.equal(queries[1].skip, 1);
+
+  const bounded = Object.create(ProgressService.prototype);
+  let pageCount = 0;
+  bounded.prisma = {
+    userActivity: { findMany: async ({ take }) => {
+      pageCount += 1;
+      return Array.from({ length: take }, (_, index) =>
+        makeActivity(`page-${pageCount}-${index}`, 'other'),
+      );
+    } },
+  };
+  const incomplete = await bounded.getUserActivitiesForCourse('learner-1', 'course-target');
+  assert.equal(pageCount, 5);
+  assert.deepEqual(incomplete.activities, []);
+  assert.equal(incomplete.isPartial, true);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_dashboard_marks_malformed_weekly_study_time_partial_or_unavailable():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressController } =
+  require('./src/modules/education/courses/controllers/progress.controller.ts');
+const controller = Object.create(ProgressController.prototype);
+const makeWeek = () => Array.from({ length: 7 }, (_, index) => ({
+  date: new Date(Date.UTC(2026, 11, 29 + index)).toISOString().slice(0, 10),
+  minutes: 0,
+}));
+controller.progressService = {
+  getUserOverallProgress: async () => ({ stats: {
+    totalCourses: 1, totalStudyTime: 0, weeklyStudyTime: makeWeek(),
+  } }),
+  getCourseProgress: async () => [],
+  getAssessmentTrends: async () => [],
+  getEnrolledUnitsDashboard: async () => [],
+  getUserActivities: async () => [],
+  getPeerComparison: async () => null,
+  getUserStreaks: async () => ({ currentStreak: 0, lastActivityDate: null }),
+  getUserAchievements: async () => [],
+};
+controller.studyService = {
+  getDeadlines: async () => [],
+  getDueReviews: async () => [],
+};
+
+(async () => {
+  const valid = await controller.getDashboardData('me', { id: 'learner-1' });
+  assert.equal(valid.sectionStates.weeklyStudyTime, 'empty');
+  assert.equal(valid.weeklyStudyTime.length, 7);
+
+  const malformedWeek = makeWeek();
+  malformedWeek.push({ ...malformedWeek[0], minutes: 30 });
+  controller.progressService.getUserOverallProgress = async () => ({
+    stats: { totalCourses: 1, totalStudyTime: 0, weeklyStudyTime: malformedWeek },
+  });
+  const partial = await controller.getDashboardData('me', { id: 'learner-1' });
+  assert.equal(partial.sectionStates.weeklyStudyTime, 'partial');
+  assert.equal(partial.weeklyStudyTime.length, 6);
+  assert.ok(partial.partialSections.includes('weeklyStudyTime'));
+
+  controller.progressService.getUserOverallProgress = async () => ({
+    stats: { totalCourses: 1, totalStudyTime: 0, weeklyStudyTime: [{ date: 'invalid', minutes: -1 }] },
+  });
+  const unavailable = await controller.getDashboardData('me', { id: 'learner-1' });
+  assert.equal(unavailable.sectionStates.weeklyStudyTime, 'unavailable');
+  assert.equal(unavailable.weeklyStudyTime, null);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_dashboard_uses_course_attributed_activities_and_exposes_scan_limit():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressController } =
+  require('./src/modules/education/courses/controllers/progress.controller.ts');
+const controller = Object.create(ProgressController.prototype);
+let requestedCourseId;
+controller.progressService = {
+  getUserOverallProgress: async () => ({ stats: {
+    totalCourses: 1, totalStudyTime: 0, weeklyStudyTime: Array.from({ length: 7 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 11, 29 + index)).toISOString().slice(0, 10),
+      minutes: 0,
+    })),
+  } }),
+  getCourseProgress: async () => [],
+  getAssessmentTrends: async () => [],
+  getEnrolledUnitsDashboard: async () => [],
+  getUserActivities: async () => { throw new Error('Unfiltered activity query should not run.'); },
+  getUserActivitiesForCourse: async (_userId, courseId) => {
+    requestedCourseId = courseId;
+    return { activities: [], isPartial: true };
+  },
+  getPeerComparison: async () => null,
+  getUserStreaks: async () => ({ currentStreak: 0, lastActivityDate: null }),
+  getUserAchievements: async () => [],
+};
+controller.studyService = {
+  getDeadlines: async () => [],
+  getDueReviews: async () => [],
+};
+
+(async () => {
+  const response = await controller.getDashboardData(
+    'me',
+    { id: 'learner-1' },
+    undefined,
+    'course-1',
+  );
+  assert.equal(requestedCourseId, 'course-1');
+  assert.equal(response.sectionStates.activities, 'partial');
+  assert.ok(response.partialSections.includes('activities'));
+  assert.deepEqual(response.activities, []);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_progress_dashboard_view_model_derives_course_scoped_states_and_metrics():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const pathApi = require('node:path');
+const { createProgressDashboardViewModel } = require(pathApi.resolve(
+  process.cwd(),
+  '../frontend/src/features/learning-management/hooks/progressDashboardViewModel.ts',
+));
+const progressData = {
+  overallProgress: 70,
+  sectionStates: { courses: 'available', mastery: 'available' },
+  courseProgress: [
+    { id: 'course-1', title: 'Course 1', progressPercentage: 70,
+      progressState: 'available', courseAvailabilityState: 'available',
+      estimatedHours: 10, completedTopics: 2, totalTopics: 4 },
+    { id: 'course-2', title: 'Course 2', progressPercentage: 30,
+      progressState: 'available', courseAvailabilityState: 'available',
+      estimatedHours: 20, completedTopics: 1, totalTopics: 2 },
+  ],
+  masteryTopics: [{
+    topicId: 'topic-2', topicName: 'Topic 2', courseId: 'course-2',
+    courseName: 'Course 2', unitId: 'unit-2', unitName: 'Unit 2',
+    pKnown: 0.4, evidenceCount: 1, evidenceSufficiency: 'not_calibrated',
+    lastStateUpdatedAt: '2026-12-01T10:00:00Z', freshness: 'current',
+  }],
+  recentActivities: [
+    { id: 'activity-1', type: 'LEARNING', title: 'One', date: '', courseId: 'course-1' },
+    { id: 'activity-2', type: 'LEARNING', title: 'Two', date: '', courseId: 'course-2' },
+  ],
+  performanceTrends: [
+    { month: 'Nov', score: 60, scoreCount: 2 },
+    { month: 'Dec', score: 90, scoreCount: 1 },
+    { month: 'Jan', score: 100, scoreCount: 0 },
+  ],
+};
+
+const scoped = createProgressDashboardViewModel(progressData, 'course-1');
+assert.equal(scoped.visibleMasteryTopics.length, 0);
+assert.equal(scoped.masteryState, 'empty');
+assert.deepEqual(scoped.visibleActivities.map(row => row.id), ['activity-1']);
+assert.equal(scoped.assessmentSampleCount, 3);
+assert.equal(scoped.assessmentAverage, 70);
+assert.equal(scoped.topicCoverageValue, '2/4');
+
+progressData.sectionStates.mastery = 'partial';
+assert.equal(
+  createProgressDashboardViewModel(progressData, 'course-1').masteryState,
+  'partial',
+);
+progressData.sectionStates.mastery = 'unavailable';
+assert.equal(
+  createProgressDashboardViewModel(progressData, 'course-1').masteryState,
+  'unavailable',
+);
+
+const historical = createProgressDashboardViewModel({
+  overallProgress: null,
+  sectionStates: { courses: 'available' },
+  courseProgress: [{
+    id: 'archived', title: 'Archived', progressPercentage: null,
+    progressState: 'unavailable', courseAvailabilityState: 'archived',
+    estimatedHours: null, completedTopics: null, totalTopics: null,
+  }],
+}, '');
+assert.equal(historical.noCurrentCourses, true);
+assert.equal(historical.topicCoverageValue, 'No current courses');
 """
     )

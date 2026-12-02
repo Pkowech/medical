@@ -32,8 +32,26 @@ export default function MasteryTopicsSection({
   if (state === 'empty') {
     return (
       <Card>
+        <CardContent className="space-y-3 py-8 text-center text-sm text-muted-foreground">
+          {isRefreshError && (
+            <p className="text-amber-700 dark:text-amber-300" role="status">
+              The latest mastery refresh failed. Showing the most recently fetched state.
+            </p>
+          )}
+          <p>
+            {courseScoped
+              ? 'No topic mastery states are associated with the selected course.'
+              : 'No Rust-owned BKT knowledge states are recorded for this learner.'}
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (state === 'partial' && topics.length === 0) {
+    return (
+      <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          No Rust-owned BKT knowledge states are recorded for this learner.
+          Some mastery records are invalid or incomplete; no reliable estimates are available for this view.
         </CardContent>
       </Card>
     );

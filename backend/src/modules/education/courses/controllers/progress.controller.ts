@@ -30,6 +30,80 @@ import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { AssessmentAnalyticsService } from '../../../ai-analytics/services/assessment-analytics.service';
 import { StudyService } from '../services/study.service';
 
+type WeeklyStudyTimeRow = { date: string; minutes: number };
+type WeeklyStudyTimeState = 'available' | 'empty' | 'unavailable' | 'partial';
+
+const normalizeWeeklyStudyTime = (
+  value: unknown,
+): { rows: WeeklyStudyTimeRow[] | null; state: WeeklyStudyTimeState } => {
+  if (!Array.isArray(value) || value.length === 0) {
+    return { rows: null, state: 'unavailable' };
+  }
+
+  const rows = new Map<string, number>();
+  const duplicateDates = new Set<string>();
+  let malformedRows = 0;
+  for (const candidate of value) {
+    if (
+      typeof candidate !== 'object' ||
+      candidate === null ||
+      Array.isArray(candidate)
+    ) {
+      malformedRows += 1;
+      continue;
+    }
+
+    const row = candidate as Record<string, unknown>;
+    const date = row.date;
+    const minutes = row.minutes;
+    if (
+      typeof date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isSafeInteger(Date.parse(`${date}T00:00:00.000Z`)) ||
+      new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) !== date ||
+      typeof minutes !== 'number' ||
+      !Number.isSafeInteger(minutes) ||
+      minutes < 0
+    ) {
+      malformedRows += 1;
+      continue;
+    }
+    if (rows.has(date)) {
+      rows.delete(date);
+      duplicateDates.add(date);
+      malformedRows += 1;
+      continue;
+    }
+    if (!duplicateDates.has(date)) rows.set(date, minutes);
+  }
+
+  const normalizedRows = [...rows.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, minutes]) => ({ date, minutes }));
+  const consecutive =
+    normalizedRows.length === 7 &&
+    normalizedRows.every((row, index) => {
+      if (index === 0) return true;
+      const current = Date.parse(`${row.date}T00:00:00.000Z`);
+      const previous = Date.parse(
+        `${normalizedRows[index - 1].date}T00:00:00.000Z`,
+      );
+      return current - previous === 86_400_000;
+    });
+
+  if (malformedRows > 0 || !consecutive) {
+    return {
+      rows: normalizedRows.length > 0 ? normalizedRows : null,
+      state: normalizedRows.length > 0 ? 'partial' : 'unavailable',
+    };
+  }
+
+  return {
+    rows: normalizedRows,
+    state: normalizedRows.some((row) => row.minutes > 0) ? 'available' : 'empty',
+  };
+};
+
 @ApiTags('Progress')
 @Controller('progress')
 @UseGuards(JwtAuthGuard)
@@ -139,7 +213,9 @@ export class ProgressController {
       this.progressService.getCourseProgress(userId),
       this.progressService.getAssessmentTrends(userId, rangeDays, courseId),
       this.progressService.getEnrolledUnitsDashboard(userId),
-      this.progressService.getUserActivities(userId),
+      courseId
+        ? this.progressService.getUserActivitiesForCourse(userId, courseId)
+        : this.progressService.getUserActivities(userId),
       this.progressService.getPeerComparison(userId),
       this.progressService.getUserStreaks(userId),
       this.studyService.getDeadlines(userId),
@@ -167,14 +243,9 @@ export class ProgressController {
       overviewResult.status === 'fulfilled'
         ? overviewResult.value?.stats
         : undefined;
-    const weeklyStudyTime = overviewStats?.weeklyStudyTime;
-    const weeklyStudyTimeState = !Array.isArray(weeklyStudyTime)
-      ? 'unavailable'
-      : weeklyStudyTime.some(
-            (day) => Number.isFinite(day.minutes) && day.minutes > 0,
-          )
-        ? 'available'
-        : 'empty';
+    const weeklyStudyTime = normalizeWeeklyStudyTime(
+      overviewStats?.weeklyStudyTime,
+    );
     const assessmentTrends =
       assessmentTrendsResult.status === 'fulfilled'
         ? assessmentTrendsResult.value
@@ -186,6 +257,28 @@ export class ProgressController {
         : assessmentTrends.length > 0
           ? 'available'
           : 'empty';
+    const activityPayload: unknown =
+      activitiesResult.status === 'fulfilled' ? activitiesResult.value : null;
+    const activityEnvelope =
+      typeof activityPayload === 'object' &&
+      activityPayload !== null &&
+      !Array.isArray(activityPayload)
+        ? (activityPayload as Record<string, unknown>)
+        : null;
+    const activities =
+      Array.isArray(activityPayload)
+        ? activityPayload
+        : Array.isArray(activityEnvelope?.activities)
+          ? activityEnvelope.activities
+          : null;
+    const activityState =
+      activitiesResult.status === 'rejected' || activities === null
+        ? 'unavailable'
+        : activityEnvelope?.isPartial === true
+          ? 'partial'
+          : activities.length > 0
+            ? 'available'
+            : 'empty';
     const coursesState =
       coursesResult.status === 'rejected' || !Array.isArray(coursesResult.value)
         ? 'unavailable'
@@ -208,7 +301,7 @@ export class ProgressController {
           : 'unavailable',
       courses: coursesState,
       enrolledUnits: listState(enrolledUnitsResult),
-      activities: listState(activitiesResult),
+      activities: activityState,
       assessmentTrends: assessmentTrendsState,
       studyTime:
         overviewStats &&
@@ -218,7 +311,7 @@ export class ProgressController {
             ? 'available'
             : 'empty'
           : 'unavailable',
-      weeklyStudyTime: weeklyStudyTimeState,
+      weeklyStudyTime: weeklyStudyTime.state,
       achievements: listState(achievementsResult),
       peerComparison: nullableState(peerComparisonResult),
       streaks:
@@ -265,14 +358,27 @@ export class ProgressController {
       sectionStates,
       partialSections,
       overview:
-        overviewResult.status === 'fulfilled' ? overviewResult.value : null,
+        overviewResult.status === 'fulfilled' &&
+        overviewResult.value &&
+        typeof overviewResult.value === 'object' &&
+        overviewStats &&
+        typeof overviewStats === 'object'
+          ? {
+              ...overviewResult.value,
+              stats: {
+                ...overviewStats,
+                weeklyStudyTime: weeklyStudyTime.rows,
+              },
+            }
+          : overviewResult.status === 'fulfilled'
+            ? overviewResult.value
+            : null,
       courses: coursesResult.status === 'fulfilled' ? coursesResult.value : [],
       enrolledUnits:
         enrolledUnitsResult.status === 'fulfilled'
           ? enrolledUnitsResult.value
           : [],
-      activities:
-        activitiesResult.status === 'fulfilled' ? activitiesResult.value : [],
+      activities: activities ?? [],
       assessmentTrends:
         assessmentTrendsResult.status === 'fulfilled' &&
         Array.isArray(assessmentTrendsResult.value)
@@ -280,7 +386,7 @@ export class ProgressController {
           : null,
       assessmentRangeDays: rangeDays,
       weeklyStudyTime:
-        weeklyStudyTimeState !== 'unavailable' ? weeklyStudyTime : null,
+        weeklyStudyTime.state !== 'unavailable' ? weeklyStudyTime.rows : null,
       achievements:
         achievementsResult.status === 'fulfilled'
           ? achievementsResult.value

@@ -74,6 +74,43 @@ type CourseProgressSummary = {
   totalTopics: number;
 };
 
+type ActivityContext = {
+  courseId?: string;
+  unitId?: string;
+  topicId?: string;
+  materialId?: string;
+};
+
+type AttributedUserActivity = UserActivity & ActivityContext;
+
+type CourseActivityResult = {
+  activities: AttributedUserActivity[];
+  isPartial: boolean;
+};
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const recordString = (
+  value: Record<string, unknown> | null,
+  key: string,
+): string | undefined =>
+  typeof value?.[key] === 'string' ? value[key] : undefined;
+
+const uniqueContextValue = (
+  candidates: Array<Record<string, unknown>>,
+  key: keyof ActivityContext,
+): string | undefined => {
+  const values = new Set(
+    candidates
+      .map((candidate) => candidate[key])
+      .filter((value): value is string => typeof value === 'string'),
+  );
+  return values.size === 1 ? values.values().next().value : undefined;
+};
+
 function calculateCourseProgressFromRows(
   units: CourseProgressUnitRow[],
   topicProgressRows: CourseProgressStateRow[],
@@ -1835,12 +1872,318 @@ export class ProgressService {
     }
   }
 
-  async getUserActivities(userId: string): Promise<UserActivity[]> {
+  private async findUserActivityBatch(
+    userId: string,
+    take: number,
+    cursor?: string,
+  ): Promise<UserActivity[]> {
     return this.prisma.userActivity.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 20, // Limit to recent activities
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
+  }
+
+  private async attributeUserActivities(
+    userId: string,
+    activities: UserActivity[],
+  ): Promise<AttributedUserActivity[]> {
+    const detailRows = activities.map(
+      (activity) => asRecord(activity.details) ?? {},
+    );
+    const idsOf = (key: string): string[] => [
+      ...new Set(
+        detailRows
+          .map((details) => recordString(details, key))
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const studySessionIds = idsOf('studySessionId');
+    const quizAttemptIds = idsOf('quizAttemptId');
+    const flashcardIds = idsOf('flashcardId');
+    const flashcardResultIds = activities.flatMap((activity, index) =>
+      activity.type === UserActivityType.FLASHCARD_REVIEW
+        ? [recordString(detailRows[index], 'sourceId')].filter(
+            (id): id is string => Boolean(id),
+          )
+        : [],
+    );
+    const materialIds = idsOf('materialId');
+    const topicIds = idsOf('topicId');
+    const unitIds = idsOf('unitId');
+    const quizIds = idsOf('quizId');
+    const moduleIds = idsOf('moduleId');
+    const questionSelect = {
+      courseId: true,
+      unitId: true,
+      topicLinks: {
+        select: {
+          topic: {
+            select: {
+              id: true,
+              unitId: true,
+              unit: { select: { courseId: true } },
+            },
+          },
+        },
+      },
+    } as const;
+    const quizSelect = {
+      id: true,
+      unitId: true,
+      topicId: true,
+      unit: { select: { id: true, courseId: true } },
+      topic: {
+        select: {
+          id: true,
+          unitId: true,
+          unit: { select: { courseId: true } },
+        },
+      },
+    } as const;
+
+    const [
+      studySessions,
+      quizAttempts,
+      flashcardResults,
+      flashcards,
+      materials,
+      topics,
+      units,
+      quizzes,
+      modules,
+    ] = await Promise.all([
+      studySessionIds.length
+        ? this.prisma.studySession.findMany({
+            where: { userId, id: { in: studySessionIds } },
+            select: {
+              id: true,
+              topicId: true,
+              materialId: true,
+              topic: {
+                select: {
+                  id: true,
+                  unitId: true,
+                  unit: { select: { courseId: true } },
+                },
+              },
+              material: {
+                select: {
+                  id: true,
+                  courseId: true,
+                  unitId: true,
+                  topicId: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      quizAttemptIds.length
+        ? this.prisma.quizAttempt.findMany({
+            where: { userId, id: { in: quizAttemptIds } },
+            select: { id: true, quizId: true, quiz: { select: quizSelect } },
+          })
+        : Promise.resolve([]),
+      flashcardResultIds.length
+        ? this.prisma.flashcardResult.findMany({
+            where: { userId, id: { in: flashcardResultIds } },
+            select: {
+              id: true,
+              flashcardId: true,
+              flashcard: { select: { id: true, question: { select: questionSelect } } },
+            },
+          })
+        : Promise.resolve([]),
+      flashcardIds.length
+        ? this.prisma.flashcard.findMany({
+            where: { id: { in: flashcardIds } },
+            select: { id: true, question: { select: questionSelect } },
+          })
+        : Promise.resolve([]),
+      materialIds.length
+        ? this.prisma.material.findMany({
+            where: { id: { in: materialIds } },
+            select: {
+              id: true,
+              courseId: true,
+              unitId: true,
+              topicId: true,
+            },
+          })
+        : Promise.resolve([]),
+      topicIds.length
+        ? this.prisma.topic.findMany({
+            where: { id: { in: topicIds } },
+            select: {
+              id: true,
+              unitId: true,
+              unit: { select: { courseId: true } },
+            },
+          })
+        : Promise.resolve([]),
+      unitIds.length
+        ? this.prisma.unit.findMany({
+            where: { id: { in: unitIds } },
+            select: { id: true, courseId: true },
+          })
+        : Promise.resolve([]),
+      quizIds.length
+        ? this.prisma.quiz.findMany({
+            where: { id: { in: quizIds } },
+            select: quizSelect,
+          })
+        : Promise.resolve([]),
+      moduleIds.length
+        ? this.prisma.learningPathModule.findMany({
+            where: { id: { in: moduleIds } },
+            select: {
+              id: true,
+              courseId: true,
+              unitId: true,
+              quizId: true,
+              unit: { select: { id: true, courseId: true } },
+              quiz: { select: quizSelect },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const studySessionsById = new Map(studySessions.map((row) => [row.id, row]));
+    const quizAttemptsById = new Map(quizAttempts.map((row) => [row.id, row]));
+    const flashcardResultsById = new Map(
+      flashcardResults.map((row) => [row.id, row]),
+    );
+    const flashcardsById = new Map(flashcards.map((row) => [row.id, row]));
+    const materialsById = new Map(materials.map((row) => [row.id, row]));
+    const topicsById = new Map(topics.map((row) => [row.id, row]));
+    const unitsById = new Map(units.map((row) => [row.id, row]));
+    const quizzesById = new Map(quizzes.map((row) => [row.id, row]));
+    const modulesById = new Map(modules.map((row) => [row.id, row]));
+
+    return activities.map((activity, index) => {
+      const details = detailRows[index];
+      const candidates: Array<Record<string, unknown>> = [];
+      const addBasic = (value: unknown) => {
+        const row = asRecord(value);
+        if (!row) return;
+        candidates.push({
+          courseId: row.courseId,
+          unitId: row.unitId,
+          topicId: row.topicId,
+          materialId: row.materialId,
+        });
+      };
+      const addTopic = (value: unknown) => {
+        const topic = asRecord(value);
+        if (!topic) return;
+        addBasic(topic);
+        const unit = asRecord(topic.unit);
+        if (unit) {
+          candidates.push({
+            courseId: unit.courseId,
+            unitId: topic.unitId ?? unit.id,
+            topicId: topic.id,
+          });
+        }
+      };
+      const addQuestion = (value: unknown) => {
+        const question = asRecord(value);
+        if (!question) return;
+        addBasic(question);
+        if (Array.isArray(question.topicLinks)) {
+          for (const link of question.topicLinks) {
+            addTopic(asRecord(link)?.topic);
+          }
+        }
+      };
+      const addEntity = (value: unknown) => {
+        const row = asRecord(value);
+        if (!row) return;
+        addBasic(row);
+        addTopic(row.topic);
+        const unit = asRecord(row.unit);
+        if (unit) {
+          candidates.push({
+            courseId: unit.courseId,
+            unitId: row.unitId ?? unit.id,
+          });
+        }
+        addBasic(row.material);
+        const flashcard = asRecord(row.flashcard);
+        if (flashcard) {
+          addBasic(flashcard);
+          addQuestion(flashcard.question);
+        }
+        addQuestion(row.question);
+        const quiz = asRecord(row.quiz);
+        if (quiz) {
+          addBasic(quiz);
+          addTopic(quiz.topic);
+          const quizUnit = asRecord(quiz.unit);
+          if (quizUnit) {
+            candidates.push({
+              courseId: quizUnit.courseId,
+              unitId: quiz.unitId ?? quizUnit.id,
+            });
+          }
+        }
+      };
+
+      addBasic(details);
+      addEntity(studySessionsById.get(recordString(details, 'studySessionId') ?? ''));
+      addEntity(quizAttemptsById.get(recordString(details, 'quizAttemptId') ?? ''));
+      addEntity(
+        flashcardResultsById.get(recordString(details, 'sourceId') ?? ''),
+      );
+      addEntity(flashcardsById.get(recordString(details, 'flashcardId') ?? ''));
+      addEntity(materialsById.get(recordString(details, 'materialId') ?? ''));
+      addEntity(topicsById.get(recordString(details, 'topicId') ?? ''));
+      addEntity(unitsById.get(recordString(details, 'unitId') ?? ''));
+      addEntity(quizzesById.get(recordString(details, 'quizId') ?? ''));
+      addEntity(modulesById.get(recordString(details, 'moduleId') ?? ''));
+
+      return {
+        ...activity,
+        courseId: uniqueContextValue(candidates, 'courseId'),
+        unitId: uniqueContextValue(candidates, 'unitId'),
+        topicId: uniqueContextValue(candidates, 'topicId'),
+        materialId: uniqueContextValue(candidates, 'materialId'),
+      };
+    });
+  }
+
+  async getUserActivities(userId: string): Promise<AttributedUserActivity[]> {
+    const activities = await this.findUserActivityBatch(userId, 20);
+    return this.attributeUserActivities(userId, activities);
+  }
+
+  async getUserActivitiesForCourse(
+    userId: string,
+    courseId: string,
+  ): Promise<CourseActivityResult> {
+    const pageSize = 100;
+    const maxPages = 5;
+    const activities: AttributedUserActivity[] = [];
+    let cursor: string | undefined;
+
+    for (let pageNumber = 0; pageNumber < maxPages; pageNumber += 1) {
+      const page = await this.findUserActivityBatch(userId, pageSize, cursor);
+      if (page.length === 0) return { activities, isPartial: false };
+
+      const attributed = await this.attributeUserActivities(userId, page);
+      activities.push(
+        ...attributed.filter((activity) => activity.courseId === courseId),
+      );
+      if (activities.length >= 20) {
+        return { activities: activities.slice(0, 20), isPartial: false };
+      }
+      if (page.length < pageSize) return { activities, isPartial: false };
+
+      cursor = page[page.length - 1].id;
+    }
+
+    return { activities, isPartial: true };
   }
 
   async getStudyTimeSummary(userId: string): Promise<{

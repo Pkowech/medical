@@ -950,6 +950,17 @@ export class StudyService {
         course: { select: { title: true } },
       },
     });
+    const canonicalGoalIds = new Set(
+      goalDeadlines.map((goal) => goal.id),
+    );
+    const systemDeadlineIds = new Set(
+      systemDeadlines.map((deadline) => deadline.id),
+    );
+    const systemDeadlineSourceKeys = new Set(
+      systemDeadlines
+        .map((deadline) => deadline.sourceKey)
+        .filter((sourceKey): sourceKey is string => Boolean(sourceKey)),
+    );
 
     // 2.5 Fetch schedule events (study sessions, exams)
     const scheduleEvents = await this.prisma.scheduleEvent.findMany({
@@ -963,25 +974,36 @@ export class StudyService {
         course: { select: { title: true } },
       },
     });
-    const canonicalGoalEventKeys = new Set(
-      goalDeadlines.map(
-        (goal) =>
-          `Goal: ${goal.title}:${goal.targetDate?.toISOString().slice(0, 10)}`,
-      ),
-    );
     const visibleScheduleEvents = scheduleEvents.filter((event) => {
       const metadata = event.metadata;
+      const metadataRecord =
+        metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+          ? (metadata as Record<string, unknown>)
+          : null;
+
       if (
-        metadata &&
-        typeof metadata === 'object' &&
-        !Array.isArray(metadata) &&
-        ('goalId' in metadata || metadata.createdFromGoal === true)
+        event.goalId !== null &&
+        canonicalGoalIds.has(event.goalId)
       ) {
         return false;
       }
-
-      const eventKey = `${event.title}:${event.date.toISOString().slice(0, 10)}`;
-      return event.type !== 'goal' || !canonicalGoalEventKeys.has(eventKey);
+      if (
+        typeof metadataRecord?.goalId === 'string' &&
+        canonicalGoalIds.has(metadataRecord.goalId)
+      ) {
+        return false;
+      }
+      if (metadataRecord?.createdFromGoal === true) return false;
+      if (
+        typeof metadataRecord?.deadlineId === 'string' &&
+        systemDeadlineIds.has(metadataRecord.deadlineId)
+      ) {
+        return false;
+      }
+      return !(
+        event.sourceKey &&
+        systemDeadlineSourceKeys.has(event.sourceKey)
+      );
     });
 
     // 3. Normalize and Merge

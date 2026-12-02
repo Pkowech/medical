@@ -9,6 +9,7 @@ import type {
   ProgressSectionState,
   RawActivity,
   RawCourseProgress,
+  WeeklyProgress,
 } from '@/shared/types/progressInterface';
 
 type AssessmentTrendRow = {
@@ -33,7 +34,9 @@ export const mapCanonicalActivity = (
     (typeof item._id === 'string' ? item._id : undefined);
   if (!id) return null;
 
-  const association = (key: 'courseId' | 'unitId' | 'topicId'): string | undefined =>
+  const association = (
+    key: 'courseId' | 'unitId' | 'topicId' | 'materialId',
+  ): string | undefined =>
     (typeof item[key] === 'string' ? item[key] : undefined) ??
     (typeof details?.[key] === 'string' ? details[key] : undefined);
 
@@ -60,6 +63,9 @@ export const mapCanonicalActivity = (
     courseId: association('courseId'),
     unitId: association('unitId'),
     topicId: association('topicId'),
+    ...(association('materialId')
+      ? { materialId: association('materialId') }
+      : {}),
   };
 };
 
@@ -159,7 +165,13 @@ export const mapDeadlineData = (
         : typeof row.date === 'string'
           ? row.date
           : null;
-    const normalizedType = row.type === 'deadline' ? 'assignment' : row.type;
+    const sourceType = typeof row.type === 'string' ? row.type : undefined;
+    const normalizedType =
+      row.type === 'deadline'
+        ? 'assignment'
+        : row.type === 'study'
+          ? 'schedule'
+          : row.type;
     const type =
       normalizedType === 'exam' ||
       normalizedType === 'assignment' ||
@@ -194,6 +206,7 @@ export const mapDeadlineData = (
       title: row.title,
       date: dueDate,
       type,
+      sourceType,
       priority,
       course: row.course,
       courseId: typeof row.courseId === 'string' ? row.courseId : undefined,
@@ -283,6 +296,77 @@ const unavailableFlashcardStats = (): FlashcardStats => ({
   averageInterval: null,
   status: 'unavailable',
 });
+
+export const mapWeeklyStudyTimeData = (
+  value: unknown,
+): { progress: WeeklyProgress[]; state: ProgressSectionState } => {
+  if (!Array.isArray(value) || value.length === 0) {
+    return { progress: [], state: 'unavailable' };
+  }
+
+  const rows = new Map<string, number>();
+  const duplicateDates = new Set<string>();
+  let malformedRows = 0;
+  for (const candidate of value) {
+    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+      malformedRows += 1;
+      continue;
+    }
+
+    const row = candidate as Record<string, unknown>;
+    const date = row.date;
+    const minutes = row.minutes;
+    if (
+      typeof date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isSafeInteger(Date.parse(`${date}T00:00:00.000Z`)) ||
+      new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) !== date ||
+      !isNonNegativeInteger(minutes)
+    ) {
+      malformedRows += 1;
+      continue;
+    }
+    if (rows.has(date)) {
+      rows.delete(date);
+      duplicateDates.add(date);
+      malformedRows += 1;
+      continue;
+    }
+    if (!duplicateDates.has(date)) rows.set(date, minutes);
+  }
+
+  const sortedRows = [...rows.entries()].sort(([left], [right]) =>
+    left.localeCompare(right),
+  );
+  const consecutive =
+    sortedRows.length === 7 &&
+    sortedRows.every(([date], index) => {
+      if (index === 0) return true;
+      const previous = Date.parse(`${sortedRows[index - 1][0]}T00:00:00.000Z`);
+      return Date.parse(`${date}T00:00:00.000Z`) - previous === 86_400_000;
+    });
+  const progress = sortedRows.map(([date, minutes]) => ({
+    date,
+    day: new Date(`${date}T00:00:00.000Z`).toLocaleString('default', {
+      weekday: 'short',
+      timeZone: 'UTC',
+    }),
+    hours: Math.round((minutes / 60) * 10) / 10,
+  }));
+  const hasRecordedTime = sortedRows.some(([, minutes]) => minutes > 0);
+
+  return {
+    progress,
+    state:
+      malformedRows > 0 || !consecutive
+        ? progress.length > 0
+          ? 'partial'
+          : 'unavailable'
+        : hasRecordedTime
+          ? 'available'
+          : 'empty',
+  };
+};
 
 export const mapFlashcardStats = (result: PromiseSettledResult<CardStats>): FlashcardStats => {
   if (result.status === 'rejected') return unavailableFlashcardStats();
