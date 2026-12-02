@@ -77,9 +77,9 @@ let topics = [
   { id: 'optional', isMandatory: false },
 ];
 let progress = [
-  { topicId: 'required-1', quizScores: { masteryUnlocked: true } },
-  { topicId: 'required-2', quizScores: { masteryUnlocked: false } },
-  { topicId: 'optional', quizScores: { masteryUnlocked: true } },
+  { topicId: 'required-1', status: 'completed', progressPercentage: 100, isCompleted: true },
+  { topicId: 'required-2', status: 'inProgress', progressPercentage: 40, isCompleted: false },
+  { topicId: 'optional', status: 'completed', progressPercentage: 100, isCompleted: true },
 ];
 service.prisma = {
   unit: { findUnique: async () => ({ topics }) },
@@ -92,7 +92,7 @@ service.logger = { error: () => undefined };
 
 (async () => {
   assert.deepEqual(await service.calculateUnitProgress('student-1', 'unit-1'), {
-    progressPercentage: 67,
+    progressPercentage: 50,
     isCompleted: false,
   });
 

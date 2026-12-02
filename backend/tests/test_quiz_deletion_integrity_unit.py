@@ -6,12 +6,12 @@ def test_quiz_with_attempts_cannot_be_deleted():
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
 function makeService(attemptCount) {
   const calls = [];
-  const service = Object.create(QuizService.prototype);
+  const service = Object.create(QuizManagementService.prototype);
   service.prisma = {
     quiz: {
       findUnique: async () => ({ id: 'quiz-1', createdBy: 'instructor-1' }),

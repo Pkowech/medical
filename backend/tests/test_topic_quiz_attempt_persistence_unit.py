@@ -5,8 +5,8 @@ def test_topic_quiz_attempt_and_answers_are_persisted_server_side():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 const attemptId = '00000000-0000-4000-8000-000000000001';
 const topicId = '00000000-0000-4000-8000-000000000002';
 const question = {
@@ -17,7 +17,7 @@ const question = {
   topicIds: [topicId],
   options: [{ id: 'option-1', text: 'Option', order: 0 }],
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(TopicQuizService.prototype);
 service.getVisibleTopic = async () => ({
   id: topicId,
   name: 'Topic',

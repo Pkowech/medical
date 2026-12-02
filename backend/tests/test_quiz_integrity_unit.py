@@ -7,8 +7,8 @@ def test_quiz_attempt_creation_enforces_attempt_limit_atomically():
 const assert = require('node:assert/strict');
 const { MaxAttemptsExceededException } =
   require('./src/common/exceptions/quiz.exception.ts');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const quiz = {
   id: 'quiz-1',
@@ -79,7 +79,10 @@ const tx = {
     },
   },
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+};
 service.prisma = {
   quizAttempt: {
     findUnique: async ({ where }) =>
@@ -134,8 +137,8 @@ def test_attempt_answer_saves_without_returning_correctness_and_rejects_late_ans
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const attempt = {
   id: '123e4567-e89b-42d3-a456-426614174000',
@@ -146,7 +149,7 @@ const attempt = {
   answers: [{ questionId: 'question-1', selectedOption: null }],
   quiz: { timeLimit: 30 },
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   $transaction: async callback => callback({
     $queryRaw: async () => [],
@@ -222,10 +225,10 @@ def test_attempted_quizzes_cannot_be_edited_or_deleted():
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quiz: {
     findUnique: async () => ({ id: 'quiz-1', createdBy: 'instructor-1' }),
@@ -307,10 +310,10 @@ def test_results_are_withheld_when_quiz_disables_them():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quizAttempt: {
     findMany: async () => [{
@@ -357,8 +360,8 @@ def test_submission_replay_survives_recommendation_generation_failure():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const attempt = {
   id: '123e4567-e89b-42d3-a456-426614174000',
@@ -383,7 +386,7 @@ const quiz = {
   showResults: true,
   unit: { courseId: 'course-1' },
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.recommendationService = {
   recommendForAnswers: async () => {
     throw new Error('recommendation service unavailable');
@@ -422,8 +425,8 @@ def test_submission_scores_against_the_quiz_question_weight():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const attemptId = '123e4567-e89b-42d3-a456-426614174000';
 const startedAt = new Date(Date.now() - 5_000);
@@ -495,7 +498,7 @@ const quiz = {
 };
 let responseRecord;
 const txAttempt = { ...storedAttempt };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quizAttempt: {
     findUnique: async () => storedAttempt,
@@ -556,11 +559,11 @@ def test_assessment_questions_are_not_available_outside_the_window():
         r"""
 const assert = require('node:assert/strict');
 const { NotFoundException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 let query;
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quiz: {
     findFirst: async args => {
@@ -597,11 +600,11 @@ def test_active_attempt_can_resume_after_quiz_availability_window_closes():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const question = { id: 'question-1', options: [] };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.assertPublishedUnit = async () => undefined;
 service.toPublicQuizQuestion = value => value;
 service.prisma = {
@@ -628,8 +631,8 @@ def test_assigned_unpublished_quiz_can_start_for_its_assigned_user():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const quiz = {
   id: 'quiz-1',
@@ -662,7 +665,7 @@ const quiz = {
   topic: null,
 };
 const attempts = [];
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quizAttempt: {
     findUnique: async () => null,
@@ -710,10 +713,10 @@ def test_topic_progress_withholds_scores_for_hidden_results():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   topic: { findUnique: async () => ({ id: 'topic-1' }) },
   quizAttempt: {
@@ -847,8 +850,8 @@ def test_concurrent_submission_replay_commits_side_effects_once():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const attemptId = '123e4567-e89b-42d3-a456-426614174000';
 const storedAttempt = {
@@ -916,7 +919,7 @@ const tx = {
   autoGeneratedQuiz: { updateMany: async () => ({ count: 0 }) },
   applicationOutboxEvent: { upsert: async () => { outboxWrites += 1; } },
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizAttemptService.prototype);
 service.prisma = {
   quizAttempt: {
     findUnique: async () => ({

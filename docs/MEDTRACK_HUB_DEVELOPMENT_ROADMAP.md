@@ -49,7 +49,7 @@ This roadmap is being actively trimmed. Items that are already implemented or do
 
 # 3. Phase 3 — Unify learning activity
 - [ ] Enforce the documented canonical ownership model across all remaining learning writes and readers.
-- [ ] Remove or formally deprecate dormant event pipelines.
+- [ ] Remove dormant event pipelines.
 - [ ] Complete source-ID, idempotency-key, and duplicate handling for every remaining legacy and internal learning writer.
 - [ ] Complete progress, streak, and mastery parity across NestJS and Rust, including database-backed student-history validation.
 - [ ] Complete durable outbox coverage for all critical post-submission effects and verify retry/terminal-failure handling.

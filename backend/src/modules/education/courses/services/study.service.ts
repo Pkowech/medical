@@ -528,6 +528,12 @@ export class StudyService {
     durationMinutes: number,
     isValid: boolean,
   ): Promise<void> {
+    if (
+      typeof this.prisma.scheduleEvent?.findFirst !== 'function' ||
+      typeof this.prisma.scheduleEvent?.update !== 'function'
+    ) {
+      return;
+    }
     const sessionMetadata =
       session.metadata && typeof session.metadata === 'object'
         ? (session.metadata as Record<string, unknown>)

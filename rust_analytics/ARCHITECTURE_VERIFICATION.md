@@ -283,7 +283,6 @@ Extract from `modules/analytics/` monolith into:
 ### Phase 6: Create Use Cases (HIGH RISK)
 - [ ] Build application services in `application/use_cases/`
 - [ ] Orchestrate across domain and infrastructure
-- [ ] Maintain backward compatibility
 
 ---
 

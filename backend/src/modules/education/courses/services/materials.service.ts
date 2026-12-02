@@ -618,6 +618,25 @@ export class MaterialsService {
         await this.assertCanManageCourseMaterials(courseId, userId);
       }
 
+      const [viewAggregate, downloadAggregate, uniqueViewers] =
+        await Promise.all([
+          this.prisma.materialEvent.aggregate({
+            where: { materialId, eventType: 'view' },
+            _sum: { viewCount: true },
+          }),
+          this.prisma.materialEvent.aggregate({
+            where: { materialId, eventType: 'download' },
+            _sum: { downloadCount: true },
+          }),
+          this.prisma.materialEvent.count({
+            where: { materialId, eventType: 'view' },
+          }),
+        ]);
+      return {
+        views: viewAggregate._sum?.viewCount ?? 0,
+        downloads: downloadAggregate._sum?.downloadCount ?? 0,
+        uniqueViewers,
+      };
       return this.aiAnalyticsService.getMaterialStats(materialId);
     } catch (error) {
       handleServiceError(error, this.logger, 'getMaterialStats');

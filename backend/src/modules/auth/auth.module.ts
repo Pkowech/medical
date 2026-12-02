@@ -18,7 +18,6 @@ import { SessionTrackingService } from './services/session-tracking.service';
 import { PermissionCalculationService } from './services/permission-calculation.service';
 import { JwtStrategy } from './jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { RoleGuard } from '#common/guards/roles.guard';
 import { RolesModule } from './roles.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { AdminSettingsModule } from '#modules/admin/admin-settings.module';
@@ -55,7 +54,6 @@ import { LoginAuditOutboxProcessor } from './services/login-audit-outbox.process
     RefreshTokenService,
     SessionTrackingService,
     JwtStrategy,
-    RoleGuard,
     JwtAuthGuard,
     PermissionCalculationService,
     PasswordVerificationGate,

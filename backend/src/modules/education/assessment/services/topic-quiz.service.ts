@@ -315,7 +315,7 @@ export class TopicQuizService {
       : publicQuestions;
   }
 
-  private selectTopicQuizQuestions(
+  selectTopicQuizQuestions(
     topicId: string,
     questions: PublicQuizQuestion[],
     questionCount: number,

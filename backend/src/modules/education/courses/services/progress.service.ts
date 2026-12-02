@@ -1600,7 +1600,7 @@ export class ProgressService {
               id: true,
               topics: {
                 where: { status: 'published' },
-                select: { id: true },
+                select: { id: true, isMandatory: true },
               },
             },
           }),

@@ -123,7 +123,6 @@ model OfflinePracticeAttempt {
   @@map("offline_practice_attempts")
 }
 
-/// Deprecated generic ingestion record. Learning facts belong in domain records.
 model AnalyticsEvent {
   id        String   @id
   userId    String   @map("user_id")

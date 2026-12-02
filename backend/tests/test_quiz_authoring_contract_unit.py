@@ -19,7 +19,7 @@ for (const methodName of ['createQuiz', 'updateQuiz']) {
 
 const calls = [];
 const controller = Object.create(QuizController.prototype);
-controller.quizService = {
+controller.quizManagementService = {
   create: async (...args) => { calls.push(['create', ...args]); },
   update: async (...args) => { calls.push(['update', ...args]); },
 };
@@ -45,11 +45,11 @@ def test_quiz_update_remains_immutable_after_an_attempt_exists():
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
 let updateCalls = 0;
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: {
     findUnique: async () => ({
@@ -88,10 +88,10 @@ def test_publishing_rejects_question_types_without_a_learner_ui():
         r"""
 const assert = require('node:assert/strict');
 const { BadRequestException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
-const service = Object.create(QuizService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   $transaction: async callback => callback({
     $queryRaw: async () => [],

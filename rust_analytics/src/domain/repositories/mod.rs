@@ -44,8 +44,7 @@ pub trait PathRepository: Send + Sync {
     ) -> Result<Vec<crate::domain::models::RecommendedPath>, AnalyticsError>;
 }
 
-// Legacy trait - kept for backward compatibility during migration
-// TODO: Remove after all code migrated to new repository traits
+// Compatibility-free repository interface used during migration.
 #[async_trait]
 pub trait AnalyticsRepository: Send + Sync {
     async fn fetch_user_learning_analytics(

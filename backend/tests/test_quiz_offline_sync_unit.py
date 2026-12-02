@@ -15,8 +15,8 @@ Module._load = function (request, parent, isMain) {
 };
 
 const { BadRequestException, ConflictException } = require('@nestjs/common');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 const userId = 'student-1';
 const topicId = 'topic-1';
 const attemptId = 'attempt-1';
@@ -72,7 +72,16 @@ const prisma = {
 };
 let masteryCalls = 0;
 const masteryGate = { onQuizComplete: async () => { masteryCalls += 1; } };
-const service = new QuizService(prisma, {}, {}, {}, masteryGate, {}, {}, {});
+const service = new TopicQuizService(
+  prisma,
+  {},
+  {},
+  {},
+  masteryGate,
+  {},
+  {},
+  {},
+);
 service.getQuestionsByTopic = async () => questions.map(({ id }) => ({ id }));
 
 (async () => {

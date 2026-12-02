@@ -52,8 +52,8 @@ def test_topic_quiz_response_includes_mastery_gate_decision():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizService } =
-  require('./src/modules/education/assessment/services/quiz.service.ts');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 const attemptId = '00000000-0000-4000-8000-000000000001';
 const gateDecision = {
   canProceed: false,
@@ -62,7 +62,7 @@ const gateDecision = {
   recommendations: ['Review the topic core concepts'],
   supportOptions: [],
 };
-const service = Object.create(QuizService.prototype);
+const service = Object.create(TopicQuizService.prototype);
 service.getVisibleTopic = async () => ({
   id: 'topic-1',
   unitId: 'unit-1',

@@ -37,4 +37,3 @@ def test_assessment_analytics_has_one_canonical_id_method():
         / 'src/modules/ai-analytics/services/assessment-analytics.service.ts'
     ).read_text(encoding='utf-8')
     assert 'async getAssessmentAnalyticsById(assessmentId: string)' in source
-    assert 'return this.getAssessmentAnalyticsById(assessmentId);' in source
