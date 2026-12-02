@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { flashcardApi } from '@/features/assessment/services/flashcardApi';
 import {
   mapAssessmentTrendData,
+  mapCanonicalActivity,
   mapCourseProgressData,
   mapFlashcardStats,
 } from './progressDataMappers';
@@ -118,25 +119,6 @@ const asNumber = (value: unknown): number | undefined =>
 
 const asRecord = (value: unknown): UnknownRecord | undefined =>
   typeof value === 'object' && value !== null ? (value as UnknownRecord) : undefined;
-
-const normalizeDashboardActivity = (item: RawActivity): ProgressActivity => {
-  const details = asRecord(item.details);
-  const score = asNumber(item.score) ?? (details ? asNumber(details.score) : undefined);
-  const association = (key: 'courseId' | 'unitId' | 'topicId'): string | undefined =>
-    asString(item[key], '') || (details ? asString(details[key], '') : '') || undefined;
-
-  return {
-    id: asString(item.id, '') || asString(item._id, '') || generateId(),
-    type: asString(item.type, '') || asString(item.kind, '') || 'activity',
-    title: asString(item.title, '') || asString(item.description, '') || 'Activity',
-    date:
-      asString(item.date, '') || asString(item.createdAt, '') || asString(item.timestamp, '') || '',
-    score,
-    courseId: association('courseId'),
-    unitId: association('unitId'),
-    topicId: association('topicId'),
-  };
-};
 
 const generateId = (): string => `${Math.random().toString(36).slice(2)}${Date.now()}`;
 
@@ -363,7 +345,7 @@ const progressService = {
         ? (enrolledUnitsRes as UnknownRecord[])
         : [];
       const recentActivities = Array.isArray(activitiesData)
-        ? activitiesData.map(activity => normalizeDashboardActivity(activity as RawActivity))
+        ? activitiesData.map(activity => mapCanonicalActivity(activity as RawActivity))
         : [];
       const achievements = Array.isArray(achievementsData)
         ? (achievementsData as Achievement[])

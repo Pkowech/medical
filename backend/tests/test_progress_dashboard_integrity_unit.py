@@ -575,6 +575,25 @@ assert.equal(unknownProgress.state, 'partial');
 assert.equal(unknownProgress.courses.length, 1);
 assert.equal(unknownProgress.courses[0].progressPercentage, null);
 assert.equal(helpers.mapCourseProgressData({}).state, 'unavailable');
+
+const activity = helpers.mapCanonicalActivity({
+  id: 'activity-1',
+  type: 'topic_completed',
+  title: 'Topic completed',
+  createdAt: '2026-03-15T12:00:00.000Z',
+  details: { courseId: 'course-1', unitId: 'unit-1', topicId: 'topic-1', score: 85 },
+  durationMinutes: 45,
+  syncStatus: 'pending',
+});
+assert.equal(activity.id, 'activity-1');
+assert.equal(activity.type, 'topic_completed');
+assert.equal(activity.date, '2026-03-15T12:00:00.000Z');
+assert.equal(activity.courseId, 'course-1');
+assert.equal(activity.unitId, 'unit-1');
+assert.equal(activity.topicId, 'topic-1');
+assert.equal(activity.score, 85);
+assert.equal('durationMinutes' in activity, false);
+assert.equal('syncStatus' in activity, false);
 """
     )
 

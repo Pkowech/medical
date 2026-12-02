@@ -3,7 +3,9 @@ import type {
   CourseProgress,
   FlashcardStats,
   PerformanceTrend,
+  ProgressActivity,
   ProgressSectionState,
+  RawActivity,
   RawCourseProgress,
 } from '@/shared/types/progressInterface';
 
@@ -18,6 +20,42 @@ const isNonNegativeInteger = (value: unknown): value is number =>
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
+
+export const mapCanonicalActivity = (item: RawActivity): ProgressActivity => {
+  const details =
+    typeof item.details === 'object' && item.details !== null ? item.details : undefined;
+  const association = (key: 'courseId' | 'unitId' | 'topicId'): string | undefined =>
+    (typeof item[key] === 'string' ? item[key] : undefined) ??
+    (typeof details?.[key] === 'string' ? details[key] : undefined);
+
+  return {
+    id:
+      (typeof item.id === 'string' ? item.id : undefined) ??
+      (typeof item._id === 'string' ? item._id : undefined) ??
+      `${Math.random().toString(36).slice(2)}${Date.now()}`,
+    type:
+      (typeof item.type === 'string' ? item.type : undefined) ??
+      (typeof item.kind === 'string' ? item.kind : undefined) ??
+      'activity',
+    title:
+      (typeof item.title === 'string' ? item.title : undefined) ??
+      (typeof item.description === 'string' ? item.description : undefined) ??
+      'Activity',
+    date:
+      (typeof item.date === 'string' ? item.date : undefined) ??
+      (typeof item.createdAt === 'string' ? item.createdAt : undefined) ??
+      (typeof item.timestamp === 'string' ? item.timestamp : undefined) ??
+      '',
+    score: isFiniteNumber(item.score)
+      ? item.score
+      : isFiniteNumber(details?.score)
+        ? details.score
+        : undefined,
+    courseId: association('courseId'),
+    unitId: association('unitId'),
+    topicId: association('topicId'),
+  };
+};
 
 const formatMonth = (month: string): string => {
   const [year, monthNumber] = month.split('-').map(Number);
