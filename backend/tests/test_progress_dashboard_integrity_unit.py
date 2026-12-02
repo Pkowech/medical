@@ -511,6 +511,19 @@ const studyDeadline = mapDeadlineData([{
 assert.equal(studyDeadline.state, 'available');
 assert.equal(studyDeadline.deadlines[0].type, 'schedule');
 assert.equal(studyDeadline.deadlines[0].sourceType, 'study');
+const mappedStudyMetadata = mapDeadlineData([{
+  id: 'study-event',
+  title: 'Study session',
+  date: '2026-12-05T00:00:00.000Z',
+  type: 'study',
+  metadata: { studySessionId: 'session-1', source: 'planner' },
+  priority: 'medium',
+  course: 'Course',
+}], new Date('2026-12-02T10:00:00.000Z'));
+assert.deepEqual(
+  mappedStudyMetadata.deadlines[0].metadata,
+  { studySessionId: 'session-1', source: 'planner' },
+);
 assert.equal(mapDeadlineData([]).state, 'empty');
 assert.equal(mapDeadlineData(null).state, 'unavailable');
 
@@ -534,6 +547,14 @@ assert.equal(duplicateWeek.progress.some(day => day.date === validEmptyWeek[0].d
 assert.equal(mapWeeklyStudyTimeData([
   ...validEmptyWeek.slice(0, 6),
   { date: '2027-01-04', minutes: -1 },
+]).state, 'partial');
+assert.equal(mapWeeklyStudyTimeData([
+  ...validEmptyWeek.slice(0, 6),
+  { date: '2026-02-30', minutes: 1 },
+]).state, 'partial');
+assert.equal(mapWeeklyStudyTimeData([
+  ...validEmptyWeek.slice(0, 6),
+  { date: '2027-01-04', minutes: Number.POSITIVE_INFINITY },
 ]).state, 'partial');
 assert.equal(mapWeeklyStudyTimeData([]).state, 'unavailable');
 
@@ -1469,7 +1490,7 @@ service.prisma = {
         date: new Date('2099-01-03T10:00:00.000Z'),
         type: 'study',
         goalId: null,
-        metadata: null,
+        metadata: { studySessionId: 'session-1', source: 'planner' },
         courseId: 'course-1',
         priority: 2,
       },
@@ -1494,6 +1515,10 @@ service.prisma = {
     ['deadline-1', 'goal-1', 'study-event', 'unlinked-similar-goal'],
   );
   assert.equal(deadlines.find(deadline => deadline.id === 'study-event').type, 'study');
+  assert.deepEqual(
+    deadlines.find(deadline => deadline.id === 'study-event').metadata,
+    { studySessionId: 'session-1', source: 'planner' },
+  );
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
@@ -1519,6 +1544,7 @@ const activities = [
     sourceId: 'flashcard-result-1', flashcardId: 'flashcard-1',
   }),
   activity('path-activity', 'LEARNING', { moduleId: 'module-1' }),
+  activity('unlinked-activity', 'LEARNING', { courseId: 'unverified-course-id' }),
 ];
 let studySessionCalls = 0;
 let quizAttemptCalls = 0;
@@ -1581,6 +1607,7 @@ service.prisma = {
       ['quiz-activity', 'course-quiz'],
       ['flashcard-activity', 'course-card'],
       ['path-activity', 'course-path'],
+      ['unlinked-activity', undefined],
     ],
   );
   assert.equal(studySessionCalls, 1);
@@ -1799,6 +1826,14 @@ assert.deepEqual(scoped.visibleActivities.map(row => row.id), ['activity-1']);
 assert.equal(scoped.assessmentSampleCount, 3);
 assert.equal(scoped.assessmentAverage, 70);
 assert.equal(scoped.topicCoverageValue, '2/4');
+
+const switchedCourse = createProgressDashboardViewModel(progressData, 'course-2');
+assert.deepEqual(
+  switchedCourse.visibleMasteryTopics.map(topic => topic.topicId),
+  ['topic-2'],
+);
+assert.equal(switchedCourse.masteryState, 'available');
+assert.deepEqual(switchedCourse.visibleActivities.map(row => row.id), ['activity-2']);
 
 progressData.sectionStates.mastery = 'partial';
 assert.equal(

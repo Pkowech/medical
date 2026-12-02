@@ -2130,7 +2130,6 @@ export class ProgressService {
         }
       };
 
-      addBasic(details);
       addEntity(studySessionsById.get(recordString(details, 'studySessionId') ?? ''));
       addEntity(quizAttemptsById.get(recordString(details, 'quizAttemptId') ?? ''));
       addEntity(

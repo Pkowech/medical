@@ -8,6 +8,7 @@ import {
   Param,
   UseGuards,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { StudyService } from '../services/study.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
@@ -23,6 +24,15 @@ import { StudyActivity } from '#common/dto';
 @UseGuards(JwtAuthGuard, RoleGuard)
 export class StudyController {
   constructor(private readonly studyService: StudyService) {}
+
+  private parseOptionalDate(value: string | undefined, fieldName: string): Date | undefined {
+    if (value === undefined || value === null || value.trim() === '') return undefined;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid ISO date`);
+    }
+    return parsed;
+  }
 
   @Get('topics/:category')
   @Roles(Role.student)
@@ -107,10 +117,15 @@ export class StudyController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
+    const parsedStartDate = this.parseOptionalDate(startDate, 'startDate');
+    const parsedEndDate = this.parseOptionalDate(endDate, 'endDate');
+    if (parsedStartDate && parsedEndDate && parsedEndDate < parsedStartDate) {
+      throw new BadRequestException('endDate must not be before startDate');
+    }
     return this.studyService.getScheduleAnalytics(
       user.id,
-      startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined,
+      parsedStartDate,
+      parsedEndDate,
     );
   }
   @Get('reviews/due')
@@ -137,10 +152,15 @@ export class StudyController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
+    const parsedStartDate = this.parseOptionalDate(startDate, 'startDate');
+    const parsedEndDate = this.parseOptionalDate(endDate, 'endDate');
+    if (parsedStartDate && parsedEndDate && parsedEndDate < parsedStartDate) {
+      throw new BadRequestException('endDate must not be before startDate');
+    }
     return this.studyService.getUserSessions(user.id, {
       courseId,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
+      startDate: parsedStartDate,
+      endDate: parsedEndDate,
     });
   }
 

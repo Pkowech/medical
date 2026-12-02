@@ -1033,6 +1033,7 @@ export class StudyService {
         type: e.type || 'schedule',
         courseId: e.courseId,
         course: e.course?.title || 'Academic',
+        metadata: e.metadata,
         priority:
           e.priority === 3 ? 'high' : e.priority === 2 ? 'medium' : 'low',
       })),

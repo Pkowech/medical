@@ -2,13 +2,25 @@ import { apiService } from '@/features/auth/services/apiClient';
 import { flashcardApi } from '@/features/assessment/services/flashcardApi';
 import type { ScheduleEvent } from '@/shared/types/studyInterface';
 import { getUtcDateKey } from '@/shared/utils/date-only';
+import { learningGoalsService } from '../../services/learningGoalsService';
 export type { ScheduleEvent as Event };
 export type { ScheduleEvent };
 
 export interface ScheduleFetchResult {
   events: ScheduleEvent[];
   errors: string[];
+  sourceStates: ScheduleResultSourceStates;
 }
+
+export type ScheduleResultSource =
+  | 'scheduleEvents'
+  | 'studySessions'
+  | 'goals'
+  | 'studyGroups'
+  | 'deadlines'
+  | 'reviews';
+export type ScheduleResultSourceState = 'available' | 'empty' | 'partial' | 'unavailable';
+export type ScheduleResultSourceStates = Partial<Record<ScheduleResultSource, ScheduleResultSourceState>>;
 
 export const getScheduleErrorMessage = (error: unknown, fallback: string): string => {
   if (typeof error === 'string' && error.trim()) return error;
@@ -226,7 +238,33 @@ const scheduleService = {
     const errors = results.flatMap((result, index) => {
       if (result.status === 'fulfilled') return [];
       console.error(`Error fetching ${sourceNames[index]}:`, result.reason);
-      return [`${sourceNames[index]} could not be loaded.`];
+      const reason = result.reason as { status?: number; response?: { status?: number }; message?: string };
+      const status = reason?.status ?? reason?.response?.status;
+      if (status === 403) {
+        return [`${sourceNames[index]} is access restricted (403).`];
+      }
+      if (status === 400) {
+        return [`${sourceNames[index]} returned an invalid request (400).`];
+      }
+      return [`${sourceNames[index]} could not be loaded${status ? ` (${status})` : ''}.`];
+    });
+    const sourceKeys = [
+      'scheduleEvents',
+      'studySessions',
+      'goals',
+      'studyGroups',
+      'deadlines',
+      'reviews',
+    ] as const;
+    const sourceStates: ScheduleFetchResult['sourceStates'] = {};
+    results.forEach((result, index) => {
+      const key = sourceKeys[index];
+      sourceStates[key] =
+        result.status === 'rejected'
+          ? 'unavailable'
+          : result.value.length === 0
+            ? 'empty'
+            : 'available';
     });
     const goalEvents = results[2].status === 'fulfilled' ? results[2].value : [];
     const goalEventKeys = new Set(
@@ -256,7 +294,7 @@ const scheduleService = {
       return true;
     });
 
-    return { events, errors };
+    return { events, errors, sourceStates };
   },
 
   async getScheduledReviews(
@@ -346,11 +384,12 @@ const scheduleService = {
 
   async getRawEvents(_startDate?: Date, _endDate?: Date): Promise<ScheduleEvent[]> {
     try {
-      let url = '/events';
-      if (_startDate && _endDate) {
-        url += `?startDate=${_startDate.toISOString()}&endDate=${_endDate.toISOString()}`;
-      }
-      const response = await apiService.get(url);
+      const response = await apiService.get('/events', {
+        params: {
+          ...(_startDate ? { startDate: _startDate.toISOString() } : {}),
+          ...(_endDate ? { endDate: _endDate.toISOString() } : {}),
+        },
+      });
       const raw = response as unknown;
       const maybeData =
         raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
@@ -455,11 +494,12 @@ const scheduleService = {
     _endDate?: Date
   ): Promise<ScheduleEvent[]> {
     try {
-      let url = '/study/sessions';
-      if (_startDate && _endDate) {
-        url += `?startDate=${_startDate.toISOString()}&endDate=${_endDate.toISOString()}`;
-      }
-      const response = await apiService.get(url);
+      const response = await apiService.get('/study/sessions', {
+        params: {
+          ...(_startDate ? { startDate: _startDate.toISOString() } : {}),
+          ...(_endDate ? { endDate: _endDate.toISOString() } : {}),
+        },
+      });
       const raw = response as unknown;
       const maybeData =
         raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
@@ -507,17 +547,7 @@ const scheduleService = {
 
   async getGoals(userId?: string, _startDate?: Date, _endDate?: Date): Promise<ScheduleEvent[]> {
     try {
-      const response = await apiService.get('/learning-goals');
-      const raw = response as unknown;
-      const maybeData =
-        raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
-      const data = Array.isArray(raw)
-        ? (raw as unknown[])
-        : Array.isArray(maybeData)
-          ? (maybeData as unknown[])
-          : maybeData
-            ? ([maybeData] as unknown[])
-            : [];
+      const data = await learningGoalsService.getGoals();
 
       return data
         .map((goal: unknown) => {

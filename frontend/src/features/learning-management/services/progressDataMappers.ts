@@ -207,6 +207,7 @@ export const mapDeadlineData = (
       date: dueDate,
       type,
       sourceType,
+      ...(row.metadata !== undefined ? { metadata: row.metadata } : {}),
       priority,
       course: row.course,
       courseId: typeof row.courseId === 'string' ? row.courseId : undefined,

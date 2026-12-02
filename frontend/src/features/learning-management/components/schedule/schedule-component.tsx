@@ -80,6 +80,7 @@ export default function ScheduleComponent() {
     toggleCompletion,
     hasOverlap,
     fetchEvents,
+    sourceStates,
   } = useSchedule();
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -545,7 +546,18 @@ export default function ScheduleComponent() {
                 role="status"
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
               >
-                <span>Some schedule items may be missing. {scheduleError}</span>
+                <span>
+                  {scheduleError.includes('403') || scheduleError.includes('Forbidden')
+                    ? 'Your schedule access is restricted. '
+                    : 'Some schedule items may be missing. '}
+                  {scheduleError}
+                  {Object.entries(sourceStates).filter(([, state]) => state === 'unavailable').length > 0
+                    ? ` Unavailable: ${Object.entries(sourceStates)
+                        .filter(([, state]) => state === 'unavailable')
+                        .map(([source]) => source)
+                        .join(', ')}.`
+                    : ''}
+                </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => void fetchEvents()}>
                   Retry
                 </Button>

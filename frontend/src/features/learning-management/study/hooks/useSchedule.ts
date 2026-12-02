@@ -1,17 +1,22 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
-import scheduleService, { Event } from '../services/scheduleService';
+import scheduleService, {
+  Event,
+  type ScheduleResultSourceStates,
+} from '../services/scheduleService';
 
 export default function useSchedule(initialDate: Date = new Date()) {
   const { data: session, status } = useSession();
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sourceStates, setSourceStates] = useState<ScheduleResultSourceStates>({});
   const [currentDate, setCurrentDate] = useState<Date>(initialDate);
   const [view, setView] = useState<'month' | 'week'>('month');
   const [selectedType, setSelectedType] = useState<string>('all');
+  const latestRequestRef = useRef(0);
 
   // Bug fix #3: Use date string to prevent infinite loops
   const dateKey = useMemo(
@@ -21,6 +26,7 @@ export default function useSchedule(initialDate: Date = new Date()) {
 
   const fetchEvents = useCallback(
     async (date = currentDate) => {
+      const requestId = ++latestRequestRef.current;
       try {
         setIsLoading(true);
         setError(null);
@@ -39,6 +45,7 @@ export default function useSchedule(initialDate: Date = new Date()) {
           endDate.setMilliseconds(-1);
         }
         const result = await scheduleService.getSessions(session?.user?.id, startDate, endDate);
+        if (requestId !== latestRequestRef.current) return;
 
         const processed = result.events
           .map(e => ({
@@ -49,12 +56,25 @@ export default function useSchedule(initialDate: Date = new Date()) {
           .filter(e => !isNaN(e.date.getTime()));
 
         setEvents(processed);
+        setSourceStates(result.sourceStates);
         if (result.errors.length > 0) setError(result.errors.join(' '));
+        else setError(null);
       } catch (err) {
+        if (requestId !== latestRequestRef.current) return;
         console.error('useSchedule: fetchEvents failed', err);
         setError(err instanceof Error ? err.message : 'Schedule events could not be loaded.');
+        setSourceStates({
+          scheduleEvents: 'unavailable',
+          studySessions: 'unavailable',
+          goals: 'unavailable',
+          studyGroups: 'unavailable',
+          deadlines: 'unavailable',
+          reviews: 'unavailable',
+        });
       } finally {
-        setIsLoading(false);
+        if (requestId === latestRequestRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [currentDate, session?.user?.id, view]
@@ -147,6 +167,7 @@ export default function useSchedule(initialDate: Date = new Date()) {
     selectedType,
     setSelectedType,
     fetchEvents,
+    sourceStates,
     createEvent,
     updateEvent,
     deleteEvent,

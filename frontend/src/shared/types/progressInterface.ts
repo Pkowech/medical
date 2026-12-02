@@ -380,6 +380,7 @@ export interface Deadline {
   date: string;
   type: 'exam' | 'assignment' | 'quiz' | 'goal' | 'schedule';
   sourceType?: string;
+  metadata?: unknown;
   priority: 'high' | 'medium' | 'low';
   course: string;
   courseId?: string;

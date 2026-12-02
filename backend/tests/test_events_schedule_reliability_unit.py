@@ -173,3 +173,118 @@ service.prisma = {
 });
 """
     )
+
+
+def test_study_controller_rejects_invalid_or_reversed_date_ranges():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { BadRequestException } = require('@nestjs/common');
+const { StudyController } =
+  require('./src/modules/education/courses/controllers/study.controller.ts');
+const controller = Object.create(StudyController.prototype);
+controller.studyService = {
+  getUserSessions: async (_userId, options) => options,
+};
+
+(async () => {
+  await assert.rejects(
+    () => controller.getUserSessions(
+      { id: 'learner-1' },
+      undefined,
+      'not-a-date',
+      undefined,
+    ),
+    error => error instanceof BadRequestException,
+  );
+  await assert.rejects(
+    () => controller.getUserSessions(
+      { id: 'learner-1' },
+      undefined,
+      '2026-12-10T00:00:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    ),
+    error => error instanceof BadRequestException,
+  );
+  const result = await controller.getUserSessions(
+    { id: 'learner-1' },
+    undefined,
+    '2026-12-01T00:00:00.000Z',
+    '2026-12-10T00:00:00.000Z',
+  );
+  assert.equal(result.startDate instanceof Date, true);
+  assert.equal(result.endDate instanceof Date, true);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_role_guard_allows_higher_role_and_falls_back_to_jwt_role():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ForbiddenException } = require('@nestjs/common');
+const { RoleGuard } =
+  require('./src/common/guards/roles.guard.ts');
+
+const context = {
+  getHandler: () => ({}),
+  getClass: () => ({}),
+  switchToHttp: () => ({
+    getRequest: () => ({
+      user: { id: 'learner-1', role: 'moderator' },
+    }),
+  }),
+};
+const reflector = {
+  getAllAndOverride: (key) => {
+    return key === 'roles' ? ['student'] : undefined;
+  },
+};
+
+(async () => {
+  const higherRoleGuard = new RoleGuard(
+    reflector,
+    { getUserRolesWithPermissions: async () => [{
+      name: 'moderator',
+      isActive: true,
+      permissions: [],
+    }] },
+  );
+  assert.equal(await higherRoleGuard.canActivate(context), true);
+
+  const jwtFallbackGuard = new RoleGuard(
+    reflector,
+    { getUserRolesWithPermissions: async () => [] },
+  );
+  assert.equal(await jwtFallbackGuard.canActivate(context), true);
+
+  const deniedContext = {
+    ...context,
+    switchToHttp: () => ({
+      getRequest: () => ({
+        user: { id: 'learner-1', role: 'student' },
+      }),
+    }),
+  };
+  const reflectorAdmin = {
+    getAllAndOverride: (key) =>
+      key === 'roles' ? ['admin'] : undefined,
+  };
+  const deniedGuard = new RoleGuard(
+    reflectorAdmin,
+    { getUserRolesWithPermissions: async () => [] },
+  );
+  await assert.rejects(
+    () => deniedGuard.canActivate(deniedContext),
+    ForbiddenException,
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )

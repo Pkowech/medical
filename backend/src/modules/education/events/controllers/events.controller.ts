@@ -10,6 +10,7 @@ import {
   UseGuards,
   Request,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { EventsService } from '../services/events.service';
@@ -22,6 +23,15 @@ import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 @ApiBearerAuth()
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
+
+  private parseOptionalDate(value: string | undefined, fieldName: string): Date | undefined {
+    if (value === undefined || value === null || value.trim() === '') return undefined;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid ISO date`);
+    }
+    return parsed;
+  }
 
   @Post()
   @ApiOperation({ summary: 'Create a new study event' })
@@ -36,10 +46,15 @@ export class EventsController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
+    const parsedStartDate = this.parseOptionalDate(startDate, 'startDate');
+    const parsedEndDate = this.parseOptionalDate(endDate, 'endDate');
+    if (parsedStartDate && parsedEndDate && parsedEndDate < parsedStartDate) {
+      throw new BadRequestException('endDate must not be before startDate');
+    }
     return this.eventsService.findAll(
       req.user.id,
-      startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined,
+      parsedStartDate,
+      parsedEndDate,
     );
   }
 

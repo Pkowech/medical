@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { getUserPrimaryRole } from '../utils/role.util';
+import { roleHierarchy } from '#modules/auth/constants/role.constants';
+import type { RoleName } from '@prisma/client';
 import { rolesKey, resourceKey, actionKey } from '../constants/auth.constants';
 import { RolesService } from '#modules/auth/services/roles.service';
 
@@ -55,10 +57,22 @@ export class RoleGuard implements CanActivate {
 
     const roles = await this.rolesService.getUserRolesWithPermissions(user.id);
     const activeRoles = roles.filter(role => role.isActive);
-    const hasRequiredRole = activeRoles.some(role =>
-      requiredRoles.includes(role.name),
+    const activeRoleNames = activeRoles.map(role => role.name);
+    const hasRequiredRole = activeRoleNames.some(activeRole =>
+      requiredRoles.some(requiredRole =>
+        (roleHierarchy[activeRole as RoleName] ?? 0) >=
+        (roleHierarchy[requiredRole as RoleName] ?? 0),
+      ),
     );
-    if (!hasRequiredRole) {
+    const jwtRole = getUserPrimaryRole(user);
+    const jwtFallbackAllowed =
+      activeRoleNames.length === 0 &&
+      typeof jwtRole === 'string' &&
+      requiredRoles.some(requiredRole =>
+        (roleHierarchy[jwtRole as RoleName] ?? 0) >=
+        (roleHierarchy[requiredRole as RoleName] ?? 0),
+      );
+    if (!hasRequiredRole && !jwtFallbackAllowed) {
       throw new ForbiddenException(
         `Requires role: ${requiredRoles.join(', ')}`,
       );
