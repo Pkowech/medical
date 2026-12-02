@@ -186,7 +186,7 @@ export class AssessmentProgressController {
         await this.analyticsService.getPerformanceAnalyticsForAssessment(
           userId,
         );
-      knowledgeGaps = analytics.weaknesses;
+      knowledgeGaps = analytics.weaknesses ?? analytics.weakAreas;
     }
     return await this.analyticsService.generateStudyRecommendations(
       userId,

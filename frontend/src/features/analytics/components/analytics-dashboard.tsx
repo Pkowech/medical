@@ -341,7 +341,7 @@ export default function AnalyticsDashboard() {
               message={errorPerformanceData instanceof Error ? errorPerformanceData.message : 'Failed to load performance analytics.'}
             />
           ) : performanceData && userId ? (
-            <PerformanceAnalyticsContent userId={userId} data={performanceData} />
+            <PerformanceAnalyticsContent data={performanceData} />
           ) : (
             <Card>
               <CardContent className="p-8 text-center">

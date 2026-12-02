@@ -17,7 +17,7 @@ const transaction = {
   $queryRawUnsafe: async (sql, ...values) => {
     statements.push(sql);
     parameters.push(values);
-    if (sql.includes('SELECT entity_id')) {
+    if (sql.includes('entity_id as id')) {
       return [{
         id: 'quiz-1',
         type: 'quiz',
@@ -34,7 +34,7 @@ const transaction = {
   },
 };
 
-const service = Object.create(SearchService.prototype);
+const service = new SearchService({}, {}, {});
 service.prisma = {
   $transaction: async (callback, options) => {
     assert.equal(options.maxWait, 1000);
