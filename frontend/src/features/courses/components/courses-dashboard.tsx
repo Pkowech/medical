@@ -332,7 +332,7 @@ export const CoursesDashboard = () => {
   };
 
   return (
-    <div className="min-h-full bg-[#f8f9fa] p-4 dark:bg-background md:p-6">
+    <div className="bg-[#f8f9fa] p-4 dark:bg-background md:p-6">
       <div className="mx-auto flex max-w-7xl flex-col space-y-5">
         {/* Search & Tabs Header */}
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-4">

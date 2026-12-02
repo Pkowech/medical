@@ -7,7 +7,7 @@ import LearningPathInterface from '@/features/learning-management/components/lea
 export default function LearningPathsClient() {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-background">
+      <div className="bg-background">
         <LearningPathInterface />
       </div>
     </ProtectedRoute>

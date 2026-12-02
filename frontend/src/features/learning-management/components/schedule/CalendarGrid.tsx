@@ -49,7 +49,7 @@ const CalendarGrid: React.FC<Props> = ({ currentDate, events, onOpenAddForDay, o
               >
                 {day}
               </button>
-              {dayEvents.length > 5 && (<span className="text-[10px] bg-muted dark:bg-secondary text-muted-foreground dark:text-muted-foreground px-1.5 py-0.5 rounded-full font-medium">+{dayEvents.length - 5}</span>)}
+              {dayEvents.length > 5 && (<span className="hidden rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground dark:bg-secondary sm:inline-flex">+{dayEvents.length - 5}</span>)}
               {dayEvents.length > 1 && (
                 <span className="text-[9px] font-medium text-muted-foreground sm:hidden">
                   +{dayEvents.length - 1}

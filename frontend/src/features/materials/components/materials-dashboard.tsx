@@ -595,7 +595,7 @@ export default function MaterialsDashboard({
 
   return (
     <div
-      className={`mx-auto min-h-full w-full min-w-0 ${
+      className={`mx-auto w-full min-w-0 ${
         selectedCourseId ? 'max-w-none space-y-5 pb-0' : 'max-w-screen-2xl space-y-3 pb-20 sm:space-y-6'
       }`}
     >

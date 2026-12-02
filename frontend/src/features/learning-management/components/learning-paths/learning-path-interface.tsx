@@ -501,7 +501,7 @@ export const LearningPathInterface: React.FC = () => {
   });
 
   return (
-    <div className="min-h-full bg-[#f8f9fa] p-4 text-foreground dark:bg-background md:p-6">
+    <div className="bg-[#f8f9fa] p-4 text-foreground dark:bg-background md:p-6">
       <div className="max-w-7xl mx-auto space-y-5">
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:p-4">
           <div

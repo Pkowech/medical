@@ -144,11 +144,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                 </div>
                             </main>
                         </div>
-                        {!isImmersive && (
-                            <div className="hidden sm:block">
-                                <AppFooter />
-                            </div>
-                        )}
+                        {!isImmersive && <AppFooter />}
                     </div>
                 </div>
             </div>
