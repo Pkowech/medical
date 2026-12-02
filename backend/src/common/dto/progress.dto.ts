@@ -806,13 +806,15 @@ export class UserStatsDto {
   @IsNumber()
   inProgressCourses!: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsNumber()
-  totalLearningPaths!: number;
+  totalLearningPaths!: number | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsNumber()
-  completedLearningPaths!: number;
+  completedLearningPaths!: number | null;
 
   @ApiProperty()
   @IsNumber()
@@ -826,42 +828,55 @@ export class UserStatsDto {
   @IsArray()
   weeklyStudyTime?: Array<{ date: string; minutes: number }>;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsNumber()
-  averageCourseProgress!: number;
+  averageCourseProgress!: number | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsNumber()
-  averagePathProgress!: number;
+  averagePathProgress!: number | null;
 
   @ApiProperty()
   @IsNumber()
   sessionsThisWeek!: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsNumber()
-  averageSessionDuration!: number;
+  averageSessionDuration!: number | null;
 
-  @ApiProperty({ description: 'Current learning streak in days' })
+  @ApiPropertyOptional({
+    description: 'Current learning streak in days',
+    nullable: true,
+  })
+  @IsOptional()
   @IsNumber()
-  streakDays!: number;
+  streakDays!: number | null;
 
   @ApiPropertyOptional({
     description: 'Backward compatibility: current streak in days',
   })
   @IsOptional()
   @IsNumber()
-  streak?: number;
+  streak?: number | null;
 
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => EngagementMetrics)
-  engagementMetrics!: EngagementMetrics;
+  @ApiProperty({
+    description: 'Whether Rust-backed learning analytics were available.',
+  })
+  @IsBoolean()
+  analyticsAvailable!: boolean;
 
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => PerformanceMetrics)
-  performanceMetrics!: PerformanceMetrics;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsObject()
+  engagementMetrics!: EngagementMetrics | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsObject()
+  performanceMetrics!: PerformanceMetrics | null;
 
   @ApiProperty({ type: [ProgressTrend] })
   @IsArray()

@@ -754,6 +754,7 @@ export class StudyService {
       userId,
       isValid: true,
       endTime: { not: null },
+      duration: { gte: 0 },
     };
     const [totalTimeResult, totalSessions, assessmentAttempts] = await Promise.all([
       this.prisma.studySession.aggregate({
@@ -846,6 +847,7 @@ export class StudyService {
         userId,
         isValid: true,
         endTime: { not: null },
+        duration: { gte: 0 },
         startTime: { gte: startDate, lte: now },
       },
       _sum: { duration: true },

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
-import { Target, Trophy, AlertTriangle, TrendingDown, Clock } from 'lucide-react';
+import { Target, Trophy, Clock } from 'lucide-react';
 import { LineChart } from '@/shared/components/charts/LineChart';
 import { BarChart } from '@/shared/components/charts/BarChart';
 // date helpers provided by displayUtils
@@ -19,12 +19,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui
 import ProgressExport from '@/features/learning-management/components/progress/ProgressExport';
 // ProgressBar is used inside CourseProgressList
 
-type WeaknessChain = {
-  weakTopic: { id: string; name: string; pKnown: number };
-  dependentTopics: Array<{ id: string; name: string; unitName: string }>;
-  riskLevel: 'HIGH' | 'MEDIUM' | 'LOW';
-};
-
 export const ProgressDashboard = () => {
   const { data: session, status: sessionStatus } = useSession();
   const { setHeader } = usePageHeader();
@@ -37,8 +31,6 @@ export const ProgressDashboard = () => {
   }, [setHeader]);
 
   const [progressData, setProgressData] = useState<ProgressData | null>(null);
-  const [weaknessChains, setWeaknessChains] = useState<WeaknessChain[]>([]);
-  const [weaknessError, setWeaknessError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -56,22 +48,6 @@ export const ProgressDashboard = () => {
         return;
       }
 
-      const loadWeaknessChains = async () => {
-        setWeaknessError(null);
-        try {
-          const response = await fetch('/api/assessments/analytics/weakness-chains');
-          if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-          const weaknessData = await response.json();
-          if (active) {
-            setWeaknessChains(Array.isArray(weaknessData.data) ? weaknessData.data : []);
-          }
-        } catch (error) {
-          console.error('Error fetching weakness chains:', error);
-          if (active) setWeaknessError('Weak-topic insights are unavailable.');
-        }
-      };
-
-      void loadWeaknessChains();
       try {
         setIsLoading(true);
         setError(null);
@@ -97,13 +73,13 @@ export const ProgressDashboard = () => {
 
   const trends = progressData?.performanceTrends ?? [];
   const assessmentTrends = trends.filter((trend) => (trend.scoreCount ?? 0) > 0);
-  const studyTimeTrends = trends.filter((trend) => (trend.hoursCount ?? 0) > 0);
-  const attentionChains = weaknessChains.filter(
-    chain => chain.riskLevel === 'HIGH' || chain.riskLevel === 'MEDIUM',
+  const studyTimeTrends = progressData?.weeklyProgress ?? [];
+  const assessmentSampleCount = assessmentTrends.reduce(
+    (total, trend) => total + (trend.scoreCount ?? 0),
+    0,
   );
   const unavailableSections = [
     ...(progressData?.dataWarnings ?? []),
-    ...(weaknessError ? ['weak-topic insights'] : []),
   ];
   const assessmentChartData = {
     labels: assessmentTrends.map((trend) => trend.month),
@@ -117,11 +93,11 @@ export const ProgressDashboard = () => {
     ],
   };
   const studyTimeChartData = {
-    labels: studyTimeTrends.map((trend) => trend.month),
+    labels: (progressData?.weeklyProgress ?? []).map((day) => day.day),
     datasets: [
       {
         label: 'Study hours',
-        data: studyTimeTrends.map((trend) => trend.hours),
+        data: (progressData?.weeklyProgress ?? []).map((day) => day.hours),
         backgroundColor: 'rgba(71, 85, 105, 0.7)',
       },
     ],
@@ -187,106 +163,86 @@ export const ProgressDashboard = () => {
           </CardContent>
         </Card>
       )}
-      {/* Areas Needing Attention */}
-      {attentionChains.length > 0 && (
-        <div className="mb-6">
-          <Card className="border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-red-700 dark:text-red-400">
-                <AlertTriangle className="w-5 h-5" />
-                Areas Needing Attention
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {attentionChains.map(chain => (
-                  <div
-                    key={chain.weakTopic.id}
-                    className="p-3 bg-card dark:bg-card rounded-lg border border-red-200 dark:border-red-800"
-                  >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1">
-                          <p className="font-semibold text-foreground dark:text-foreground">
-                            {chain.weakTopic.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground dark:text-muted-foreground">
-                            Current Mastery: {(chain.weakTopic.pKnown * 100).toFixed(0)}%
-                          </p>
-                        </div>
-                        <span
-                          className={`px-2 py-1 text-xs font-semibold rounded ${
-                            chain.riskLevel === 'HIGH'
-                              ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200'
-                              : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200'
-                          }`}
-                        >
-                          {chain.riskLevel}
-                        </span>
-                      </div>
-
-                      {chain.dependentTopics.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-border dark:border-border">
-                          <p className="text-xs text-muted-foreground dark:text-muted-foreground mb-1">
-                            <TrendingDown className="w-3 h-3 inline mr-1" />
-                            May affect:
-                          </p>
-                          <div className="flex flex-wrap gap-1">
-                            {chain.dependentTopics.slice(0, 3).map(topic => (
-                              <span
-                                key={topic.id}
-                                className="text-xs bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200 px-2 py-1 rounded"
-                              >
-                                {topic.name}
-                              </span>
-                            ))}
-                            {chain.dependentTopics.length > 3 && (
-                              <span className="text-xs text-muted-foreground">
-                                +{chain.dependentTopics.length - 3} more
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground dark:text-muted-foreground mt-3">
-                💡 Check the Study Dashboard for AI-generated practice quizzes to strengthen these areas.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           icon={Target}
           title="Overall Progress"
           value={
-            progressData?.overallProgress === null
+            progressData?.sectionStates?.courses === 'unavailable'
               ? 'Unavailable'
               : typeof progressData?.overallProgress === 'number'
                 ? `${Math.round(progressData.overallProgress)}%`
-                : 'Unavailable'
+                : 'No courses enrolled'
           }
-          subtitle={`${progressData?.coursesCompleted || 0}/${progressData?.totalCourses || 0} Courses`}
+          subtitle={
+            progressData?.sectionStates?.courses === 'unavailable'
+              ? 'Course data unavailable'
+              : progressData?.totalCourses === undefined
+                ? 'Course totals unavailable'
+                : `${progressData.coursesCompleted ?? 0}/${progressData.totalCourses} courses completed`
+          }
           colorClass="bg-indigo-600"
         />
         <StatCard
           icon={Clock}
           title="Study Hours"
-          value={progressData?.stats?.studyHours ?? 'No data yet'}
-          subtitle={progressData?.stats?.studyHours === undefined ? 'Study time has not been reported' : 'All-time total'}
+          value={
+            progressData?.sectionStates?.studyTime === 'unavailable'
+              ? 'Unavailable'
+              : progressData?.stats?.studyHours ?? 'No data'
+          }
+          subtitle={
+            progressData?.sectionStates?.studyTime === 'empty'
+              ? 'No valid completed sessions recorded'
+              : 'All-time total from valid completed study sessions'
+          }
           colorClass="bg-indigo-500"
         />
         <StatCard
           icon={Trophy}
           title="Achievements"
-          value={progressData?.achievements?.length ?? 0}
+          value={
+            progressData?.sectionStates?.achievements === 'unavailable'
+              ? 'Unavailable'
+              : progressData?.achievements?.length ?? 0
+          }
           subtitle="Earned Badges"
           colorClass="bg-amber-500"
         />
       </div>
+
+      {progressData?.sectionStates?.courses === 'unavailable' ? (
+        <Card><CardContent className="p-4 text-sm text-muted-foreground">Course progress is unavailable.</CardContent></Card>
+      ) : progressData?.courseProgress?.length ? (
+        <CourseProgressList courses={progressData.courseProgress} />
+      ) : (
+        <Card><CardContent className="p-4 text-sm text-muted-foreground">No enrolled course progress to show.</CardContent></Card>
+      )}
+
+      <Card>
+        <CardHeader><CardTitle>Upcoming deadlines</CardTitle></CardHeader>
+        <CardContent>
+          {progressData?.sectionStates?.deadlines === 'unavailable' ? (
+            <p className="text-sm text-muted-foreground">Deadline data is unavailable.</p>
+          ) : progressData?.upcomingDeadlines?.length ? (
+            <ul className="space-y-2">
+              {[...progressData.upcomingDeadlines]
+                .sort((left, right) => left.daysLeft - right.daysLeft)
+                .slice(0, 3)
+                .map(deadline => (
+                  <li key={deadline.id} className="flex flex-col justify-between gap-1 text-sm sm:flex-row">
+                    <span className="font-medium">{deadline.title}</span>
+                    <span className="text-muted-foreground">
+                      {deadline.course} · {deadline.daysLeft} day{deadline.daysLeft === 1 ? '' : 's'}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No upcoming deadlines.</p>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
@@ -313,27 +269,38 @@ export const ProgressDashboard = () => {
                 <CardTitle>Assessment Trend</CardTitle>
               </CardHeader>
               <CardContent>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Rust-reported assessment trend points grouped by calendar month. Sample count: {assessmentSampleCount} observations across the months shown.
+                </p>
                 {assessmentTrends.length > 0
                   ? <LineChart data={assessmentChartData} height={260} />
-                  : <p className="py-8 text-center text-sm text-muted-foreground">No assessment trend data available.</p>}
+                  : progressData?.sectionStates?.assessmentTrends === 'unavailable'
+                    ? <p className="py-8 text-center text-sm text-muted-foreground">Assessment trend data is unavailable.</p>
+                    : <p className="py-8 text-center text-sm text-muted-foreground">No assessment trend observations are available.</p>}
               </CardContent>
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Study-Time Trend</CardTitle>
+                <CardTitle>Study time — last 7 days</CardTitle>
               </CardHeader>
               <CardContent>
-                {studyTimeTrends.length > 0
-                  ? <BarChart data={studyTimeChartData} height={260} />
-                  : <p className="py-8 text-center text-sm text-muted-foreground">No study-time trend data available.</p>}
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Source: valid completed study sessions. Durations are grouped by their UTC end date; paused time is excluded by the session lifecycle.
+                </p>
+                {progressData?.sectionStates?.weeklyStudyTime === 'unavailable'
+                  ? <p className="py-8 text-center text-sm text-muted-foreground">Study-time data is unavailable.</p>
+                  : progressData?.sectionStates?.weeklyStudyTime === 'empty'
+                    ? <p className="py-8 text-center text-sm text-muted-foreground">No valid completed study sessions in the last 7 days.</p>
+                    : studyTimeTrends.length > 0
+                      ? <BarChart data={studyTimeChartData} height={260} />
+                      : <p className="py-8 text-center text-sm text-muted-foreground">Study-time data is unavailable.</p>}
               </CardContent>
             </Card>
           </div>
-          <CourseProgressList courses={progressData?.courseProgress} />
         </TabsContent>
 
         <TabsContent value="mastery" className="mt-0 space-y-6">
-          {(progressData?.dataWarnings ?? []).includes('mastery data') ? (
+          {progressData?.sectionStates?.mastery === 'unavailable' ? (
             <Card>
               <CardHeader>
                 <CardTitle>Mastery analytics unavailable</CardTitle>
@@ -342,19 +309,20 @@ export const ProgressDashboard = () => {
                 <p className="text-sm text-muted-foreground">The knowledge estimate service could not be reached.</p>
               </CardContent>
             </Card>
+          ) : progressData?.sectionStates?.mastery === 'empty' ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No Rust-owned BKT knowledge states are recorded for this learner.
+              </CardContent>
+            </Card>
           ) : progressData?.masteryTopics && progressData.masteryTopics.length > 0 ? (
             <Card>
               <CardHeader><CardTitle>Topic mastery estimates</CardTitle></CardHeader>
               <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Estimates are read from Rust-owned BKT state. Evidence counts are observations, not a calibrated confidence score; no validated sufficiency threshold or prerequisite graph is available in this view.
+                </p>
                 {progressData.masteryTopics.map(topic => {
-                  const evidenceLabel =
-                    topic.evidenceSufficiency === 'no_evidence'
-                      ? 'No evidence'
-                      : topic.evidenceSufficiency === 'insufficient_evidence'
-                        ? 'Insufficient evidence'
-                        : topic.pKnown >= 0.7
-                          ? 'Strong estimated knowledge'
-                          : 'Developing knowledge';
                   return (
                     <div key={topic.topicId} className="rounded-lg border p-3">
                       <p className="font-semibold">{topic.topicName}</p>
@@ -363,12 +331,19 @@ export const ProgressDashboard = () => {
                       </p>
                       <p className="mt-1 text-sm">
                         {topic.evidenceSufficiency === 'no_evidence'
-                          ? 'No estimated knowledge is available.'
-                          : `Estimated knowledge: ${(topic.pKnown * 100).toFixed(0)}%`}
+                          ? 'No qualifying BKT observations are recorded.'
+                          : `BKT estimated probability: ${(topic.pKnown * 100).toFixed(0)}%`}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {evidenceLabel} · Evidence: {topic.evidenceCount}
-                        {topic.lastEvidenceAt ? ` · Last evidence: ${new Date(topic.lastEvidenceAt).toLocaleDateString()}` : ''}
+                        {topic.evidenceSufficiency === 'not_calibrated'
+                          ? `Evidence: ${topic.evidenceCount} observations; sufficiency is not calibrated.`
+                          : 'Evidence: 0 observations.'}
+                        {topic.lastEvidenceAt ? ` · Last state update: ${new Date(topic.lastEvidenceAt).toLocaleDateString()}` : ''}
+                        {topic.freshness === 'stale'
+                          ? ' · Stale: last update is older than 30 days; not current.'
+                          : topic.freshness === 'current'
+                            ? ' · Updated within the last 30 days.'
+                            : ''}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">This is a probabilistic BKT estimate, not a direct examination score.</p>
                     </div>
@@ -379,17 +354,28 @@ export const ProgressDashboard = () => {
           ) : (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No weak-topic evidence is available yet. Additional assessment evidence is required.
+                Mastery state is not available.
               </CardContent>
             </Card>
           )}
         </TabsContent>
 
         <TabsContent value="activity" className="mt-0 space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <p className="text-sm text-muted-foreground">
+            Recent canonical activity only (up to 20 records). This view does not yet support pagination or claim to show complete history.
+          </p>
+          {progressData?.sectionStates?.activities === 'unavailable' ? (
+            <Card><CardContent className="p-4 text-sm text-muted-foreground">Activity history is unavailable.</CardContent></Card>
+          ) : progressData?.sectionStates?.activities === 'empty' ? (
+            <Card><CardContent className="p-4 text-sm text-muted-foreground">No recent activity is recorded.</CardContent></Card>
+          ) : (
             <ActivitiesList activities={progressData?.recentActivities} />
+          )}
+          {progressData?.sectionStates?.achievements === 'unavailable' ? (
+            <Card><CardContent className="p-4 text-sm text-muted-foreground">Achievements are unavailable.</CardContent></Card>
+          ) : (
             <AchievementsList achievements={progressData?.achievements} />
-          </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>

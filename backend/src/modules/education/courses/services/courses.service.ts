@@ -1926,7 +1926,7 @@ export class CoursesService {
               userId,
               isValid: true,
               endTime: { not: null },
-              duration: { not: null },
+              duration: { gte: 0 },
             },
             _sum: { duration: true },
             }),

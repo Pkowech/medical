@@ -52,7 +52,7 @@ impl EngagementService {
         let total_study_time_minutes: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(duration), 0)::bigint
              FROM study_sessions
-             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL",
+             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0",
         )
         .bind(&user_id)
         .fetch_one(&self.pool)
@@ -75,6 +75,7 @@ impl EngagementService {
              WHERE user_id = $1
                AND is_valid = true
                AND end_time IS NOT NULL
+               AND duration >= 0
                AND end_time >= $2
                AND end_time < $3",
         )
@@ -117,6 +118,7 @@ impl EngagementService {
              WHERE user_id = $1
                AND is_valid = TRUE
                AND end_time IS NOT NULL
+               AND duration >= 0
              GROUP BY period",
         )
         .bind(&user_id)
@@ -155,6 +157,7 @@ impl EngagementService {
                  WHERE user_id = $1
                    AND is_valid = TRUE
                    AND end_time IS NOT NULL
+                   AND duration >= 0
              ) completed_sessions",
         )
         .bind(&user_id)
@@ -177,6 +180,7 @@ impl EngagementService {
              WHERE user_id = $1
                AND is_valid = TRUE
                AND end_time IS NOT NULL
+               AND duration >= 0
                AND start_time >= date_trunc('day', NOW()) - INTERVAL '29 days'
                AND start_time < NOW()",
         )

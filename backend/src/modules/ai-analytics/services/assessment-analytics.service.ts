@@ -26,6 +26,8 @@ import type {
   GetExamPaperAnalyticsResponse,
 } from '../../../generated/grpc/analytics';
 import { getErrorMessage } from '#common/utils/error.utils';
+
+const MASTERY_STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 import {
   ANALYTICS_CACHE_CONFIG,
   ANALYTICS_METRICS_CONFIG,
@@ -1948,9 +1950,9 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       unitName: string | null;
       pKnown: number;
       evidenceCount: number;
-      evidenceSufficiency:
-        'no_evidence' | 'insufficient_evidence' | 'sufficient_evidence';
+      evidenceSufficiency: 'no_evidence' | 'not_calibrated';
       lastEvidenceAt: Date | null;
+      freshness: 'current' | 'stale' | 'unknown';
     }>
   > {
     const states = await this.prisma.userSkillState.findMany({
@@ -1977,24 +1979,32 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     });
 
     return states.map((state) => {
-      const evidenceCount = state.attempts;
+      const evidenceCount = Math.max(0, state.attempts);
+      const hasEvidence = evidenceCount > 0;
+      const ageMs = Date.now() - state.lastUpdated.getTime();
+      const hasValidTimestamp =
+        Number.isFinite(state.lastUpdated.getTime()) && ageMs >= 0;
       return {
         topicId: state.skillId,
         topicName: state.skill.name,
-        courseId: state.skill.unit.courseId ?? null,
+        courseId: state.skill.unit?.courseId ?? null,
         courseName:
-          state.skill.unit.course.title ?? state.skill.unit.course.name ?? null,
-        unitId: state.skill.unitId,
-        unitName: state.skill.unit.title ?? state.skill.unit.name,
+          state.skill.unit?.course.title ??
+          state.skill.unit?.course.name ??
+          null,
+        unitId: state.skill.unitId ?? null,
+        unitName: state.skill.unit?.title ?? state.skill.unit?.name ?? null,
         pKnown: state.pKnown,
         evidenceCount,
-        evidenceSufficiency:
-          evidenceCount <= 0
-            ? 'no_evidence'
-            : evidenceCount < 3
-              ? 'insufficient_evidence'
-              : 'sufficient_evidence',
-        lastEvidenceAt: evidenceCount > 0 ? state.lastUpdated : null,
+        evidenceSufficiency: hasEvidence ? 'not_calibrated' : 'no_evidence',
+        lastEvidenceAt: hasEvidence && hasValidTimestamp
+          ? state.lastUpdated
+          : null,
+        freshness: !hasEvidence || !hasValidTimestamp
+          ? 'unknown'
+          : ageMs > MASTERY_STALE_AFTER_MS
+            ? 'stale'
+            : 'current',
       };
     });
   }

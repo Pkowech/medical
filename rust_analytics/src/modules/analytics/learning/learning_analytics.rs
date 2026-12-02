@@ -781,8 +781,7 @@ pub fn aggregate_user_learning_analytics(
         completed_courses: course_stats.completed_courses,
         total_learning_paths: path_stats.total_learning_paths,
         completed_learning_paths: path_stats.completed_learning_paths,
-        total_study_time_minutes: course_stats.total_study_time_minutes
-            + path_stats.total_study_time_minutes,
+        total_study_time_minutes: course_stats.total_study_time_minutes,
         average_course_progress: course_stats.average_course_progress,
         average_path_progress: path_stats.average_path_progress,
         engagement_metrics,
@@ -1002,8 +1001,8 @@ pub fn get_study_time_trends(
     Ok(trends)
 }
 
-/// SQLx adapter: fetch study sessions for a user from `learning_goal_progress`.
-/// Returns tuples of (recorded_at, duration_minutes).
+/// SQLx adapter: fetch valid persisted study sessions for a user.
+/// Returns tuples of (end_time, duration_minutes).
 pub async fn get_study_sessions_db(
     pool: &PgPool,
     user_id: &str,
@@ -1013,11 +1012,13 @@ pub async fn get_study_sessions_db(
     }
 
     let query = r#"
-        SELECT recorded_at,
-               COALESCE((metadata->>'sessionDuration')::int, 30) AS duration
-        FROM learning_goal_progress
+        SELECT end_time AS recorded_at, duration
+        FROM study_sessions
         WHERE user_id = $1
-        ORDER BY recorded_at DESC
+          AND is_valid = TRUE
+          AND end_time IS NOT NULL
+          AND duration >= 0
+        ORDER BY end_time DESC
     "#;
 
     let rows = sqlx::query(query)
@@ -1033,7 +1034,7 @@ pub async fn get_study_sessions_db(
             .map_err(|e| AnalyticsError::CalculationError(e.to_string()))?;
         let duration: i32 = row
             .try_get("duration")
-            .unwrap_or(DEFAULT_SESSION_DURATION_MINUTES);
+            .map_err(|e| AnalyticsError::CalculationError(e.to_string()))?;
         sessions.push((ts, duration));
     }
 
@@ -1076,14 +1077,14 @@ pub async fn get_progress_data_for_period_db(
     user_id: &str,
     start_date: NaiveDateTime,
     end_date: NaiveDateTime,
-) -> Result<(i32, f32, Vec<(NaiveDate, i32)>)> {
+) -> Result<(i32, Option<f32>, Vec<(NaiveDate, i32)>)> {
     if user_id.is_empty() {
         return Err(AnalyticsError::InvalidUserId);
     }
 
     // total study time from valid study sessions
-    let total_course_time: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(duration), 0) FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND end_time BETWEEN $2 AND $3",
+    let total_study_time: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(duration), 0) FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0 AND end_time BETWEEN $2 AND $3",
     )
     .bind(user_id)
     .bind(start_date)
@@ -1091,30 +1092,6 @@ pub async fn get_progress_data_for_period_db(
     .fetch_one(pool)
     .await
     .map_err(|e| AnalyticsError::CalculationError(e.to_string()))?;
-
-    // total path time
-    let total_path_time: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(total_time_spent_minutes),0) FROM learning_path_progress WHERE user_id = $1 AND last_activity_date BETWEEN $2 AND $3",
-    )
-    .bind(user_id)
-    .bind(start_date)
-    .bind(end_date)
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    // total sessions time from learning_goal_progress.metadata
-    let total_sessions_time: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM((metadata->>'sessionDuration')::int),0) FROM learning_goal_progress WHERE user_id = $1 AND recorded_at BETWEEN $2 AND $3",
-    )
-    .bind(user_id)
-    .bind(start_date)
-    .bind(end_date)
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-
-    let total_study_time = (total_course_time + total_path_time + total_sessions_time) as i32;
 
     // average score from quiz attempts/assessments
     let avg_score: Option<f32> = sqlx::query_scalar(
@@ -1127,11 +1104,9 @@ pub async fn get_progress_data_for_period_db(
     .await
     .ok();
 
-    let average_score = avg_score.unwrap_or(0.0);
-
-    // daily stats: total minutes per day from learning_goal_progress
+    // Daily study time is grouped by the persisted session end date.
     let daily_rows = sqlx::query(
-        "SELECT date(recorded_at) as day, COALESCE(SUM((metadata->>'sessionDuration')::int),0) as total_minutes FROM learning_goal_progress WHERE user_id = $1 AND recorded_at BETWEEN $2 AND $3 GROUP BY day ORDER BY day",
+        "SELECT end_time::date as day, COALESCE(SUM(duration), 0) as total_minutes FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0 AND end_time BETWEEN $2 AND $3 GROUP BY day ORDER BY day",
     )
     .bind(user_id)
     .bind(start_date)
@@ -1145,11 +1120,17 @@ pub async fn get_progress_data_for_period_db(
         let day: NaiveDate = row
             .try_get("day")
             .map_err(|e| AnalyticsError::CalculationError(e.to_string()))?;
-        let mins: i32 = row.try_get("total_minutes").unwrap_or(0);
-        daily_stats.push((day, mins));
+        let mins: i64 = row
+            .try_get("total_minutes")
+            .map_err(|e| AnalyticsError::CalculationError(e.to_string()))?;
+        daily_stats.push((day, mins.clamp(0, i32::MAX as i64) as i32));
     }
 
-    Ok((total_study_time, average_score, daily_stats))
+    Ok((
+        total_study_time.clamp(0, i32::MAX as i64) as i32,
+        avg_score,
+        daily_stats,
+    ))
 }
 
 /// SQLx adapter: completion counts for a period
@@ -1991,6 +1972,43 @@ pub fn calculate_performance_score(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aggregate_study_time_uses_course_session_total_only() {
+        let analytics = aggregate_user_learning_analytics(
+            CourseStatsResult {
+                total_courses: 1,
+                completed_courses: 0,
+                total_study_time_minutes: 90,
+                average_course_progress: 25.0,
+            },
+            LearningPathStatsResult {
+                total_learning_paths: 1,
+                completed_learning_paths: 0,
+                total_study_time_minutes: 200,
+                average_path_progress: 10.0,
+            },
+            EngagementMetricsResult {
+                user_id: "learner-1".to_string(),
+                daily_active_streak: 0,
+                weekly_active_streak: 0,
+                last_activity_date: None,
+                session_count: 0,
+                average_session_duration: 0,
+                most_active_time_of_day: "Unknown".to_string(),
+                most_active_day_of_week: "Unknown".to_string(),
+            },
+            PerformanceMetricsResult {
+                average_assessment_score: 0.0,
+                pass_rate: 0.0,
+                weakness_areas: vec![],
+                strength_areas: vec![],
+                improvement_rate: 0.0,
+            },
+        );
+
+        assert_eq!(analytics.total_study_time_minutes, 90);
+    }
     use chrono::Duration;
 
     #[test]

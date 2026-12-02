@@ -72,7 +72,7 @@ pub async fn get_system_analytics(pool: &Pool<Postgres>) -> Result<SystemAnalyti
     let total_study_time_minutes: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(duration), 0)::bigint
          FROM study_sessions
-         WHERE is_valid = true AND end_time IS NOT NULL",
+         WHERE is_valid = true AND end_time IS NOT NULL AND duration >= 0",
     )
     .fetch_one(pool)
     .await

@@ -77,7 +77,8 @@ pub async fn extract_user_features(
          FROM study_sessions
          WHERE user_id = $1
            AND is_valid = TRUE
-           AND end_time IS NOT NULL",
+           AND end_time IS NOT NULL
+           AND duration >= 0",
     )
     .bind(&user_id)
     .fetch_one(pool)

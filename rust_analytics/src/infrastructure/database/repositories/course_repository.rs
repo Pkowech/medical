@@ -150,6 +150,7 @@ impl CourseRepository for PostgresCourseRepository {
               AND u.course_id = $2
               AND ss.is_valid = true
               AND ss.end_time IS NOT NULL
+              AND ss.duration >= 0
             "#,
         )
         .bind(user_id)

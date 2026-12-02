@@ -318,7 +318,8 @@ impl LearningService {
              FROM study_sessions ss
              WHERE ss.user_id = $1
                AND ss.is_valid = true
-               AND ss.end_time IS NOT NULL",
+               AND ss.end_time IS NOT NULL
+               AND ss.duration >= 0",
         )
         .bind(&user_id)
         .fetch_one(&self.pool)
@@ -643,7 +644,7 @@ impl LearningService {
         let total_study_time: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(duration), 0)::bigint
              FROM study_sessions
-             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL",
+             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0",
         )
         .bind(&user_id)
         .fetch_one(&self.pool)
@@ -652,7 +653,7 @@ impl LearningService {
         let average_session_length: Option<f64> = sqlx::query_scalar(
             "SELECT AVG(duration)::double precision
              FROM study_sessions
-             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL",
+             WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0",
         )
         .bind(&user_id)
         .fetch_one(&self.pool)

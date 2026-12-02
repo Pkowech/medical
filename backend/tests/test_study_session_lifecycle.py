@@ -325,6 +325,70 @@ service.progressService = { invalidateUserProgressCache: async () => {} };
     )
 
 
+def test_study_duration_excludes_paused_time_and_clamps_negative_duration():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { StudyService } =
+  require('./src/modules/education/courses/services/study.service.ts');
+
+async function endSession(durationSeconds, pausedDurationSeconds) {
+  const service = Object.create(StudyService.prototype);
+  const session = {
+    id: 'session-pause-test',
+    userId: 'user-1',
+    startTime: new Date(Date.now() - 10 * 60 * 1000),
+    topicId: null,
+    materialId: null,
+    topic: null,
+  };
+  let savedSession;
+  service.prisma = {
+    studySession: {
+      findFirst: async () => session,
+      findUniqueOrThrow: async () => savedSession,
+    },
+    $transaction: async callback => callback({
+      studySession: {
+        updateMany: async ({ data }) => {
+          savedSession = { ...session, ...data };
+          return { count: 1 };
+        },
+        findUniqueOrThrow: async () => savedSession,
+      },
+      userActivity: { upsert: async () => ({}) },
+      applicationOutboxEvent: { upsert: async () => ({}) },
+    }),
+  };
+  service.progressService = { invalidateUserProgressCache: async () => {} };
+  service.logger = { log: () => {}, warn: () => {} };
+  await service.endStudySession(
+    'user-1',
+    session.id,
+    [],
+    undefined,
+    durationSeconds,
+    pausedDurationSeconds,
+  );
+  return savedSession;
+}
+
+(async () => {
+  const paused = await endSession(600, 300);
+  assert.equal(paused.duration, 5);
+  assert.equal(paused.isValid, true);
+
+  const negative = await endSession(-60, 0);
+  assert.equal(negative.duration, 0);
+  assert.equal(negative.isValid, false);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
 def test_interrupted_sessions_expire_with_zero_duration():
     run_typescript(
         r"""
@@ -590,8 +654,9 @@ service.prisma = {
         userId: 'user-1',
         isValid: true,
         endTime: { not: null },
+        duration: { gte: 0 },
       });
-      return { _sum: { duration: 42 } };
+      return { _sum: { duration: 42 }, _avg: { duration: 42 } };
     },
     findMany: async ({ where }) => {
       assert.equal(where.userId, 'user-1');

@@ -21,6 +21,9 @@ import type {
   ExtendedProgressStats,
   LearningStreakSummary,
   MasteryTopic,
+  ProgressDashboardStatus,
+  ProgressSection,
+  ProgressSectionState,
 } from '@/shared/types/progressInterface';
 import { toast } from 'sonner';
 import { flashcardApi } from '@/features/assessment/services/flashcardApi';
@@ -136,6 +139,8 @@ const normalizeDashboardActivity = (item: RawActivity): ProgressActivity => {
 const generateId = (): string => `${Math.random().toString(36).slice(2)}${Date.now()}`;
 
 interface DashboardApiResponse {
+  status?: ProgressDashboardStatus;
+  sectionStates?: Partial<Record<ProgressSection, ProgressSectionState>>;
   overview?: UnknownRecord;
   unavailableSections?: string[];
   streaks?: LearningStreakSummary | null;
@@ -260,10 +265,13 @@ const progressService = {
       const masteryRes = masteryResult.status === 'fulfilled' ? masteryResult.value : null;
 
       if (progressResult.status === 'rejected') {
-        throw progressResult.reason;
+        console.warn('Dashboard data is currently unavailable:', formatError(progressResult.reason));
       }
       if (masteryResult.status === 'rejected') {
         console.warn('Mastery data is currently unavailable:', formatError(masteryResult.reason));
+      }
+      if (flashcardResult.status === 'rejected') {
+        console.warn('Flashcard statistics are currently unavailable:', formatError(flashcardResult.reason));
       }
 
       const dashboardData = dashboardRes?.data || ({} as DashboardApiResponse);
@@ -277,7 +285,6 @@ const progressService = {
         deadlines: deadlinesRes,
         dueReviews: dueReviewsRes,
         enrolledUnits: enrolledUnitsRes,
-        unavailableSections,
         weeklyStudyTime,
       } = dashboardData;
 
@@ -289,6 +296,30 @@ const progressService = {
       // streaksRes is the data
       const deadlinesData = deadlinesRes;
       const dueReviewsData = dueReviewsRes;
+      const backendUnavailable = new Set(
+        Array.isArray(dashboardData.unavailableSections)
+          ? dashboardData.unavailableSections
+          : []
+      );
+      const serverSectionStates = dashboardData.sectionStates ?? {};
+      const inferSectionState = (
+        section: ProgressSection,
+        value: unknown,
+        legacyName?: string,
+      ): ProgressSectionState => {
+        const serverState = serverSectionStates[section];
+        if (serverState) return serverState;
+        if (
+          backendUnavailable.has(section) ||
+          (legacyName !== undefined && backendUnavailable.has(legacyName))
+        ) {
+          return 'unavailable';
+        }
+        if (value === undefined) return 'unavailable';
+        if (value === null) return 'empty';
+        if (Array.isArray(value)) return value.length > 0 ? 'available' : 'empty';
+        return 'available';
+      };
 
       // Normalize overview response
       let statsObj: UnknownRecord | null = null;
@@ -307,7 +338,7 @@ const progressService = {
           : undefined;
       const streakUnavailable =
         !streaksRes ||
-        unavailableSections?.includes('streaks');
+        backendUnavailable.has('streaks');
       const streak =
         streakUnavailable
           ? undefined
@@ -329,10 +360,50 @@ const progressService = {
         ? (masteryRes?.data ?? [])
         : [];
       const deadlines = Array.isArray(deadlinesData) ? (deadlinesData as UnknownRecord[]) : [];
-      const dataWarnings = new Set(
-        Array.isArray(dashboardData.unavailableSections) ? dashboardData.unavailableSections : []
-      );
-      if (masteryResult.status === 'rejected') dataWarnings.add('mastery data');
+      const dataWarnings = new Set(backendUnavailable);
+      if (progressResult.status === 'rejected') dataWarnings.add('dashboard data');
+      if (masteryResult.status === 'rejected') dataWarnings.add('mastery');
+      if (flashcardResult.status === 'rejected') dataWarnings.add('flashcards');
+
+      const sectionStates: Partial<Record<ProgressSection, ProgressSectionState>> = {
+        overview: inferSectionState('overview', overviewData),
+        courses: inferSectionState('courses', coursesRes, 'courses'),
+        enrolledUnits: inferSectionState('enrolledUnits', enrolledUnitsRes, 'enrolled units'),
+        activities: inferSectionState('activities', activitiesData),
+        assessmentTrends: inferSectionState(
+          'assessmentTrends',
+          statsObj?.analyticsAvailable === false ? undefined : statsObj?.progressTrends,
+        ),
+        studyTime: inferSectionState(
+          'studyTime',
+          typeof stats?.totalStudyTime === 'number' ? stats.totalStudyTime : undefined,
+        ),
+        weeklyStudyTime: inferSectionState(
+          'weeklyStudyTime',
+          weeklyStudyTime,
+          'weekly study time',
+        ),
+        achievements: inferSectionState('achievements', achievementsData),
+        peerComparison: inferSectionState('peerComparison', peerRes, 'peer comparison'),
+        streaks: inferSectionState('streaks', streaksRes),
+        deadlines: inferSectionState('deadlines', deadlinesData),
+        dueReviews: inferSectionState('dueReviews', dueReviewsData, 'due reviews'),
+        mastery:
+          masteryResult.status === 'rejected'
+            ? 'unavailable'
+            : mastery.length > 0
+              ? 'available'
+              : 'empty',
+        flashcards:
+          flashcardResult.status === 'rejected'
+            ? 'unavailable'
+            : flashcardResult.value.totalCards > 0
+              ? 'available'
+              : 'empty',
+      };
+      for (const [section, state] of Object.entries(sectionStates)) {
+        if (state === 'unavailable') dataWarnings.add(section);
+      }
 
       // Map progressTrends to performanceTrends
       interface RawTrend {
@@ -341,8 +412,10 @@ const progressService = {
         value?: number | string;
       }
       const rawTrends =
-        ((stats as unknown as Record<string, unknown>)['progressTrends'] as
-          RawTrend[] | undefined) || [];
+        stats?.analyticsAvailable === false
+          ? []
+          : ((stats as unknown as Record<string, unknown>)['progressTrends'] as
+              RawTrend[] | undefined) || [];
       const monthlyData = new Map<
         string,
         {
@@ -380,7 +453,7 @@ const progressService = {
 
         // Aggregate based on trend type
         const type = String(trend.type || '').toLowerCase();
-        if (['score', 'assessment', 'average_score'].includes(type)) {
+        if (['score', 'assessment', 'assessment_score', 'average_score'].includes(type)) {
           bucket.totalScore += value;
           bucket.scoreCount++;
         } else if (['hours', 'study_time', 'study_duration'].includes(type)) {
@@ -407,16 +480,53 @@ const progressService = {
           hoursCount: month.hoursCount,
         }));
 
-      const unitProgressValues = enrolledUnitsRaw
-        .map(unit => unit.progressPercentage)
-        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+      const courseProgress: CourseProgress[] = coursesData.flatMap(course => {
+        const courseId = asString(course.courseId, '') || asString(course.id, '');
+        if (!courseId) return [];
+        const progressPercentage =
+          asNumber(course.progressPercentage) ?? asNumber(course.progress);
+        if (progressPercentage === undefined || !Number.isFinite(progressPercentage)) {
+          return [];
+        }
+        return [
+          {
+            id: courseId,
+            title:
+              asString(course.title, '') || asString(course.courseName, '') || 'Untitled Course',
+            progressPercentage,
+            completed: course.completed === true || progressPercentage >= 100,
+            lastAccessedAt: asString(course.lastAccessedAt, '') || undefined,
+          },
+        ];
+      });
       const overallProgress =
-        unitProgressValues.length > 0
-          ? Math.round(
-              unitProgressValues.reduce((total, value) => total + value, 0) /
-                unitProgressValues.length
-            )
-          : (stats?.overallProgress ?? null);
+        sectionStates.courses === 'unavailable' || courseProgress.length === 0
+          ? null
+          : Math.round(
+              courseProgress.reduce((total, course) => total + course.progressPercentage, 0) /
+                courseProgress.length
+            );
+      const weeklyProgress =
+        sectionStates.weeklyStudyTime !== 'unavailable' &&
+        Array.isArray(weeklyStudyTime)
+          ? weeklyStudyTime.map(studyDay => {
+              const [year, month, day] = studyDay.date.split('-').map(Number);
+              const date = new Date(Date.UTC(year, month - 1, day));
+              return {
+                day: date.toLocaleString('default', { weekday: 'short', timeZone: 'UTC' }),
+                hours: Math.round((studyDay.minutes / 60) * 10) / 10,
+              };
+            })
+          : undefined;
+      const sectionStatesList = Object.values(sectionStates);
+      const status: ProgressDashboardStatus =
+        sectionStatesList.every(state => state === 'unavailable')
+          ? 'unavailable'
+          : sectionStatesList.some(state => state === 'unavailable')
+            ? 'partial'
+            : dashboardData.status === 'empty'
+              ? 'empty'
+              : 'available';
 
       const masteryTopics =
         masteryResult.status === 'fulfilled'
@@ -424,6 +534,8 @@ const progressService = {
           : null;
 
       const result: ProgressData = {
+        status,
+        sectionStates,
         overallProgress,
         masteryTopics: masteryTopics ?? undefined,
         dataWarnings: Array.from(dataWarnings),
@@ -446,28 +558,13 @@ const progressService = {
               ? Math.round(stats.averageScore)
               : undefined,
           streak: streak,
-          lastActivity: streaksRes?.lastActivityDate ?? null,
+          lastActivity: streak === undefined ? undefined : streaksRes?.lastActivityDate ?? null,
         },
         coursesCompleted: stats?.coursesCompleted,
         totalCourses: stats?.totalCourses,
         streak,
-        lastActivity: streaksRes?.lastActivityDate ?? null,
-        courseProgress: coursesData.flatMap(course => {
-          const courseId = asString(course.courseId, '') || asString(course.id, '');
-          if (!courseId) return [];
-          const progressPercentage =
-            asNumber(course.progressPercentage) ?? asNumber(course.progress) ?? 0;
-          return [
-            {
-              id: courseId,
-              title:
-                asString(course.title, '') || asString(course.courseName, '') || 'Untitled Course',
-              progressPercentage,
-              completed: course.completed === true || progressPercentage >= 100,
-              lastAccessedAt: asString(course.lastAccessedAt, '') || undefined,
-            },
-          ];
-        }),
+        lastActivity: streak === undefined ? undefined : streaksRes?.lastActivityDate ?? null,
+        courseProgress,
         recentActivities: Array.isArray(recentActivities)
           ? (recentActivities as unknown as ProgressActivity[])
           : [],
@@ -528,24 +625,7 @@ const progressService = {
               } as Deadline;
             })
           : [],
-        weeklyProgress: Array.from({ length: 7 }, (_, i) => {
-          const studyDay = dashboardData.weeklyStudyTime?.[i];
-          const [year, month, day] = (studyDay?.date ?? '').split('-').map(Number);
-          const d =
-            studyDay && year && month && day
-              ? new Date(year, month - 1, day)
-              : new Date();
-          const studyDayAvailable =
-            dashboardData.weeklyStudyTime !== null &&
-            !dataWarnings.has('weekly study time');
-          return {
-            day: d.toLocaleString('default', { weekday: 'short' }),
-            hours: studyDayAvailable && typeof studyDay?.minutes === 'number'
-              ? Math.round((studyDay.minutes / 60) * 10) / 10
-              : 0,
-            target: 0,
-          };
-        }),
+        weeklyProgress,
         studyGroups: [],
         flashcards: {
           due:
@@ -562,7 +642,9 @@ const progressService = {
               : 0,
           status:
             flashcardResult.status === 'fulfilled'
-              ? 'measured'
+              ? flashcardResult.value.totalCards > 0
+                ? 'measured'
+                : 'empty'
               : 'unavailable',
           decks: [], // Decks would need another endpoint or mapping
           stats: undefined,

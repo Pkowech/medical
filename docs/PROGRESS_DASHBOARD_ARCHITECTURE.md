@@ -1,44 +1,96 @@
 # Progress Dashboard Architecture
 
-Progress is the learner's unified academic workspace.
+## Maturity
 
-## Views
+- **Implemented:** learner-scoped dashboard sections, canonical source boundaries,
+  section states, and four-tab navigation.
+- **Unit-tested:** mastery evidence mapping, partial dashboard state mapping,
+  study-duration filters, and export payload shape.
+- **Integration-tested:** selected existing backend lifecycle/contract tests only.
+- **Browser-tested:** not verified in this audit.
+- **Production-verified:** not verified.
 
-- **Overview:** curriculum coverage, course/unit state, assessment summary,
-  study consistency, and recent milestones.
-- **Insights:** assessment and study trends, course/unit drill-down, and
-  evidence-backed interpretations.
-- **Mastery:** BKT estimates, evidence confidence, weak topics, and prerequisite
-  risk. Estimates are explicitly qualified as probabilistic.
-- **Activity:** chronological canonical activity with course and date filtering
-  and synchronization state.
+## Views and limitations
 
-## Data ownership
+- **Overview:** enrolled-course coverage from canonical topic progress, course
+  completion summary, valid persisted study time, and the next three deadlines.
+  Goals and flashcard operations remain in their owning workspaces.
+- **Insights:** Rust-reported completed-assessment trend points grouped by
+  calendar month, and the previous seven UTC calendar days of valid completed
+  study sessions. Study-session duration is attributed to the UTC end date; a
+  session crossing midnight is not split across dates.
+- **Mastery:** Rust-written BKT values read from `user_skill_states`, mapped
+  deterministically through its `skill_id -> topics.id` foreign key. The view
+  shows the observation count and last state-update time. Evidence sufficiency
+  is **not calibrated**; no confidence score or fixed attempt threshold is
+  claimed. Estimates older than 30 days are marked stale and are not described
+  as current. Topic prerequisite relationships are not shown because their
+  mapping has not been validated for this dashboard.
+- **Activity:** canonical `user_activities`, limited to the latest 20 records.
+  Pagination, filtering, and offline synchronization status are not currently
+  exposed; the page explicitly avoids claiming complete history.
 
-The Progress UI is presentation-only. It does not calculate authoritative
-course, assessment, study, streak, or mastery values. The frontend consumes
-NestJS domain responses and does not accept an arbitrary learner ID for
-self-scoped dashboard calls.
+## Metric ownership
 
-## Navigation
+- Curriculum coverage comes from `topic_progress` (Prisma `Progress`) and
+  published curriculum structure. Quiz performance does not mark content
+  complete.
+- Assessment performance and trend points come from completed `quiz_attempts`.
+- Study duration comes only from valid, ended `study_sessions` with
+  non-negative persisted duration. Resource-level `topic_progress.timeSpent`,
+  activity details, goals, learning-path records, and `analytics_events` are not
+  added to session duration.
+- BKT estimates are written by Rust to `user_skill_states`; NestJS reads the
+  state for display. Missing BKT states are not represented as a zero estimate.
+- Flashcard counts come from the authenticated learner's
+  `UserFlashcardProgress` records, never BKT state or curriculum completion.
+- `user_activities` is the canonical user-facing activity/streak projection,
+  not the source of quiz score, curriculum completion, or study duration.
+- `analytics_events` remains historical analytics input, not learning truth.
 
-`/analytics` redirects to `/progress`. `/admin/analytics` remains separate.
-Admin system-overview dependencies are not used by learner analytics.
+## Response states and cache behavior
 
-## States
+Dashboard sections report `available`, `empty`, or `unavailable`; the aggregate
+reports `available`, `empty`, `unavailable`, or `partial`. A failed section
+query remains unavailable even though its compatibility array field is empty.
+The frontend retains independent Mastery and Flashcard responses when the
+dashboard aggregator fails and displays section-specific unavailable states.
 
-The workspace requires loading skeletons, explicit unavailable sections,
-retry behavior, accessible charts, empty states, and no silent conversion of
-missing evidence into zero.
+`ProgressService.getUserOverallProgress` uses a user-scoped Redis key with a
+one-hour TTL. The dashboard's other domain queries, `/blueprint/mastery/me`,
+and flashcard overview/due reads are database-backed without a shared learner
+cache. Rust analytics caches use user-keyed entries; cross-user cache-isolation
+integration tests were not run in this audit.
 
-## Implemented data boundaries
+## Learner progress and analytics endpoint ownership
 
-- Topic mastery is sourced from the `/blueprint/mastery/me` topic-level contract.
-- Flashcard counts are sourced from `/flashcards/overview/me`, not BKT values.
-- Study trends use the dashboard's study-session aggregate and are unavailable
-  instead of reconstructed from recent activity durations.
-- Streaks use the dashboard `streaks` response and are unavailable when that
-  section is rejected.
-- Peer comparison is omitted rather than filled with fabricated zero values.
-- Overview no longer embeds Goals, Spaced Repetition, or recommendation widgets.
-- `/analytics` redirects to `/progress`.
+| Endpoint | Owner and authorization | Data/response | Frontend consumer | Compatibility and cache |
+| --- | --- | --- | --- | --- |
+| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
+| `GET /progress/me` | Education `ProgressController`; JWT, principal-scoped | `OverallProgressDto` | No direct consumer found | Compatibility self route; overall-progress subquery may use the per-user, 1-hour cache. |
+| `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | `progressService.getRecentActivities`; dashboard aggregate uses same service | Current recent-history API; no pagination; no endpoint cache. |
+| `GET /progress/learning-insights/:userId` | Education `ProgressController`; JWT plus explicit self-or-admin check | Quiz-attempt and activity summary from `AssessmentAnalyticsService` | `aiAnalyticsService.getLearningAnalytics` | Compatibility ID route; service caches under `user-learning:v2:<userId>`. |
+| `GET /learning/insights` | No backend route or frontend consumer found | Not implemented | None found | Do not assume it is a supported alias. |
+| `GET /analytics/me` | AI Analytics `AnalyticsController`; JWT, principal-scoped | User profile stats plus Rust-backed detailed analytics | No direct consumer found | Compatibility self route; service-level user-keyed analytics caches apply. |
+| `GET /analytics/insights/me` | AI Analytics `AnalyticsController`; JWT, principal-scoped | `UserAnalyticsService.getUserInsights` response | No direct consumer found | Compatibility self route; service-level cache behavior applies. |
+| `GET /analytics/progress` | AI Analytics `AnalyticsController`; JWT, principal-scoped | Engagement and course summary; session totals and course statistics | `aiAnalyticsService.getProgressData` | Legacy learner analytics route; engagement cache is per-user with a 5-minute TTL. |
+| `GET /analytics/metrics` | AI Analytics `AnalyticsController`; JWT plus `RoleGuard` and explicit `Role.admin` | System-wide aggregate metrics | `aiAnalyticsService.getAnalyticsMetrics` | Administrator-only; not a learner Progress data source. |
+| `GET /blueprint/mastery/me` | Assessment `BlueprintController`; JWT, principal-scoped | Topic-linked BKT state, observation count, freshness | `progressService.getAllProgressData` | Current learner mastery route; Prisma read, no route cache. |
+| `GET /flashcards/overview/me` | Assessment `FlashcardsController`; JWT, principal-scoped | `UserFlashcardProgress` card counts/statistics | `flashcardApi.getCardStats` | Current self route; Prisma read, no route cache. |
+| `GET /flashcards/due/me` | Assessment `FlashcardsController`; JWT, principal-scoped | Due `UserFlashcardProgress` and flashcard rows | `flashcardApi.getDueCards` | Current self route; Prisma read, no route cache. |
+
+ID-based compatibility routes remain in place. Progress and Analytics ID routes
+check that the principal is the requested learner or an explicitly authorized
+administrator; Blueprint mastery-by-ID is instructor/admin guarded; flashcard
+ID routes permit the principal or explicit admin role. Possession of a user ID
+alone does not grant access. `/me` routes use the authenticated principal.
+Flashcard `/due/me` and `/overview/me` routes are registered before their
+`:userId` counterparts.
+
+## Validation and release limitations
+
+The source establishes the current ownership and response contracts, but this
+audit did not run PostgreSQL-backed end-to-end learner-history parity, Redis
+cross-user isolation, administrator authorization integration, offline
+synchronization integration, browser navigation, mobile layout, or accessibility
+tests. Do not treat compilation or unit tests as production verification.

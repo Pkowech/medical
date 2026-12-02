@@ -34,7 +34,6 @@ import {
   OverallProgress,
   CourseProgress,
   UserStats,
-  LearningActivityDetails,
 } from '#common/dto';
 import type { UserEnrollment } from '#common/dto/progress.dto';
 
@@ -1481,6 +1480,8 @@ export class ProgressService {
   async getStudyTimeSummary(userId: string): Promise<{
     totalMinutes: number;
     weeklyStudyTime: Array<{ date: string; minutes: number }>;
+    weeklySessionCount: number;
+    averageSessionDuration: number | null;
   }> {
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
@@ -1495,14 +1496,17 @@ export class ProgressService {
           userId,
           isValid: true,
           endTime: { not: null },
+          duration: { gte: 0 },
         },
         _sum: { duration: true },
+        _avg: { duration: true },
       }),
       this.prisma.studySession.findMany({
         where: {
           userId,
           isValid: true,
           endTime: { gte: startDate, lt: endDate, not: null },
+          duration: { gte: 0 },
         },
         select: { duration: true, endTime: true },
       }),
@@ -1528,6 +1532,8 @@ export class ProgressService {
     return {
       totalMinutes: totalSummary._sum.duration ?? 0,
       weeklyStudyTime,
+      weeklySessionCount: sessions.length,
+      averageSessionDuration: totalSummary._avg.duration ?? null,
     };
   }
 
@@ -1814,7 +1820,6 @@ export class ProgressService {
         totalCourses,
         completedCourses,
         studyTimeSummary,
-        recentActivities,
         detailedAnalytics,
       ] = await Promise.all([
         this.prisma.courseEnrollment.count({
@@ -1827,22 +1832,10 @@ export class ProgressService {
           where: { userId, status: EnrollmentStatus.completed },
         }),
         this.getStudyTimeSummary(userId),
-        // Fetch activities for the last 30 days to allow streak calculation
-        this.prisma.userActivity.findMany({
-          where: {
-            userId,
-            createdAt: {
-              gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-        }),
         this.learningAnalyticsService
           .getDetailedLearningAnalytics(userId)
           .catch(() => undefined),
       ]);
-
-      const avg = this.calculateAverageSessionDuration(recentActivities);
 
       // Map from LearningAnalyticsService (authoritative gRPC data)
       const analytics = detailedAnalytics;
@@ -1852,23 +1845,22 @@ export class ProgressService {
         totalCourses,
         completedCourses,
         inProgressCourses: totalCourses - completedCourses,
-        totalLearningPaths: analytics?.pathStats?.totalLearningPaths || 0,
+        totalLearningPaths: analytics?.pathStats?.totalLearningPaths ?? null,
         completedLearningPaths:
-          analytics?.pathStats?.completedLearningPaths || 0,
+          analytics?.pathStats?.completedLearningPaths ?? null,
         totalStudyTime: studyTimeSummary.totalMinutes,
         weeklyStudyTime: studyTimeSummary.weeklyStudyTime,
         averageCourseProgress:
-          analytics?.courseStats?.averageCourseProgress || 0,
-        averagePathProgress: analytics?.pathStats?.averagePathProgress || 0,
-        sessionsThisWeek:
-          analytics?.engagementMetrics?.sessionCount || recentActivities.length,
-        averageSessionDuration:
-          analytics?.engagementMetrics?.averageSessionDuration || avg,
+          analytics?.courseStats?.averageCourseProgress ?? null,
+        averagePathProgress: analytics?.pathStats?.averagePathProgress ?? null,
+        sessionsThisWeek: studyTimeSummary.weeklySessionCount,
+        averageSessionDuration: studyTimeSummary.averageSessionDuration,
         // Provide both keys for compatibility with frontend expectations
-        streakDays: analytics?.userLearningSummary?.currentStreak || 0,
-        streak: analytics?.userLearningSummary?.currentStreak || 0,
-        engagementMetrics: analytics?.engagementMetrics || ({} as any),
-        performanceMetrics: analytics?.performanceMetrics || ({} as any),
+        streakDays: analytics?.userLearningSummary?.currentStreak ?? null,
+        streak: analytics?.userLearningSummary?.currentStreak ?? null,
+        engagementMetrics: analytics?.engagementMetrics ?? null,
+        performanceMetrics: analytics?.performanceMetrics ?? null,
+        analyticsAvailable: analytics !== undefined,
         progressTrends: (analytics?.progressTrends || []).map((trend: any) => ({
           ...trend,
           date: trend.date ? new Date(trend.date) : undefined,
@@ -1888,19 +1880,6 @@ export class ProgressService {
       handleServiceError(error, this.logger, 'calculateUserStats');
       return undefined;
     }
-  }
-
-  private calculateAverageSessionDuration(activities: UserActivity[]): number {
-    if (!activities || activities.length === 0) {
-      return 0;
-    }
-    const totalTime = activities.reduce(
-      (sum, a) =>
-        sum +
-        ((a.details as unknown as LearningActivityDetails)?.timeSpent ?? 0),
-      0,
-    );
-    return Math.round(totalTime / activities.length);
   }
 
   async getPeerComparison(userId: string): Promise<any> {

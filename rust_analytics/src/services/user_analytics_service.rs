@@ -186,6 +186,7 @@ impl UserAnalyticsService {
                         WHERE user_id = $1
                           AND is_valid = true
                           AND end_time IS NOT NULL
+                          AND duration >= 0
                     ) AS hours_spent
              FROM course_enrollments
              WHERE user_id = $1",

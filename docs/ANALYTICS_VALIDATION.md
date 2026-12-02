@@ -17,6 +17,19 @@ readiness, offline progress, and authorization behavior.
 - Database-backed study and assessment aggregation tests.
 - Browser loading, empty, error, redirect, accessibility, and mobile tests.
 
+## Current audit additions
+
+- The focused Progress contract suite now distinguishes mastery states
+  (`no_evidence`, `not_calibrated`, stale, and current) and verifies learner
+  principal derivation for `/blueprint/mastery/me`.
+- The dashboard partial-response contract is unit-tested for unavailable,
+  empty, and available sections.
+- Valid persisted study-session duration is enforced as non-negative; paused
+  time and negative or missing client durations are excluded.
+- The Progress export payload helper is payload-tested for partial/unavailable
+  state, versioning, learner-facing fields, and absence of peer/admin/identity
+  payloads.
+
 ## Readiness limitations
 
 Blueprint readiness is a weighted assessment-evidence score. It is not an

@@ -1497,9 +1497,14 @@ export class TopicQuizService {
         userId,
         attempt.topicQuiz.id,
       );
-      for (const answer of graded.responses) {
+      for (const [index, answer] of graded.responses.entries()) {
         void this.analyticsService
-          .updateBktForAssessment(userId, topicId, answer.isCorrect)
+          .updateBktForAssessment(
+            userId,
+            topicId,
+            answer.isCorrect,
+            `offline-practice:${attemptId}:bkt:${index}`,
+          )
           .catch((error) =>
             this.logger.warn(
               `Could not update topic mastery for ${topicId}: ${String(error)}`,

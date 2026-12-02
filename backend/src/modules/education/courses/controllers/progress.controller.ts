@@ -114,27 +114,107 @@ export class ProgressController {
       this.progressService.getUserAchievements(userId),
     ]);
 
-    const unavailableSections = [
-      ...(overviewResult.status === 'rejected' ||
-      !overviewResult.value ||
-      !overviewResult.value.stats
-        ? ['overview']
-        : []),
-      ...(coursesResult.status === 'rejected' ? ['courses'] : []),
-      ...(enrolledUnitsResult.status === 'rejected' ? ['enrolled units'] : []),
-      ...(activitiesResult.status === 'rejected' ? ['activities'] : []),
-      ...(peerComparisonResult.status === 'rejected'
-        ? ['peer comparison']
-        : []),
-      ...(streaksResult.status === 'rejected' || !streaksResult.value
-        ? ['streaks']
-        : []),
-      ...(deadlinesResult.status === 'rejected' ? ['deadlines'] : []),
-      ...(dueReviewsResult.status === 'rejected' ? ['due reviews'] : []),
-      ...(achievementsResult.status === 'rejected' ? ['achievements'] : []),
-    ];
+    const listState = (
+      result: PromiseSettledResult<unknown[]>,
+    ): 'available' | 'empty' | 'unavailable' =>
+      result.status === 'rejected'
+        ? 'unavailable'
+        : result.value.length === 0
+          ? 'empty'
+          : 'available';
+    const nullableState = (
+      result: PromiseSettledResult<unknown | null | undefined>,
+    ): 'available' | 'empty' | 'unavailable' =>
+      result.status === 'rejected'
+        ? 'unavailable'
+        : result.value == null
+          ? 'empty'
+          : 'available';
+    const overviewStats =
+      overviewResult.status === 'fulfilled'
+        ? overviewResult.value?.stats
+        : undefined;
+    const weeklyStudyTime = overviewStats?.weeklyStudyTime;
+    const weeklyStudyTimeState = !Array.isArray(weeklyStudyTime)
+      ? 'unavailable'
+      : weeklyStudyTime.some(
+            (day) => Number.isFinite(day.minutes) && day.minutes > 0,
+          )
+        ? 'available'
+        : 'empty';
+    const progressTrends = overviewStats?.progressTrends;
+    const hasAssessmentTrend = Array.isArray(progressTrends)
+      ? progressTrends.some((trend) =>
+          ['score', 'assessment', 'assessment_score', 'average_score'].includes(
+            String(trend.type ?? '').toLowerCase(),
+          ),
+        )
+      : false;
+    const assessmentTrendsState =
+      overviewStats?.analyticsAvailable !== true
+        ? 'unavailable'
+        : hasAssessmentTrend
+          ? 'available'
+          : 'empty';
+    const sectionStates = {
+      overview:
+        overviewResult.status === 'fulfilled' && overviewStats
+          ? 'available'
+          : 'unavailable',
+      courses: listState(coursesResult),
+      enrolledUnits: listState(enrolledUnitsResult),
+      activities: listState(activitiesResult),
+      assessmentTrends: assessmentTrendsState,
+      studyTime:
+        overviewStats &&
+        typeof overviewStats.totalStudyTime === 'number' &&
+        Number.isFinite(overviewStats.totalStudyTime)
+          ? overviewStats.totalStudyTime > 0
+            ? 'available'
+            : 'empty'
+          : 'unavailable',
+      weeklyStudyTime: weeklyStudyTimeState,
+      achievements: listState(achievementsResult),
+      peerComparison: nullableState(peerComparisonResult),
+      streaks:
+        streaksResult.status === 'rejected' || !streaksResult.value
+          ? 'unavailable'
+          : streaksResult.value.currentStreak === 0 &&
+              streaksResult.value.lastActivityDate === null
+            ? 'empty'
+            : 'available',
+      deadlines: listState(deadlinesResult),
+      dueReviews: listState(dueReviewsResult),
+    } as const;
+    const unavailableSections = Object.entries(sectionStates)
+      .filter(([, state]) => state === 'unavailable')
+      .map(([section]) => section);
+    const allCollectionSectionsEmpty = [
+      sectionStates.courses,
+      sectionStates.enrolledUnits,
+      sectionStates.activities,
+      sectionStates.achievements,
+      sectionStates.deadlines,
+      sectionStates.dueReviews,
+    ].every((state) => state === 'empty');
+    const dashboardHasSummaryData =
+      (overviewStats?.totalCourses ?? 0) > 0 ||
+      (overviewStats?.totalStudyTime ?? 0) > 0 ||
+      assessmentTrendsState === 'available' ||
+      (streaksResult.status === 'fulfilled' &&
+        (streaksResult.value?.currentStreak ?? 0) > 0);
+    const status =
+      unavailableSections.length === Object.keys(sectionStates).length
+        ? 'unavailable'
+        : unavailableSections.length > 0
+          ? 'partial'
+          : allCollectionSectionsEmpty && !dashboardHasSummaryData
+            ? 'empty'
+            : 'available';
 
     return {
+      status,
+      sectionStates,
       overview:
         overviewResult.status === 'fulfilled' ? overviewResult.value : null,
       courses: coursesResult.status === 'fulfilled' ? coursesResult.value : [],
@@ -145,9 +225,7 @@ export class ProgressController {
       activities:
         activitiesResult.status === 'fulfilled' ? activitiesResult.value : [],
       weeklyStudyTime:
-        overviewResult.status === 'fulfilled'
-          ? (overviewResult.value?.stats?.weeklyStudyTime ?? null)
-          : null,
+        weeklyStudyTimeState !== 'unavailable' ? weeklyStudyTime : null,
       achievements:
         achievementsResult.status === 'fulfilled'
           ? achievementsResult.value

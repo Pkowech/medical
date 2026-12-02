@@ -116,9 +116,11 @@ it is not authoritative score history. Score analytics read completed
   An unfinished session expires after 24 hours, is closed as invalid with zero
   duration, and creates no study-day activity; a late end request cannot make
   it valid. Do not infer duration from elapsed wall time or a Redis key.
-  Dashboard total/weekly study time comes from valid, ended
+  Dashboard total/weekly study time comes from valid, ended, non-negative
   `StudySession` rows. Resource-level `topic_progress.timeSpent` is separate
-  and must not be added again to session duration.
+  and must not be added again to session duration. Weekly reporting groups the
+  full session duration by its UTC end date; sessions spanning midnight are not
+  split between days.
   Closing a course material reader flushes its content progress before ending
   the active course study session. Opening another material or activity starts
   a new session; the dedicated study-session workflow retains its explicit
@@ -131,8 +133,10 @@ it is not authoritative score history. Score analytics read completed
 - NestJS owns the deterministic quiz pass threshold and curriculum unlock
   decision. Rust owns the BKT `p_known` estimate and predictions. BKT can
   inform review recommendations, but it does not override the assessment pass
-  or content-completion state. Display a mastery/confidence percentage only
-  with sufficient recorded assessment evidence.
+  or content-completion state. The Progress mastery view displays the Rust
+  probability with an observation count, not a confidence score. Evidence
+  sufficiency has no validated attempt threshold, and estimates older than 30
+  days are marked stale. Do not label fixed `p_known` cutoffs as mastery bands.
 
 ## Current gaps and rollout
 

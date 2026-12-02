@@ -168,8 +168,8 @@ pub async fn get_learning_history(
 
 // --- Additional DB helpers moved from learning analytics ---
 
-/// SQLx adapter: fetch study sessions for a user from `learning_goal_progress`.
-/// Returns tuples of (recorded_at, duration_minutes).
+/// SQLx adapter: fetch valid persisted study sessions for a user.
+/// Returns tuples of (end_time, duration_minutes).
 pub async fn get_study_sessions_db(
     pool: &PgPool,
     user_id: &str,
@@ -179,11 +179,13 @@ pub async fn get_study_sessions_db(
     }
 
     let query = r#"
-            SELECT recorded_at,
-                   COALESCE((metadata->>'sessionDuration')::int, 30) AS duration
-            FROM learning_goal_progress
+            SELECT end_time AS recorded_at, duration
+            FROM study_sessions
             WHERE user_id = $1
-            ORDER BY recorded_at DESC
+              AND is_valid = TRUE
+              AND end_time IS NOT NULL
+              AND duration >= 0
+            ORDER BY end_time DESC
         "#;
 
     let rows = sqlx::query(query)
@@ -197,7 +199,9 @@ pub async fn get_study_sessions_db(
         let ts: NaiveDateTime = row
             .try_get("recorded_at")
             .map_err(|e| AnalyticsError::InternalError(e.to_string()))?;
-        let duration: i32 = row.try_get("duration").unwrap_or(30);
+        let duration: i32 = row
+            .try_get("duration")
+            .map_err(|e| AnalyticsError::InternalError(e.to_string()))?;
         sessions.push((ts, duration));
     }
 
@@ -241,13 +245,13 @@ pub async fn get_progress_data_for_period_db(
     user_id: &str,
     start_date: NaiveDateTime,
     end_date: NaiveDateTime,
-) -> Result<(i32, f32, Vec<(NaiveDate, i32)>), AnalyticsError> {
+) -> Result<(i32, Option<f32>, Vec<(NaiveDate, i32)>), AnalyticsError> {
     if user_id.is_empty() {
         return Err(AnalyticsError::InternalError("Invalid user id".to_string()));
     }
 
-    let total_course_time: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(duration), 0) FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND end_time BETWEEN $2 AND $3",
+    let total_study_time: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(duration), 0) FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0 AND end_time BETWEEN $2 AND $3",
         )
         .bind(user_id)
         .bind(start_date)
@@ -255,28 +259,6 @@ pub async fn get_progress_data_for_period_db(
         .fetch_one(pool)
         .await
         .map_err(|e| AnalyticsError::InternalError(e.to_string()))?;
-
-    let total_path_time: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(total_time_spent_minutes),0) FROM learning_path_progress WHERE user_id = $1 AND last_activity_date BETWEEN $2 AND $3",
-        )
-        .bind(user_id)
-        .bind(start_date)
-        .bind(end_date)
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
-
-    let total_sessions_time: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM((metadata->>'sessionDuration')::int),0) FROM learning_goal_progress WHERE user_id = $1 AND recorded_at BETWEEN $2 AND $3",
-        )
-        .bind(user_id)
-        .bind(start_date)
-        .bind(end_date)
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
-
-    let total_study_time = (total_course_time + total_path_time + total_sessions_time) as i32;
 
     let avg_score: Option<f32> = sqlx::query_scalar(
             "SELECT AVG(percentage) FROM quiz_attempts WHERE user_id = $1 AND completed_at BETWEEN $2 AND $3",
@@ -288,10 +270,8 @@ pub async fn get_progress_data_for_period_db(
         .await
         .ok();
 
-    let average_score = avg_score.unwrap_or(0.0);
-
     let daily_rows = sqlx::query(
-            "SELECT date(recorded_at) as day, COALESCE(SUM((metadata->>'sessionDuration')::int),0) as total_minutes FROM learning_goal_progress WHERE user_id = $1 AND recorded_at BETWEEN $2 AND $3 GROUP BY day ORDER BY day",
+            "SELECT end_time::date as day, COALESCE(SUM(duration), 0) as total_minutes FROM study_sessions WHERE user_id = $1 AND is_valid = true AND end_time IS NOT NULL AND duration >= 0 AND end_time BETWEEN $2 AND $3 GROUP BY day ORDER BY day",
         )
         .bind(user_id)
         .bind(start_date)
@@ -305,11 +285,17 @@ pub async fn get_progress_data_for_period_db(
         let day: NaiveDate = row
             .try_get("day")
             .map_err(|e| AnalyticsError::InternalError(e.to_string()))?;
-        let mins: i32 = row.try_get("total_minutes").unwrap_or(0);
-        daily_stats.push((day, mins));
+        let mins: i64 = row
+            .try_get("total_minutes")
+            .map_err(|e| AnalyticsError::InternalError(e.to_string()))?;
+        daily_stats.push((day, mins.clamp(0, i32::MAX as i64) as i32));
     }
 
-    Ok((total_study_time, average_score, daily_stats))
+    Ok((
+        total_study_time.clamp(0, i32::MAX as i64) as i32,
+        avg_score,
+        daily_stats,
+    ))
 }
 
 pub async fn get_completion_data_for_period_db(

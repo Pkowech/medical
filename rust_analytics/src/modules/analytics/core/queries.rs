@@ -35,6 +35,7 @@ pub async fn get_course_progress(
                       AND u.course_id = ce.course_id
                       AND ss.is_valid = true
                       AND ss.end_time IS NOT NULL
+                      AND ss.duration >= 0
                 ), 0), 2147483647)::int AS time_spent,
                 ce.enrolled_at AS started_at, ce.completed_at,
                 COALESCE(ce.last_accessed, ce.enrolled_at) AS last_accessed_at,

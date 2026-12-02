@@ -134,6 +134,7 @@ export interface DetailedCourseProgress {
  */
 export interface ProgressStats {
   overallProgress: number | null;
+  analyticsAvailable?: boolean;
   coursesCompleted?: number;
   totalCourses?: number;
   streak?: number;
@@ -164,10 +165,32 @@ export interface MasteryTopic {
   unitName: string | null;
   pKnown: number;
   evidenceCount: number;
-  evidenceSufficiency:
-    'no_evidence' | 'insufficient_evidence' | 'sufficient_evidence';
+  evidenceSufficiency: 'no_evidence' | 'not_calibrated';
   lastEvidenceAt: string | null;
+  freshness: 'current' | 'stale' | 'unknown';
 }
+
+export type ProgressSectionState = 'available' | 'empty' | 'unavailable';
+export type ProgressDashboardStatus =
+  | 'available'
+  | 'empty'
+  | 'unavailable'
+  | 'partial';
+export type ProgressSection =
+  | 'overview'
+  | 'courses'
+  | 'enrolledUnits'
+  | 'activities'
+  | 'assessmentTrends'
+  | 'studyTime'
+  | 'weeklyStudyTime'
+  | 'achievements'
+  | 'peerComparison'
+  | 'streaks'
+  | 'deadlines'
+  | 'dueReviews'
+  | 'mastery'
+  | 'flashcards';
 
 /**
  * Unit progress data for dashboard/display
@@ -312,7 +335,7 @@ export interface FlashcardStats {
   due: number;
   mastered: number;
   learning: number;
-  status: 'measured' | 'unavailable';
+  status: 'measured' | 'empty' | 'unavailable';
   decks?: FlashcardDeck[];
   cards?: FlashcardCard[];
   stats?: FlashcardStatistics;
@@ -379,7 +402,7 @@ export interface PerformanceTrend {
 export interface WeeklyProgress {
   day: string;
   hours: number;
-  target: number;
+  target?: number;
 }
 
 /**
@@ -429,6 +452,8 @@ export interface Specialization {
  * Master interface combining all progress-related information
  */
 export interface ProgressData {
+  status?: ProgressDashboardStatus;
+  sectionStates?: Partial<Record<ProgressSection, ProgressSectionState>>;
   overallProgress: number | null;
   masteryTopics?: MasteryTopic[];
   dataWarnings?: string[];
