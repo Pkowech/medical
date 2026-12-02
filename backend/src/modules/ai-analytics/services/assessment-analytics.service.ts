@@ -28,6 +28,25 @@ import type {
 } from '../../../generated/grpc/analytics';
 import { getErrorMessage } from '#common/utils/error.utils';
 
+import {
+  ANALYTICS_CACHE_CONFIG,
+  ANALYTICS_METRICS_CONFIG,
+} from './analytics-cache.constants';
+import { PrismaService } from '#infrastructure/prisma/prisma.service';
+import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
+import { PredictionValidatorService } from './prediction-validator.service';
+import { LearningAnalyticsService } from './learning-analytics.service';
+import { QuizUtils } from '#common/utils/quiz.utils';
+import { v4 as uuidv4 } from 'uuid';
+import {
+  Option,
+  Question,
+  Prisma,
+  QuestionCategory,
+  QuestionType,
+  UserActivityType,
+} from '@prisma/client';
+
 const MASTERY_STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 function normalizeGrpcNumber(value: unknown, field: string): number {
@@ -58,25 +77,6 @@ function normalizeGrpcNumber(value: unknown, field: string): number {
   }
   return number;
 }
-
-import {
-  ANALYTICS_CACHE_CONFIG,
-  ANALYTICS_METRICS_CONFIG,
-} from './analytics-cache.constants';
-import { PrismaService } from '#infrastructure/prisma/prisma.service';
-import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
-import { PredictionValidatorService } from './prediction-validator.service';
-import { LearningAnalyticsService } from './learning-analytics.service';
-import { QuizUtils } from '#common/utils/quiz.utils';
-import { v4 as uuidv4 } from 'uuid';
-import {
-  Option,
-  Question,
-  Prisma,
-  QuestionCategory,
-  QuestionType,
-  UserActivityType,
-} from '@prisma/client';
 
 type AdaptiveQuestionWithOptions = Question & { options: Option[] };
 

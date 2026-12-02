@@ -29,7 +29,6 @@ export default function ProgressOverview({
       <ProgressSummaryGrid
         progressData={progressData}
         viewModel={viewModel}
-        courseScoped={courseScoped}
         onRefresh={onRefresh}
       />
 

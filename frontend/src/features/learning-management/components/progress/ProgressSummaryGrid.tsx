@@ -7,12 +7,10 @@ import type { ProgressDashboardViewModel } from '@/features/learning-management/
 export default function ProgressSummaryGrid({
   progressData,
   viewModel,
-  courseScoped,
   onRefresh,
 }: {
   progressData?: ProgressData;
   viewModel: ProgressDashboardViewModel;
-  courseScoped: boolean;
   onRefresh: () => void;
 }) {
   return (

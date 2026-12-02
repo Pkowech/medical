@@ -8,23 +8,18 @@ import { formatSearchMetrics, getRelevanceLevel, getRelevanceColorClasses, isRet
 import { sanitizeHtml } from '@/lib/utils/sanitizeHtml';
 import { SEARCH_CONFIG } from '@/features/search/config/searchConfig';
 import { getSearchResultHref } from '@/features/search/utils/searchRoutes';
+import { useAuthStore } from '@/features/auth/store/useAuthStore';
 
-interface SearchResultsProps {
-  initialQuery?: string;
-  initialFilter?: string;
-}
-
-export const SearchResults: React.FC<SearchResultsProps> = ({
-  initialQuery = '',
-  initialFilter = 'all',
-}) => {
-  const [query, setQuery] = useState(initialQuery);
-  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  const [filter, setFilter] = useState(initialFilter);
+export const SearchResults: React.FC = () => {
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
   const limit = 20;
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const { results, total, loading, search, facets, expandedQuery, error, retry, metrics } = useSearch();
   const itemRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const userIdRef = useRef(userId);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const isRetryable = error && isRetryableError(error.code);
   const isDebouncing = query.trim() !== debouncedQuery.trim();
@@ -40,6 +35,15 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
     const timeout = setTimeout(() => setDebouncedQuery(query), SEARCH_CONFIG.DEBOUNCE_MS);
     return () => clearTimeout(timeout);
   }, [query]);
+
+  useEffect(() => {
+    if (userIdRef.current === userId) return;
+    userIdRef.current = userId;
+    setQuery('');
+    setDebouncedQuery('');
+    setFilter('all');
+    setPage(1);
+  }, [userId]);
 
   useEffect(() => {
     search(debouncedQuery, filter, page, limit);

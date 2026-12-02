@@ -49,9 +49,10 @@ export class SearchQueryDto {
     example: 'course',
   })
   @IsString()
+  @IsIn(['course', 'unit', 'topic'])
   @MaxLength(64)
   @IsOptional()
-  contextType?: string;
+  contextType?: 'course' | 'unit' | 'topic';
 
   @ApiPropertyOptional({
     description: 'ID related to the course context (e.g. courseId)',

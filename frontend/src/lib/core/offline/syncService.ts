@@ -65,10 +65,14 @@ class SyncService {
       typeof localStorage !== 'undefined'
         ? localStorage.getItem('medtrack-offline-user') || undefined
         : undefined;
-    const sessionUserId =
-      typeof navigator !== 'undefined' && navigator.onLine
-        ? (await getSession())?.user?.id
-        : undefined;
+    let sessionUserId: string | undefined;
+    if (!storedUserId && typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        sessionUserId = (await getSession())?.user?.id;
+      } catch (error) {
+        console.warn('[SyncService] Could not read the current session owner:', error);
+      }
+    }
     if (sessionUserId && storedUserId && sessionUserId !== storedUserId) {
       throw new Error('Your sign-in changed. Refresh before saving offline work.');
     }

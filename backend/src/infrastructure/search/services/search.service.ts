@@ -135,7 +135,7 @@ export class SearchService {
     type: string | undefined,
     page: number,
     limit: number,
-    contextType?: string,
+    contextType?: 'course' | 'unit' | 'topic',
     courseContextId?: string,
     userId?: string,
   ): Promise<{ results: any[]; total: number; facets: Record<string, number> }> {
@@ -169,7 +169,7 @@ export class SearchService {
     type: string | undefined,
     page: number,
     limit: number,
-    contextType: string | undefined,
+    contextType: 'course' | 'unit' | 'topic' | undefined,
     courseContextId: string | undefined,
     userId: string,
     prisma: Prisma.TransactionClient,
@@ -197,7 +197,7 @@ export class SearchService {
         course: 'courseId',
         unit: 'unitId',
         topic: 'topicId',
-      }[contextType || 'course'];
+      }[contextType ?? 'course'];
       contextFilterForResults = `AND metadata->>'${contextColumn}' = $${contextParamIdx}`;
       contextFilterForFacets = `AND metadata->>'${contextColumn}' = $3`;
     }
@@ -440,7 +440,7 @@ export class SearchService {
     page: number,
     limit: number,
     type: string | undefined,
-    contextType: string | undefined,
+    contextType: 'course' | 'unit' | 'topic' | undefined,
     contextId: string | undefined,
     userId: string,
   ): void {
@@ -462,7 +462,12 @@ export class SearchService {
     if (type && !['all', 'course', 'material', 'unit', 'topic', 'quiz'].includes(type)) {
       throw new BadRequestException('Unsupported search type');
     }
-    if (contextType && !['course', 'unit', 'topic'].includes(contextType)) {
+    if (
+      contextType !== undefined &&
+      contextType !== 'course' &&
+      contextType !== 'unit' &&
+      contextType !== 'topic'
+    ) {
       throw new BadRequestException('Unsupported search context');
     }
     if (contextType && !contextId) {
