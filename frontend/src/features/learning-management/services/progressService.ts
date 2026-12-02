@@ -8,7 +8,6 @@ import type {
   Deadline,
   Achievement,
   PeerComparison,
-  FlashcardCard,
   UnknownRecord,
   RawActivity,
   RawCourseProgress,
@@ -306,7 +305,6 @@ const progressService = {
       const achievements = Array.isArray(achievementsData)
         ? (achievementsData as Achievement[])
         : [];
-      const dueReviews = Array.isArray(dueReviewsData) ? (dueReviewsData as UnknownRecord[]) : [];
       const mastery = masteryResult.status === 'fulfilled'
         ? (masteryRes?.data ?? [])
         : [];

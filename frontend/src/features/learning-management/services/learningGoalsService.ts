@@ -127,7 +127,7 @@ class LearningGoalsService {
       return response.data?.data || response.data || null;
     } catch (error) {
       console.error('Error fetching learning goal:', error);
-      return null;
+      throw error;
     }
   }
 
@@ -160,10 +160,13 @@ class LearningGoalsService {
         `${this.BASE_URL}/recommendations?limit=${limit}`
       );
       const data = response.data?.data || response.data;
-      return Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) {
+        throw new Error('The learning goal recommendations response was invalid.');
+      }
+      return data;
     } catch (error) {
       console.error('Error fetching recommended goals:', error);
-      return [];
+      throw error;
     }
   }
 
@@ -190,10 +193,13 @@ class LearningGoalsService {
         `${this.BASE_URL}/completed`
       );
       const data = response.data?.data || response.data;
-      return Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) {
+        throw new Error('The completed learning goals response was invalid.');
+      }
+      return data;
     } catch (error) {
       console.error('Error fetching completed goals:', error);
-      return [];
+      throw error;
     }
   }
 
@@ -284,7 +290,7 @@ class LearningGoalsService {
       return response.data?.data || response.data;
     } catch (error) {
       console.error('Error fetching goal analytics:', error);
-      return null;
+      throw error;
     }
   }
 

@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { AssessmentAnalyticsService } =
   require('./src/modules/ai-analytics/services/assessment-analytics.service.ts');
 const service = Object.create(AssessmentAnalyticsService.prototype);
+service.logger = { warn() {} };
 const now = Date.now();
 const topic = (skillId, attempts, lastUpdated, pKnown = 0.4) => ({
   userId: 'learner-1',
@@ -78,6 +79,7 @@ const assert = require('node:assert/strict');
 const { AssessmentAnalyticsService } =
   require('./src/modules/ai-analytics/services/assessment-analytics.service.ts');
 const service = Object.create(AssessmentAnalyticsService.prototype);
+service.logger = { warn() {} };
 service.prisma = {
   userSkillState: {
     findMany: async () => [{

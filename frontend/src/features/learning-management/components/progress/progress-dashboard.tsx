@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Target, Trophy, Clock } from 'lucide-react';
@@ -363,14 +364,14 @@ export const ProgressDashboard = () => {
           <CardHeader><CardTitle>Goals</CardTitle></CardHeader>
           <CardContent>
             <p className="mb-3 text-sm text-muted-foreground">Review active goals and academic milestones in the owning workspace.</p>
-            <a className="text-sm font-medium underline" href="/study-planner/goals">Open Learning Goals</a>
+            <Link className="text-sm font-medium underline" href="/study-planner/goals">Open Learning Goals</Link>
           </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>Practice</CardTitle></CardHeader>
           <CardContent>
             <p className="mb-3 text-sm text-muted-foreground">Practice and flashcard scheduling remain dedicated assessment tools.</p>
-            <a className="text-sm font-medium underline" href="/flashcards">Open Flashcards</a>
+            <Link className="text-sm font-medium underline" href="/flashcards">Open Flashcards</Link>
           </CardContent>
         </Card>
       </div>

@@ -949,7 +949,6 @@ export class ProgressService {
         }),
       ]);
 
-      const contentCompletedByTopicId = new Map<string, boolean>();
       const contentPercentageByTopicId = new Map<string, number>();
       for (const progress of allProgress) {
         if (!progress.topicId || progress.materialId !== null) continue;
@@ -962,10 +961,6 @@ export class ProgressService {
           progress.topicId,
           Math.max(contentPercentageByTopicId.get(progress.topicId) ?? 0, percentage),
         );
-        contentCompletedByTopicId.set(
-          progress.topicId,
-          Boolean(contentCompletedByTopicId.get(progress.topicId)) || percentage >= 100,
-        );
       }
 
       // Calculate unit progress efficiently using the fetched data
@@ -974,9 +969,6 @@ export class ProgressService {
           const mandatoryTopics = unit.topics.filter((topic: any) => topic.isMandatory);
           const topicsToAggregate =
             mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
-          const completedTopics = topicsToAggregate.filter((topic) =>
-            contentCompletedByTopicId.get(topic.id),
-          ).length;
           const percentage = Math.round(
             topicsToAggregate.length
               ? topicsToAggregate.reduce(

@@ -23,12 +23,16 @@ export const GoalsProgressWidget: React.FC = () => {
   const [goals, setGoals] = useState<LearningGoal[]>([]);
   const [analytics, setAnalytics] = useState<GoalAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [goalsError, setGoalsError] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState(false);
 
   useEffect(() => {
     if (!user?.id) {
       setLoading(false);
       setGoals([]);
       setAnalytics(null);
+      setGoalsError(false);
+      setAnalyticsError(false);
       return;
     }
     let cancelled = false;
@@ -55,12 +59,15 @@ export const GoalsProgressWidget: React.FC = () => {
             .filter(goal => ['active', 'planned', 'blocked'].includes(goal.status))
             .slice(0, 3),
         );
+        setGoalsError(false);
       } else {
         setGoals([]);
+        setGoalsError(true);
       }
     } catch (error) {
       console.error('Error fetching goals:', error);
       setGoals([]);
+      setGoalsError(true);
     }
   };
 
@@ -76,12 +83,25 @@ export const GoalsProgressWidget: React.FC = () => {
         baseAnalytics = analyticsApiResponse.data;
       }
 
+      const requiredMetrics = [
+        baseAnalytics.totalGoals,
+        baseAnalytics.activeGoals,
+        baseAnalytics.completedGoals,
+        baseAnalytics.overdueGoals,
+        baseAnalytics.completionRate,
+      ];
+      if (requiredMetrics.some(metric => typeof metric !== 'number')) {
+        setAnalytics(null);
+        setAnalyticsError(true);
+        return;
+      }
+
       const enrichedAnalytics: GoalAnalytics = {
-        totalGoals: baseAnalytics.totalGoals ?? 0,
-        activeGoals: baseAnalytics.activeGoals ?? 0,
-        completedGoals: baseAnalytics.completedGoals ?? 0,
-        overdueGoals: baseAnalytics.overdueGoals ?? 0,
-        completionRate: baseAnalytics.completionRate ?? 0,
+        totalGoals: baseAnalytics.totalGoals as number,
+        activeGoals: baseAnalytics.activeGoals as number,
+        completedGoals: baseAnalytics.completedGoals as number,
+        overdueGoals: baseAnalytics.overdueGoals as number,
+        completionRate: baseAnalytics.completionRate as number,
         averageCompletionTimeDays: baseAnalytics.averageCompletionTimeDays ?? 0,
         goalsByCategory: baseAnalytics.goalsByCategory ?? {},
         goalsByPriority: baseAnalytics.goalsByPriority ?? {},
@@ -93,21 +113,11 @@ export const GoalsProgressWidget: React.FC = () => {
       };
 
       setAnalytics(enrichedAnalytics);
+      setAnalyticsError(false);
     } catch (error) {
       console.error('Error fetching goal analytics:', error);
-      // Set default analytics with zero streak if fetch fails
-      setAnalytics({
-        totalGoals: 0,
-        activeGoals: 0,
-        completedGoals: 0,
-        overdueGoals: 0,
-        completionRate: 0,
-        averageCompletionTimeDays: 0,
-        goalsByCategory: {},
-        goalsByPriority: {},
-        streakData: { currentStreak: 0, longestStreak: 0 },
-        upcomingDeadlines: [],
-      });
+      setAnalytics(null);
+      setAnalyticsError(true);
     }
   };
 
@@ -176,6 +186,12 @@ export const GoalsProgressWidget: React.FC = () => {
           </Link>
         )}
       </div>
+
+      {(analyticsError || goalsError) && (
+        <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          Goal activity is temporarily unavailable. Metrics have not been estimated.
+        </div>
+      )}
 
       {/* Quick Stats */}
       {analytics && (

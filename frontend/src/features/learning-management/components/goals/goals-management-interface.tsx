@@ -7,7 +7,6 @@ import {
   Plus,
   Calendar,
   Clock,
-  TrendingUp,
   CheckCircle,
   AlertCircle,
   Search,
@@ -62,7 +61,7 @@ export const GoalsManagementInterface: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [goalsLoadError, setGoalsLoadError] = useState(false);
   const [analyticsLoadError, setAnalyticsLoadError] = useState(false);
-  const [activeTab, setActiveTab] = useState<'active' | 'completed' | 'all'>('active');
+  const [activeTab, setActiveTab] = useState<'active' | 'planned' | 'completed' | 'all'>('active');
   const [filters, setFilters] = useState({
     category: '',
     priority: '',
@@ -80,8 +79,11 @@ export const GoalsManagementInterface: React.FC = () => {
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchGoals();
+    const timeout = window.setTimeout(() => {
+      void fetchGoals();
+    }, 250);
     fetchAnalytics();
+    return () => window.clearTimeout(timeout);
   }, [filters, activeTab, user?.id]);
 
   const fetchGoals = async () => {
@@ -90,8 +92,8 @@ export const GoalsManagementInterface: React.FC = () => {
       const queryParams = new URLSearchParams();
 
       // Add status filter based on active tab
-      if (activeTab === 'completed') {
-        queryParams.append('status', 'completed');
+      if (activeTab !== 'all') {
+        queryParams.append('status', activeTab);
       }
 
       // Add other filters
@@ -114,11 +116,7 @@ export const GoalsManagementInterface: React.FC = () => {
       } else {
         data = [];
       }
-      setGoals(
-        activeTab === 'active'
-          ? data.filter(goal => ['active', 'planned', 'blocked'].includes(goal.status))
-          : data,
-      );
+      setGoals(data);
       setGoalsLoadError(false);
     } catch (error) {
       console.error('Error fetching goals:', error);
@@ -591,7 +589,11 @@ export const GoalsManagementInterface: React.FC = () => {
               <input
                 type="checkbox"
                 checked={filters.dueSoon}
-                onChange={e => setFilters({ ...filters, dueSoon: e.target.checked })}
+                onChange={e => setFilters({
+                  ...filters,
+                  dueSoon: e.target.checked,
+                  overdue: e.target.checked ? false : filters.overdue,
+                })}
                 className="w-4 h-4 rounded-sm border-border text-indigo-600 focus:ring-indigo-500 focus:ring-offset-0 transition-all"
               />
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground group-hover:text-foreground transition-colors">Due Soon</span>
@@ -601,7 +603,11 @@ export const GoalsManagementInterface: React.FC = () => {
               <input
                 type="checkbox"
                 checked={filters.overdue}
-                onChange={e => setFilters({ ...filters, overdue: e.target.checked })}
+                onChange={e => setFilters({
+                  ...filters,
+                  overdue: e.target.checked,
+                  dueSoon: e.target.checked ? false : filters.dueSoon,
+                })}
                 className="w-4 h-4 rounded-sm border-border text-red-600 focus:ring-red-500 focus:ring-offset-0 transition-all"
               />
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground group-hover:text-foreground transition-colors">Overdue</span>
@@ -614,21 +620,28 @@ export const GoalsManagementInterface: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex items-center justify-between mb-12">
-        <div className="bg-indigo-600/10 px-4 py-2 rounded-2xl border border-indigo-600/20 shadow-sm backdrop-blur-xs">
-          <p className="text-sm font-black text-indigo-700 dark:text-indigo-400 flex items-center gap-2 uppercase tracking-widest">
-            <TrendingUp className="w-4 h-4" />
-            Performance Insights
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Learning Goals</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            Turn academic priorities into measurable goals, then track what needs attention next.
           </p>
         </div>
-
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="flex items-center space-x-2 bg-indigo-600 text-white px-6 py-3 rounded-2xl hover:bg-indigo-700 shadow-lg shadow-indigo-500/20 transition-all text-sm font-bold active:scale-95"
-        >
-          <Plus className="w-5 h-5" />
-          <span>Define New Goal</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/study-planner"
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted"
+          >
+            Open Study Planner
+          </Link>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex min-h-11 items-center space-x-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Create Goal</span>
+          </button>
+        </div>
       </div>
 
       <StudyPreferencesPanel />
@@ -653,9 +666,10 @@ export const GoalsManagementInterface: React.FC = () => {
 
       <div className="flex items-center space-x-2 bg-muted p-1.5 rounded-2xl mb-10 w-fit border border-border shadow-xs backdrop-blur-md">
         {( [
-          { id: 'active', label: 'Active & Planned', count: undefined },
-          { id: 'completed', label: 'Archived', count: analytics?.completedGoals },
-          { id: 'all', label: 'Overview', count: analytics?.totalGoals },
+          { id: 'active', label: 'Active', count: analytics?.activeGoals },
+          { id: 'planned', label: 'Planned', count: analytics?.plannedGoals },
+          { id: 'completed', label: 'Completed', count: analytics?.completedGoals },
+          { id: 'all', label: 'All', count: analytics?.totalGoals },
         ] as const).map((tab) => (
           <button
             key={tab.id}

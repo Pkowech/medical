@@ -1,5 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { createHmac, createHash } from 'node:crypto';
+import {
+  createHmac,
+  createHash,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import {
   GoalLifecycleStatus,
@@ -92,7 +97,8 @@ export class AcademicPlanningService {
             orderBy: { dueDate: 'asc' },
           })
         : [];
-    const proposalId = `academic-plan:${userId}:${scope.kind}:${scope.id}`;
+    const proposalId =
+      `academic-plan:${userId}:${scope.kind}:${scope.id}:${randomUUID()}`;
     const items: any[] = [];
     let cursor = new Date(startDate);
     cursor.setMinutes(0, 0, 0);
@@ -231,17 +237,22 @@ export class AcademicPlanningService {
     userId: string,
     approval: AcademicPlanningApprovalDto,
   ): Promise<Record<string, unknown>> {
-    if (!approval.proposalId || !Array.isArray(approval.items)) {
-      throw new BadRequestException('A proposal ID and item list are required.');
+    if (
+      !approval.proposalId ||
+      !Array.isArray(approval.items) ||
+      !approval.expiresAt ||
+      !approval.proposalSignature
+    ) {
+      throw new BadRequestException(
+        'A proposal ID, expiry, signature, and item list are required.',
+      );
     }
     if (!approval.proposalId.startsWith(`academic-plan:${userId}:`)) {
       throw new BadRequestException('The proposal does not belong to the authenticated user.');
     }
-    if (approval.expiresAt) {
-      const expiresAt = new Date(approval.expiresAt);
-      if (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
-        throw new BadRequestException('The academic planning proposal has expired.');
-      }
+    const expiresAt = new Date(approval.expiresAt);
+    if (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
+      throw new BadRequestException('The academic planning proposal has expired.');
     }
     if (approval.items.length === 0) {
       throw new BadRequestException('At least one proposed study session is required.');
@@ -269,27 +280,23 @@ export class AcademicPlanningService {
         'The approval items do not belong to the submitted proposal.',
       );
     }
-    if (approval.proposalSignature || approval.expiresAt) {
-      if (!approval.proposalSignature || !approval.expiresAt) {
-        throw new BadRequestException('Proposal expiry and signature must be submitted together.');
-      }
-      const scopeType = approval.learningPathId
-        ? 'learningPath'
-        : approval.courseId
-          ? 'course'
-          : approval.unitId
-            ? 'unit'
-            : 'topic';
-      const expectedScopeId = scopeId;
-      const signature = this.signProposal({
-        proposalId: approval.proposalId,
-        expiresAt: approval.expiresAt,
-        scope: { kind: scopeType, id: expectedScopeId },
-        items: approval.items,
-      });
-      if (signature !== approval.proposalSignature) {
-        throw new BadRequestException('The approved plan does not match the stored proposal.');
-      }
+    const scopeType = approval.learningPathId
+      ? 'learningPath'
+      : approval.courseId
+        ? 'course'
+        : approval.unitId
+          ? 'unit'
+          : 'topic';
+    const signature = this.signProposal({
+      proposalId: approval.proposalId,
+      expiresAt: approval.expiresAt,
+      scope: { kind: scopeType, id: scopeId },
+      items: approval.items,
+    });
+    if (!this.safeSignatureEquals(signature, approval.proposalSignature)) {
+      throw new BadRequestException(
+        'The approved plan does not match the stored proposal.',
+      );
     }
 
     const prefix = `${approval.proposalId}:`;
@@ -304,21 +311,51 @@ export class AcademicPlanningService {
       learningPathId: approval.learningPathId,
       proposalId: approval.proposalId,
     };
+    const itemsHash = createHash('sha256')
+      .update(JSON.stringify(approval.items.map((item) => ({
+        sourceKey: item.sourceKey,
+        kind: item.kind,
+        resourceId: item.resourceId,
+        title: item.title,
+        date: item.date,
+        endDate: item.endDate,
+        estimatedMinutes: item.estimatedMinutes,
+        goalSourceKey: item.goalSourceKey,
+        deadlineSourceKey: item.deadlineSourceKey,
+      })).sort((a, b) => a.sourceKey.localeCompare(b.sourceKey))))
+      .digest('hex');
+    const approvalModel = (this.prisma as any).academicPlanApproval;
+    if (approvalModel?.findUnique) {
+      const existingApproval = await approvalModel.findUnique({
+        where: { proposalId: approval.proposalId },
+      });
+      if (existingApproval) {
+        if (
+          existingApproval.userId !== userId ||
+          existingApproval.itemsHash !== itemsHash
+        ) {
+          throw new BadRequestException(
+            'Proposal replay does not match the original approval.',
+          );
+        }
+        if (existingApproval.consumedAt) {
+          const originalResult =
+            existingApproval.result && typeof existingApproval.result === 'object'
+              ? existingApproval.result as Record<string, unknown>
+              : {};
+          return {
+            proposalId: approval.proposalId,
+            approvalStatus: 'approved',
+            approvedSourceKeys,
+            approvedEvents: Number(originalResult.approvedEvents ?? 0),
+            approvedGoals: Number(originalResult.approvedGoals ?? 0),
+            approvedDeadlines: Number(originalResult.approvedDeadlines ?? 0),
+          };
+        }
+      }
+    }
 
     await this.prisma.$transaction(async (tx) => {
-      const itemsHash = createHash('sha256')
-        .update(JSON.stringify(approval.items.map((item) => ({
-          sourceKey: item.sourceKey,
-          kind: item.kind,
-          resourceId: item.resourceId,
-          title: item.title,
-          date: item.date,
-          endDate: item.endDate,
-          estimatedMinutes: item.estimatedMinutes,
-          goalSourceKey: item.goalSourceKey,
-          deadlineSourceKey: item.deadlineSourceKey,
-        })).sort((a, b) => a.sourceKey.localeCompare(b.sourceKey))))
-        .digest('hex');
       const approvalModel = (tx as any).academicPlanApproval;
       if (approvalModel) {
         const scopeType = approval.learningPathId ? 'learningPath'
@@ -498,8 +535,8 @@ export class AcademicPlanningService {
             },
           },
         });
+          approvedGoals++;
         }
-        approvedGoals++;
 
         if (item.deadlineSourceKey && item.kind === 'unit') {
           const existingDeadline = typeof tx.deadline.findUnique === 'function'
@@ -898,10 +935,26 @@ export class AcademicPlanningService {
         }))
         .sort((a, b) => a.sourceKey.localeCompare(b.sourceKey)),
     });
-    const secret =
-      process.env.ACADEMIC_PLAN_SIGNING_SECRET ??
-      'medtrack-academic-plan-development-signing-key';
-    return createHmac('sha256', secret).update(canonical).digest('hex');
+    const secret = process.env.ACADEMIC_PLAN_SIGNING_SECRET;
+    if (!secret) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new BadRequestException(
+          'Academic planning signing is not configured.',
+        );
+      }
+    }
+    const signingSecret =
+      secret ?? 'medtrack-academic-plan-development-signing-key';
+    return createHmac('sha256', signingSecret).update(canonical).digest('hex');
+  }
+
+  private safeSignatureEquals(expected: string, received: string): boolean {
+    const expectedBuffer = Buffer.from(expected, 'hex');
+    const receivedBuffer = Buffer.from(received, 'hex');
+    return (
+      expectedBuffer.length === receivedBuffer.length &&
+      timingSafeEqual(expectedBuffer, receivedBuffer)
+    );
   }
 }
 

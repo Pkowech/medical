@@ -62,6 +62,7 @@ export interface LearningGoal {
 export interface GoalAnalytics {
   totalGoals: number;
   activeGoals: number;
+  plannedGoals?: number;
   completedGoals: number;
   overdueGoals: number;
   completionRate: number;

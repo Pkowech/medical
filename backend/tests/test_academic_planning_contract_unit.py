@@ -35,7 +35,7 @@ const service = new AcademicPlanningService(prisma);
   const previewB = await service.preview('user-1', request);
 
   assert.equal(previewA.approvalStatus, 'preview');
-  assert.equal(previewA.proposalId, previewB.proposalId);
+  assert.notEqual(previewA.proposalId, previewB.proposalId);
   assert.equal(previewA.items.length, previewB.items.length);
   assert.equal(previewA.items.length, 2);
   assert(previewA.items.every(item =>
@@ -108,9 +108,19 @@ const service = new AcademicPlanningService(prisma);
     endDate: '2026-12-02T10:00:00.000Z',
     estimatedMinutes: 60,
   };
+  const proposalId = 'academic-plan:user-1:unit:unit-1';
+  const expiresAt = '2099-01-01T00:00:00.000Z';
+  const proposalSignature = service.signProposal({
+    proposalId,
+    expiresAt,
+    scope: { kind: 'unit', id: 'unit-1' },
+    items: [item, item],
+  });
   const result = await service.approve('user-1', {
-    proposalId: 'academic-plan:user-1:unit:unit-1',
+    proposalId,
     unitId: 'unit-1',
+    expiresAt,
+    proposalSignature,
     items: [item, item],
   });
 

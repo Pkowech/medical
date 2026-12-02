@@ -17,14 +17,17 @@
 
 - **Overview:** enrolled-course coverage from canonical topic progress, course
   completion summary, valid persisted study time, and the next three deadlines.
-  Goals and flashcard operations remain in their owning workspaces.
+  Goals and flashcard operations remain in their owning workspaces. The course
+  selector scopes course rows, activity, mastery topics, and deadlines; weighted
+  totals, all-time study duration, and flashcard totals remain learner-wide.
 - **Insights:** completed persisted `quiz_attempts` grouped by UTC calendar
   month, and the previous seven UTC calendar days of valid completed
   `study_sessions`. Each completed retry counts as a separate assessment
   observation; the monthly sample count is the number of attempts. Study
   duration is attributed to the UTC end date; a session crossing midnight is
-  not split across dates. Course/path trend points from Rust are not assessment
-  scores.
+  not split across dates. The assessment selector supports 30-, 90-, and
+  365-day windows. Per-month attempt counts are shown alongside scores.
+  Course/path trend points from Rust are not assessment scores.
 - **Mastery:** Rust-written BKT values read from `user_skill_states`, mapped
   deterministically through its `skill_id -> topics.id` foreign key. The view
   shows the non-negative attempt count and `lastStateUpdatedAt`. Evidence sufficiency
@@ -83,7 +86,7 @@ integration tests were not run in this audit.
 | --- | --- | --- | --- | --- |
 | `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
 | `GET /progress/me` | Education `ProgressController`; JWT, principal-scoped | `OverallProgressDto` | No direct consumer found | Compatibility self route; overall-progress subquery may use the per-user, 1-hour cache. |
-| `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | `progressService.getRecentActivities`; dashboard aggregate uses same service | Current recent-history API; no pagination; no endpoint cache. |
+| `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | No direct frontend consumer found; the dashboard aggregate uses the same service method | Compatibility recent-history API; no pagination; no endpoint cache. |
 | `GET /progress/learning-insights/:userId` | Education `ProgressController`; JWT plus explicit self-or-admin check | Quiz-attempt and activity summary from `AssessmentAnalyticsService` | `aiAnalyticsService.getLearningAnalytics` | Compatibility ID route; service caches under `user-learning:v2:<userId>`. |
 | `GET /learning/insights` | No backend route or frontend consumer found | Not implemented | None found | Do not assume it is a supported alias. |
 | `GET /analytics/me` | AI Analytics `AnalyticsController`; JWT, principal-scoped | User profile stats plus Rust-backed detailed analytics | No direct consumer found | Compatibility self route; service-level user-keyed analytics caches apply. |

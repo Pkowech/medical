@@ -233,6 +233,18 @@ export class LearningGoalsController {
     return await this.learningGoalsService.pauseGoal(id, req.user.id);
   }
 
+  @Post(':id/resume')
+  @ApiOperation({ summary: 'Resume a paused goal' })
+  async resumeGoal(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+    return await this.learningGoalsService.resumeGoal(id, req.user.id);
+  }
+
+  @Post(':id/cancel')
+  @ApiOperation({ summary: 'Cancel a goal' })
+  async cancelGoal(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+    return await this.learningGoalsService.cancelGoal(id, req.user.id);
+  }
+
   @Post(':id/complete')
   @ApiOperation({ summary: 'Mark a goal as complete' })
   @ApiResponse({

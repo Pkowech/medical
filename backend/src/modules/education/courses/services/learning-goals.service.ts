@@ -426,6 +426,12 @@ export class LearningGoalsService {
   ): Promise<any[]> {
     const where: Prisma.LearningGoalWhereInput = { userId };
 
+    if (filters.dueSoon && filters.overdue) {
+      throw new BadRequestException(
+        'dueSoon and overdue are mutually exclusive filters.',
+      );
+    }
+
     // Handle status filter - "upcoming" is a special filter that checks targetDate
     if (filters.upcoming) {
       const now = new Date();
@@ -443,6 +449,9 @@ export class LearningGoalsService {
 
     if (filters.category) {
       where.category = filters.category;
+    }
+    if (filters.type) {
+      where.type = filters.type;
     }
     if (filters.priority) {
       where.priority = this.mapPriorityToNumber(filters.priority);
@@ -2086,12 +2095,47 @@ export class LearningGoalsService {
     return this.update(id, { status: GoalStatus.paused }, userId);
   }
 
+  async resumeGoal(id: string, userId: string): Promise<any> {
+    return this.update(id, { status: GoalStatus.active }, userId);
+  }
+
+  async cancelGoal(id: string, userId: string): Promise<any> {
+    return this.update(id, { status: GoalStatus.cancelled }, userId);
+  }
+
   async completeGoal(id: string, userId: string): Promise<any> {
     return this.update(id, { status: 'completed' }, userId);
   }
 
   async abandonGoal(id: string, userId: string): Promise<any> {
-    return this.update(id, { status: GoalStatus.cancelled }, userId);
+    const goal = await this.findOne(id, userId);
+    const current = this.mapLifecycleStatus(goal);
+    this.assertValidGoalLifecycleTransition(
+      current,
+      GoalLifecycleStatus.abandoned,
+    );
+    const updated = await (this.prisma as any).learningGoal.update({
+      where: { id },
+      data: {
+        status: ProgressStatus.dropped,
+        lifecycleStatus: GoalLifecycleStatus.abandoned,
+        completedAt: null,
+        updatedAt: new Date(),
+      },
+      include: {
+        course: true,
+        learningPath: true,
+        dependsOn: true,
+        dependencies: true,
+      },
+    });
+    await this.blockDependentGoals(
+      id,
+      userId,
+      `Parent goal "${goal.title}" was abandoned`,
+    );
+    await this.invalidateGoalAnalytics(userId);
+    return this.mapGoalResponse(updated);
   }
 
   async updateGoalProgress(
