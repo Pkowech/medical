@@ -26,7 +26,10 @@ type PlanningResource = {
   learningPathId?: string;
   estimatedMinutes: number;
   blueprintWeight?: number;
+  assessmentMastery?: number;
 };
+
+const ADAPTIVE_MASTERY_THRESHOLD = 0.7;
 
 @Injectable()
 export class AcademicPlanningService {
@@ -50,6 +53,29 @@ export class AcademicPlanningService {
     const resources = await this.resolveResources(userId, scope, request);
     if (!resources.length) {
       throw new BadRequestException('No course, unit, or topic content is available for planning.');
+    }
+    const topicIds = resources
+      .map((resource) => resource.topicId)
+      .filter((topicId): topicId is string => Boolean(topicId));
+    let assessedTopicCount = 0;
+    if (topicIds.length) {
+      const skillStates = await this.prisma.userSkillState.findMany({
+        where: { userId, skillId: { in: topicIds } },
+        select: { skillId: true, pKnown: true },
+      });
+      const masteryByTopic = new Map(
+        skillStates
+          .filter((state) => Number.isFinite(state.pKnown) && state.pKnown >= 0 && state.pKnown <= 1)
+          .map((state) => [state.skillId, state.pKnown]),
+      );
+      for (const resource of resources) {
+        if (resource.topicId) {
+          resource.assessmentMastery = masteryByTopic.get(resource.topicId);
+        }
+      }
+      assessedTopicCount = resources.filter(
+        (resource) => resource.assessmentMastery !== undefined,
+      ).length;
     }
 
     const learningPath =
@@ -107,10 +133,21 @@ export class AcademicPlanningService {
     if (cursor.getDay() === 6) cursor.setDate(cursor.getDate() + 2);
 
     for (const resource of resources) {
-      let remaining = this.workloadMinutes(resource);
+      const baseMinutes = this.workloadMinutes(resource);
+      const reviewMinutes =
+        resource.assessmentMastery !== undefined &&
+        resource.assessmentMastery < ADAPTIVE_MASTERY_THRESHOLD
+          ? Math.ceil(baseMinutes * (ADAPTIVE_MASTERY_THRESHOLD - resource.assessmentMastery))
+          : 0;
+      let remainingBaseMinutes = baseMinutes;
+      let remainingReviewMinutes = reviewMinutes;
       let sessionIndex = 1;
-      while (remaining > 0) {
-        const duration = Math.min(sessionMinutes, remaining);
+      while (remainingBaseMinutes > 0 || remainingReviewMinutes > 0) {
+        const isAdaptiveReview = remainingBaseMinutes === 0;
+        const remainingMinutes = isAdaptiveReview
+          ? remainingReviewMinutes
+          : remainingBaseMinutes;
+        const duration = Math.min(sessionMinutes, remainingMinutes);
         const slot = this.findNextSlot(
           cursor,
           duration,
@@ -130,7 +167,7 @@ export class AcademicPlanningService {
           proposalId,
           kind: resource.kind,
           resourceId: resource.id,
-          title: `${resource.title} — study session ${sessionIndex}`,
+          title: `${resource.title} — ${isAdaptiveReview ? 'adaptive review' : 'study session'} ${sessionIndex}`,
           date: slot.toISOString(),
           endDate: end.toISOString(),
           estimatedMinutes: duration,
@@ -142,16 +179,21 @@ export class AcademicPlanningService {
               : undefined,
           metadata: {
             approvalStatus: 'preview',
-            phase: 'reading',
+            phase: isAdaptiveReview ? 'adaptive_revision' : 'reading',
             blueprintWeight: resource.blueprintWeight ?? null,
             courseId: resource.courseId ?? null,
             unitId: resource.unitId ?? null,
             topicId: resource.topicId ?? null,
             learningPathId: resource.learningPathId ?? null,
+            assessmentMastery: resource.assessmentMastery ?? null,
           },
         });
         occupied.push({ start: slot, end, title: resource.title });
-        remaining -= duration;
+        if (isAdaptiveReview) {
+          remainingReviewMinutes -= duration;
+        } else {
+          remainingBaseMinutes -= duration;
+        }
         sessionIndex += 1;
         cursor = new Date(end);
       }
@@ -227,7 +269,14 @@ export class AcademicPlanningService {
         {
           type: 'adaptive_revision',
           title: 'Adaptive revision',
-          status: 'planned_from_progress_and_assessment_evidence',
+          status: assessedTopicCount
+            ? 'planned_from_assessment_evidence'
+            : 'no_assessment_linked_topics',
+          assessedTopicCount,
+          weakTopicCount: resources.filter((resource) =>
+            resource.assessmentMastery !== undefined &&
+            resource.assessmentMastery < ADAPTIVE_MASTERY_THRESHOLD,
+          ).length,
         },
       ],
       items,
@@ -507,45 +556,47 @@ export class AcademicPlanningService {
             Boolean(existingEvent.studySessionId) ||
             Boolean((existingEvent.metadata as any)?.userModified)
           );
+        let scheduledEventId = existingEvent?.id;
         if (preserveEvent) {
           approvedEvents++;
         } else {
-          await tx.scheduleEvent.upsert({
-          where: { sourceKey: item.sourceKey },
-          create: {
-            sourceKey: item.sourceKey,
-            userId,
-            title: item.title,
-            description: 'Approved workload-aware academic planning session.',
-            date: new Date(item.date),
-            endDate: new Date(item.endDate),
-            type: 'study',
-            priority: 2,
-            status: 'pending',
-            category: 'academic',
-            metadata: metadata as any,
-            courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
-            unitId: planningScope.unitId ?? (planningMetadata.unitId as string | undefined),
-            topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
-            learningPathId:
-              planningScope.learningPathId ??
-              (planningMetadata.learningPathId as string | undefined),
-          },
-          update: {
-            title: item.title,
-            description: 'Approved workload-aware academic planning session.',
-            date: new Date(item.date),
-            endDate: new Date(item.endDate),
-            status: 'pending',
-            metadata: metadata as any,
-            courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
-            unitId: planningScope.unitId ?? (planningMetadata.unitId as string | undefined),
-            topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
-            learningPathId:
-              planningScope.learningPathId ??
-              (planningMetadata.learningPathId as string | undefined),
-          },
+          const scheduledEvent = await tx.scheduleEvent.upsert({
+            where: { sourceKey: item.sourceKey },
+            create: {
+              sourceKey: item.sourceKey,
+              userId,
+              title: item.title,
+              description: 'Approved workload-aware academic planning session.',
+              date: new Date(item.date),
+              endDate: new Date(item.endDate),
+              type: 'study',
+              priority: 2,
+              status: 'pending',
+              category: 'academic',
+              metadata: metadata as any,
+              courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
+              unitId: planningScope.unitId ?? (planningMetadata.unitId as string | undefined),
+              topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
+              learningPathId:
+                planningScope.learningPathId ??
+                (planningMetadata.learningPathId as string | undefined),
+            },
+            update: {
+              title: item.title,
+              description: 'Approved workload-aware academic planning session.',
+              date: new Date(item.date),
+              endDate: new Date(item.endDate),
+              status: 'pending',
+              metadata: metadata as any,
+              courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
+              unitId: planningScope.unitId ?? (planningMetadata.unitId as string | undefined),
+              topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
+              learningPathId:
+                planningScope.learningPathId ??
+                (planningMetadata.learningPathId as string | undefined),
+            },
           });
+          scheduledEventId = scheduledEvent.id;
           approvedEvents++;
         }
 
@@ -562,6 +613,7 @@ export class AcademicPlanningService {
               include: { LearningGoalProgress: { select: { id: true }, take: 1 } },
             })
           : null;
+        let plannedGoalId = existingGoal?.id;
         if (existingGoal && existingGoal.userId !== userId) {
           throw new BadRequestException('A generated goal source key belongs to another user.');
         }
@@ -578,46 +630,57 @@ export class AcademicPlanningService {
         if (preserveGoal) {
           approvedGoals++;
         } else {
-          await tx.learningGoal.upsert({
-          where: { sourceKey: goalSourceKey },
-          create: {
-            sourceKey: goalSourceKey,
-            userId,
-            title: `Study ${item.title}`,
-            description: 'Created from an approved academic planning proposal.',
-            targetDate: goalTargetDate,
-            status: ProgressStatus.inProgress,
-            lifecycleStatus: GoalLifecycleStatus.active,
-            priority: 2,
-            category: 'academic',
-            type: 'activity',
-            courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
-            topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
-            learningPathId:
-              planningScope.learningPathId ??
-              (planningMetadata.learningPathId as string | undefined),
-            estimatedRemainingHours: item.estimatedMinutes / 60,
-            metadata: {
-              academicPlanningProposalId: planningScope.proposalId,
-              approvalStatus: 'approved',
-              planningResourceKind: item.kind,
-              planningResourceId: item.resourceId,
+          const plannedGoal = await tx.learningGoal.upsert({
+            where: { sourceKey: goalSourceKey },
+            create: {
+              sourceKey: goalSourceKey,
+              userId,
+              title: `Study ${item.title}`,
+              description: 'Created from an approved academic planning proposal.',
+              targetDate: goalTargetDate,
+              status: ProgressStatus.inProgress,
+              lifecycleStatus: GoalLifecycleStatus.active,
+              priority: 2,
+              category: 'academic',
+              type: 'activity',
+              courseId: planningScope.courseId ?? (planningMetadata.courseId as string | undefined),
+              topicId: planningScope.topicId ?? (planningMetadata.topicId as string | undefined),
+              learningPathId:
+                planningScope.learningPathId ??
+                (planningMetadata.learningPathId as string | undefined),
+              estimatedRemainingHours: item.estimatedMinutes / 60,
+              metadata: {
+                academicPlanningProposalId: planningScope.proposalId,
+                approvalStatus: 'approved',
+                planningResourceKind: item.kind,
+                planningResourceId: item.resourceId,
+              },
             },
-          },
-          update: {
-            title: `Study ${item.title}`,
-            targetDate: goalTargetDate,
-            estimatedRemainingHours: item.estimatedMinutes / 60,
-            lifecycleStatus: GoalLifecycleStatus.active,
-            metadata: {
-              academicPlanningProposalId: planningScope.proposalId,
-              approvalStatus: 'approved',
-              planningResourceKind: item.kind,
-              planningResourceId: item.resourceId,
+            update: {
+              title: `Study ${item.title}`,
+              targetDate: goalTargetDate,
+              estimatedRemainingHours: item.estimatedMinutes / 60,
+              lifecycleStatus: GoalLifecycleStatus.active,
+              metadata: {
+                academicPlanningProposalId: planningScope.proposalId,
+                approvalStatus: 'approved',
+                planningResourceKind: item.kind,
+                planningResourceId: item.resourceId,
+              },
             },
-          },
-        });
+          });
+          plannedGoalId = plannedGoal.id;
           approvedGoals++;
+        }
+        if (scheduledEventId && plannedGoalId && !existingEvent?.goalId) {
+          await tx.scheduleEvent.updateMany({
+            where: {
+              id: scheduledEventId,
+              userId,
+              goalId: null,
+            },
+            data: { goalId: plannedGoalId },
+          });
         }
 
         if (item.deadlineSourceKey && item.kind === 'unit') {

@@ -222,6 +222,159 @@ controller.studyService = {
     )
 
 
+def test_deadline_controller_validates_ranges_and_service_filters_in_database():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { BadRequestException } = require('@nestjs/common');
+const { DeadlinesController } =
+  require('./src/modules/education/events/controllers/deadlines.controller.ts');
+const { DeadlinesService } =
+  require('./src/modules/education/events/services/deadlines.service.ts');
+
+const controller = Object.create(DeadlinesController.prototype);
+let receivedRange;
+controller.deadlinesService = {
+  findAll: async (_userId, startDate, endDate) => {
+    receivedRange = { startDate, endDate };
+    return [];
+  },
+};
+
+(async () => {
+  assert.throws(
+    () => controller.findAll(
+      { id: 'learner-1' },
+      'not-a-date',
+      undefined,
+    ),
+    error => error instanceof BadRequestException,
+  );
+  assert.throws(
+    () => controller.findAll(
+      { id: 'learner-1' },
+      '2026-12-10T00:00:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    ),
+    error => error instanceof BadRequestException,
+  );
+  await controller.findAll(
+    { id: 'learner-1' },
+    '2026-12-01T00:00:00.000Z',
+    '2026-12-10T00:00:00.000Z',
+  );
+  assert.equal(receivedRange.startDate instanceof Date, true);
+  assert.equal(receivedRange.endDate instanceof Date, true);
+
+  let query;
+  const service = new DeadlinesService({
+    deadline: {
+      findMany: async args => {
+        query = args;
+        return [];
+      },
+    },
+  });
+  await service.findAll(
+    'learner-1',
+    new Date('2026-12-01T00:00:00.000Z'),
+    new Date('2026-12-10T00:00:00.000Z'),
+  );
+  assert.deepEqual(query.where, {
+    userId: 'learner-1',
+    dueDate: {
+      gte: new Date('2026-12-01T00:00:00.000Z'),
+      lte: new Date('2026-12-10T00:00:00.000Z'),
+    },
+  });
+})();
+"""
+    )
+
+
+def test_calendar_aggregate_state_reports_partial_and_empty_results():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { getAggregateScheduleState } =
+  require('../frontend/src/features/learning-management/study/services/scheduleSourceState.ts');
+
+assert.equal(getAggregateScheduleState(['available', 'unavailable']), 'partial');
+assert.equal(getAggregateScheduleState(['empty', 'empty']), 'empty');
+assert.equal(getAggregateScheduleState(['unavailable', 'unavailable']), 'unavailable');
+assert.equal(getAggregateScheduleState(['available', 'empty']), 'available');
+"""
+    )
+
+
+def test_study_group_meetings_are_date_validated_and_filtered_in_database():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { BadRequestException } = require('@nestjs/common');
+const { StudyGroupsController } =
+  require('./src/modules/education/courses/controllers/study-groups.controller.ts');
+const { StudyGroupsService } =
+  require('./src/modules/education/courses/services/study-groups.service.ts');
+
+const controller = Object.create(StudyGroupsController.prototype);
+let receivedFilters;
+controller.studyGroupsService = {
+  findAll: async filters => {
+    receivedFilters = filters;
+    return [];
+  },
+};
+
+(async () => {
+  await assert.rejects(
+    () => controller.getMyGroups({ user: { id: 'learner-1' } }, 'bad-date'),
+    error => error instanceof BadRequestException,
+  );
+  await assert.rejects(
+    () => controller.getMyGroups(
+      { user: { id: 'learner-1' } },
+      '2026-12-10T00:00:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    ),
+    error => error instanceof BadRequestException,
+  );
+  await controller.getMyGroups(
+    { user: { id: 'learner-1' } },
+    '2026-12-01T00:00:00.000Z',
+    '2026-12-10T00:00:00.000Z',
+  );
+  assert.equal(receivedFilters.nextMeetingStart instanceof Date, true);
+  assert.equal(receivedFilters.nextMeetingEnd instanceof Date, true);
+
+  let query;
+  const service = Object.create(StudyGroupsService.prototype);
+  service.redisService = {
+    get: async () => null,
+    set: async () => undefined,
+  };
+  service.prisma = {
+    studyGroup: {
+      findMany: async args => {
+        query = args;
+        return [];
+      },
+    },
+  };
+  await service.findAll({
+    userId: 'learner-1',
+    nextMeetingStart: new Date('2026-12-01T00:00:00.000Z'),
+    nextMeetingEnd: new Date('2026-12-10T00:00:00.000Z'),
+  });
+  assert.deepEqual(query.where.nextMeeting, {
+    gte: new Date('2026-12-01T00:00:00.000Z'),
+    lte: new Date('2026-12-10T00:00:00.000Z'),
+  });
+})();
+"""
+    )
+
+
 def test_role_guard_allows_higher_role_and_falls_back_to_jwt_role():
     run_typescript(
         r"""

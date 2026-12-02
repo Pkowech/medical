@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -88,8 +89,38 @@ export class StudyGroupsController {
     description: 'User study groups retrieved successfully',
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getMyGroups(@Request() req: any) {
-    return this.studyGroupsService.findAll({ userId: req.user.id });
+  @ApiQuery({ name: 'startDate', required: false })
+  @ApiQuery({ name: 'endDate', required: false })
+  async getMyGroups(
+    @Request() req: any,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const parsedStartDate = this.parseOptionalDate(
+      startDate,
+      'startDate',
+    );
+    const parsedEndDate = this.parseOptionalDate(endDate, 'endDate');
+    if (parsedStartDate && parsedEndDate && parsedEndDate < parsedStartDate) {
+      throw new BadRequestException('endDate must not be before startDate');
+    }
+    return this.studyGroupsService.findAll({
+      userId: req.user.id,
+      nextMeetingStart: parsedStartDate,
+      nextMeetingEnd: parsedEndDate,
+    });
+  }
+
+  private parseOptionalDate(
+    value: string | undefined,
+    fieldName: string,
+  ): Date | undefined {
+    if (value === undefined || value.trim() === '') return undefined;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid ISO date`);
+    }
+    return parsed;
   }
 
   @Get(':id')

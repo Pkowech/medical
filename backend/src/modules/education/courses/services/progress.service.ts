@@ -2130,6 +2130,10 @@ export class ProgressService {
         }
       };
 
+      const sourceType = recordString(details, 'sourceType');
+      if (sourceType === 'progress_sync' || sourceType === 'material_read') {
+        addBasic(details);
+      }
       addEntity(studySessionsById.get(recordString(details, 'studySessionId') ?? ''));
       addEntity(quizAttemptsById.get(recordString(details, 'quizAttemptId') ?? ''));
       addEntity(

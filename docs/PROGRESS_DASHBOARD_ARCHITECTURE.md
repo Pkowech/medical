@@ -58,6 +58,9 @@
   The selected-course view resolves supported activity sources to courses in
   batched relation reads and scans at most 500 recent records; it reports a
   partial state if that bound is reached before 20 matching records are found.
+  Direct course context is accepted only from validated `progress_sync` and
+  `material_read` producers; arbitrary activity JSON is not treated as a
+  verified course association.
   The activity API still has no pagination, so the page does not claim complete
   history. Activity type, timestamp, and supported learning-object associations
   are displayed; sync state is not reconstructed from metadata.

@@ -1544,7 +1544,17 @@ const activities = [
     sourceId: 'flashcard-result-1', flashcardId: 'flashcard-1',
   }),
   activity('path-activity', 'LEARNING', { moduleId: 'module-1' }),
-  activity('unlinked-activity', 'LEARNING', { courseId: 'unverified-course-id' }),
+  activity('direct-context-activity', 'LEARNING', {
+    sourceType: 'material_read',
+    courseId: 'course-direct',
+  }),
+  activity('sync-context-activity', 'LEARNING', {
+    sourceType: 'progress_sync',
+    courseId: 'course-sync',
+  }),
+  activity('untrusted-context-activity', 'LEARNING', {
+    courseId: 'unverified-course-id',
+  }),
 ];
 let studySessionCalls = 0;
 let quizAttemptCalls = 0;
@@ -1607,7 +1617,9 @@ service.prisma = {
       ['quiz-activity', 'course-quiz'],
       ['flashcard-activity', 'course-card'],
       ['path-activity', 'course-path'],
-      ['unlinked-activity', undefined],
+      ['direct-context-activity', 'course-direct'],
+      ['sync-context-activity', 'course-sync'],
+      ['untrusted-context-activity', undefined],
     ],
   );
   assert.equal(studySessionCalls, 1);
@@ -1628,7 +1640,8 @@ const assert = require('node:assert/strict');
 const { ProgressService } =
   require('./src/modules/education/courses/services/progress.service.ts');
 const makeActivity = (id, courseId) => ({
-  id, userId: 'learner-1', type: 'LEARNING', details: { courseId },
+  id, userId: 'learner-1', type: 'LEARNING',
+  details: { sourceType: 'material_read', courseId },
   createdAt: new Date('2026-12-01T10:00:00Z'),
 });
 const service = Object.create(ProgressService.prototype);

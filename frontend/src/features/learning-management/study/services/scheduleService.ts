@@ -3,8 +3,14 @@ import { flashcardApi } from '@/features/assessment/services/flashcardApi';
 import type { ScheduleEvent } from '@/shared/types/studyInterface';
 import { getUtcDateKey } from '@/shared/utils/date-only';
 import { learningGoalsService } from '../../services/learningGoalsService';
+import {
+  getAggregateScheduleState,
+  type ScheduleResultSourceState,
+  type ScheduleSourceState,
+} from './scheduleSourceState';
 export type { ScheduleEvent as Event };
 export type { ScheduleEvent };
+export type { ScheduleResultSourceState } from './scheduleSourceState';
 
 export interface ScheduleFetchResult {
   events: ScheduleEvent[];
@@ -13,13 +19,13 @@ export interface ScheduleFetchResult {
 }
 
 export type ScheduleResultSource =
+  | 'calendar'
   | 'scheduleEvents'
   | 'studySessions'
   | 'goals'
   | 'studyGroups'
   | 'deadlines'
   | 'reviews';
-export type ScheduleResultSourceState = 'available' | 'empty' | 'partial' | 'unavailable';
 export type ScheduleResultSourceStates = Partial<Record<ScheduleResultSource, ScheduleResultSourceState>>;
 
 export const getScheduleErrorMessage = (error: unknown, fallback: string): string => {
@@ -266,6 +272,10 @@ const scheduleService = {
             ? 'empty'
             : 'available';
     });
+    const resolvedSourceStates = sourceKeys
+      .map(key => sourceStates[key])
+      .filter((state): state is ScheduleSourceState => state !== undefined);
+    sourceStates.calendar = getAggregateScheduleState(resolvedSourceStates);
     const goalEvents = results[2].status === 'fulfilled' ? results[2].value : [];
     const goalEventKeys = new Set(
       goalEvents.map(event =>
@@ -341,7 +351,12 @@ const scheduleService = {
   ): Promise<ScheduleEvent[]> {
     try {
       const endpoint = '/deadlines';
-      const response = await apiService.get(endpoint);
+      const response = await apiService.get(endpoint, {
+        params: {
+          ...(_startDate ? { startDate: _startDate.toISOString() } : {}),
+          ...(_endDate ? { endDate: _endDate.toISOString() } : {}),
+        },
+      });
       const raw = response as unknown;
       const maybeData =
         raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
@@ -585,7 +600,12 @@ const scheduleService = {
 
   async getStudyGroups(_startDate?: Date, _endDate?: Date): Promise<ScheduleEvent[]> {
     try {
-      const response = await apiService.get('/study-groups/my-groups');
+      const response = await apiService.get('/study-groups/my-groups', {
+        params: {
+          ...(_startDate ? { startDate: _startDate.toISOString() } : {}),
+          ...(_endDate ? { endDate: _endDate.toISOString() } : {}),
+        },
+      });
       const raw = response as unknown;
       const maybeData =
         raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;

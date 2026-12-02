@@ -77,6 +77,9 @@ export class StudyGroupsService {
         privacy: createStudyGroupDto.privacy,
         inviteCode: uuidv4(),
         maxMembers: createStudyGroupDto.maxMembers || 50,
+        nextMeeting: createStudyGroupDto.nextMeeting
+          ? new Date(createStudyGroupDto.nextMeeting)
+          : null,
         metadata: metadata as unknown as Prisma.InputJsonValue,
         status: StudyGroupStatus.active,
       },
@@ -113,6 +116,8 @@ export class StudyGroupsService {
       courseId?: string;
       search?: string;
       userId?: string;
+      nextMeetingStart?: Date;
+      nextMeetingEnd?: Date;
     } = {},
   ): Promise<StudyGroup[]> {
     const cacheKey = `study_groups:v2:${JSON.stringify(filters)}`;
@@ -145,6 +150,12 @@ export class StudyGroupsService {
         { name: { contains: filters.search, mode: 'insensitive' } },
         { description: { contains: filters.search, mode: 'insensitive' } },
       ];
+    }
+    if (filters.nextMeetingStart || filters.nextMeetingEnd) {
+      where.nextMeeting = {
+        ...(filters.nextMeetingStart ? { gte: filters.nextMeetingStart } : {}),
+        ...(filters.nextMeetingEnd ? { lte: filters.nextMeetingEnd } : {}),
+      };
     }
     if (filters.userId) {
       where.members = {
@@ -746,6 +757,12 @@ export class StudyGroupsService {
       type: updateData.type ?? studyGroup.type,
       privacy: updateData.privacy ?? studyGroup.privacy,
       maxMembers: updateData.maxMembers ?? studyGroup.maxMembers,
+      nextMeeting:
+        updateData.nextMeeting === undefined
+          ? studyGroup.nextMeeting
+          : updateData.nextMeeting
+            ? new Date(updateData.nextMeeting)
+            : null,
       metadata: newMetadata,
       updatedAt: new Date(),
     };

@@ -1954,6 +1954,7 @@ model StudyGroup {
   maxMembers  Int                @map("max_members")
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
+  nextMeeting DateTime?          @map("next_meeting")
   status      StudyGroupStatus
   metadata    Json?
   inviteCode  String             @unique @map("invite_code")
@@ -1962,6 +1963,7 @@ model StudyGroup {
 
   @@index([status])
   @@index([type])
+  @@index([nextMeeting])
   @@map("study_groups")
 }
 

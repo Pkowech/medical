@@ -51,6 +51,30 @@ const EVENT_TYPES = {
   review: { label: 'Course review', color: 'bg-orange-100 text-orange-700', icon: BookOpen },
 };
 
+type AcademicPlanScopeType = 'unit' | 'course' | 'topic' | 'learningPath';
+const ACADEMIC_PLAN_SCOPE_TYPES: AcademicPlanScopeType[] = [
+  'unit',
+  'course',
+  'topic',
+  'learningPath',
+];
+
+const isAcademicPlanScopeType = (value: string): value is AcademicPlanScopeType =>
+  ACADEMIC_PLAN_SCOPE_TYPES.some(scopeType => scopeType === value);
+
+const getAcademicPlanScope = (scopeType: AcademicPlanScopeType, id: string) => {
+  switch (scopeType) {
+    case 'unit':
+      return { unitId: id };
+    case 'course':
+      return { courseId: id };
+    case 'topic':
+      return { topicId: id };
+    case 'learningPath':
+      return { learningPathId: id };
+  }
+};
+
 export default function ScheduleComponent() {
   const router = useRouter();
   const { user } = useAuth();
@@ -89,6 +113,7 @@ export default function ScheduleComponent() {
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [overlapError, setOverlapError] = useState<string | null>(null);
   const [isPlanOpen, setIsPlanOpen] = useState(false);
+  const [planScopeType, setPlanScopeType] = useState<AcademicPlanScopeType>('unit');
   const [planScopeId, setPlanScopeId] = useState('');
   const [planPreview, setPlanPreview] = useState<Record<string, any> | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -268,14 +293,15 @@ export default function ScheduleComponent() {
 
   const previewAcademicPlan = async () => {
     if (!planScopeId.trim()) {
-      setPlanError('Enter a unit, course, topic, or learning-path ID.');
+      setPlanError(`Enter a ${planScopeType === 'learningPath' ? 'learning-path' : planScopeType} ID.`);
       return;
     }
     setPlanLoading(true);
     setPlanError(null);
+    setPlanPreview(null);
     try {
       const preview = await learningGoalsService.previewAcademicPlan({
-        unitId: planScopeId.trim(),
+        ...getAcademicPlanScope(planScopeType, planScopeId.trim()),
         startDate: new Date().toISOString(),
       });
       setPlanPreview(preview);
@@ -295,7 +321,7 @@ export default function ScheduleComponent() {
         proposalId: planPreview.proposalId,
         expiresAt: planPreview.expiresAt,
         proposalSignature: planPreview.proposalSignature,
-        unitId: planScopeId.trim(),
+        ...getAcademicPlanScope(planScopeType, planScopeId.trim()),
         items: planPreview.items,
       });
       await fetchEvents();
@@ -414,14 +440,42 @@ export default function ScheduleComponent() {
             </DialogTrigger>
             <DialogContent className="sm:max-w-[640px] max-h-[80vh] overflow-auto">
               <DialogHeader>
-                <DialogTitle>Unit Study Plan</DialogTitle>
+                <DialogTitle>Academic Plan</DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
+                <Select
+                  value={planScopeType}
+                  onValueChange={(value) => {
+                    if (isAcademicPlanScopeType(value)) {
+                      setPlanScopeType(value);
+                      setPlanPreview(null);
+                      setPlanError(null);
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Academic plan scope">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unit">Unit</SelectItem>
+                    <SelectItem value="course">Course</SelectItem>
+                    <SelectItem value="topic">Topic</SelectItem>
+                    <SelectItem value="learningPath">Learning path</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Assessment-based review time appears in the preview; sessions are saved only after approval.
+                </p>
                 <input
                   className="w-full rounded-md border px-3 py-2 text-sm"
                   value={planScopeId}
-                  onChange={(event) => setPlanScopeId(event.target.value)}
-                  placeholder="Unit ID"
+                  onChange={(event) => {
+                    setPlanScopeId(event.target.value);
+                    setPlanPreview(null);
+                    setPlanError(null);
+                  }}
+                  aria-label={`${planScopeType === 'learningPath' ? 'Learning path' : planScopeType} ID`}
+                  placeholder={`${planScopeType === 'learningPath' ? 'Learning path' : planScopeType} ID`}
                 />
                 {planError && <p className="text-sm text-red-600">{planError}</p>}
                 <Button onClick={previewAcademicPlan} disabled={planLoading}>
@@ -547,13 +601,17 @@ export default function ScheduleComponent() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
               >
                 <span>
-                  {scheduleError.includes('403') || scheduleError.includes('Forbidden')
+                  {sourceStates.calendar === 'partial'
+                    ? 'Calendar is partially available. '
+                    : scheduleError.includes('403') || scheduleError.includes('Forbidden')
                     ? 'Your schedule access is restricted. '
                     : 'Some schedule items may be missing. '}
                   {scheduleError}
-                  {Object.entries(sourceStates).filter(([, state]) => state === 'unavailable').length > 0
+                  {Object.entries(sourceStates).filter(
+                    ([source, state]) => source !== 'calendar' && state === 'unavailable'
+                  ).length > 0
                     ? ` Unavailable: ${Object.entries(sourceStates)
-                        .filter(([, state]) => state === 'unavailable')
+                        .filter(([source, state]) => source !== 'calendar' && state === 'unavailable')
                         .map(([source]) => source)
                         .join(', ')}.`
                     : ''}

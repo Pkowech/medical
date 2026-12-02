@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsNumber,
   IsArray,
+  IsDateString,
 } from 'class-validator';
 import {
   StudyGroupType,
@@ -39,6 +40,11 @@ export class CreateStudyGroupDto {
   @IsOptional()
   @IsNumber()
   maxMembers?: number;
+
+  @ApiPropertyOptional({ description: 'Next scheduled group meeting in ISO 8601 format' })
+  @IsOptional()
+  @IsDateString()
+  nextMeeting?: string;
 
   @ApiPropertyOptional({
     description: 'Tags for the study group',
@@ -104,6 +110,11 @@ export class UpdateStudyGroupDto {
   @IsOptional()
   @IsNumber()
   maxMembers?: number;
+
+  @ApiPropertyOptional({ description: 'Next scheduled group meeting in ISO 8601 format' })
+  @IsOptional()
+  @IsDateString()
+  nextMeeting?: string;
 
   @ApiPropertyOptional({
     description: 'Tags for the study group',

@@ -27,9 +27,23 @@ export class DeadlinesService {
     });
   }
 
-  async findAll(userId: string): Promise<Deadline[]> {
+  async findAll(
+    userId: string,
+    startDate?: Date,
+    endDate?: Date,
+  ): Promise<Deadline[]> {
     const deadlines = await this.prisma.deadline.findMany({
-      where: { userId },
+      where: {
+        userId,
+        ...(startDate || endDate
+          ? {
+              dueDate: {
+                ...(startDate ? { gte: startDate } : {}),
+                ...(endDate ? { lte: endDate } : {}),
+              },
+            }
+          : {}),
+      },
       orderBy: { dueDate: 'asc' },
     });
     const generatedUnits = new Set<string>();

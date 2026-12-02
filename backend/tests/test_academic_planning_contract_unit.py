@@ -17,6 +17,7 @@ const topic = {
 };
 const prisma = {
   topic: { findUnique: async () => topic },
+  userSkillState: { findMany: async () => [] },
   scheduleEvent: {
     findMany: async () => [],
   },
@@ -44,6 +45,58 @@ const service = new AcademicPlanningService(prisma);
   assert(previewA.workload.scheduledMinutes <= previewA.workload.weeklyCapacityMinutes);
 })();
 """,
+    )
+
+
+def test_academic_planning_preview_adds_approved_adaptive_review_for_weak_topics():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AcademicPlanningService } =
+  require('./src/modules/education/courses/services/academic-planning.service.ts');
+
+const service = new AcademicPlanningService({
+  topic: {
+    findUnique: async () => ({
+      id: 'topic-1',
+      name: 'Antibiotics',
+      unitId: 'unit-1',
+      estimatedMinutes: 90,
+      unit: { courseId: 'course-1' },
+    }),
+  },
+  userSkillState: {
+    findMany: async ({ where }) => {
+      assert.equal(where.userId, 'user-1');
+      assert.deepEqual(where.skillId.in, ['topic-1']);
+      return [{ skillId: 'topic-1', pKnown: 0.4 }];
+    },
+  },
+  scheduleEvent: { findMany: async () => [] },
+});
+
+(async () => {
+  const preview = await service.preview('user-1', {
+    topicId: 'topic-1',
+    startDate: '2026-12-01T00:00:00.000Z',
+    targetDate: '2026-12-08T00:00:00.000Z',
+    weeklyHours: 2,
+    sessionMinutes: 45,
+  });
+  const adaptiveItems = preview.items.filter(
+    item => item.metadata.phase === 'adaptive_revision',
+  );
+  const phase = preview.phases.find(item => item.type === 'adaptive_revision');
+
+  assert.equal(phase.status, 'planned_from_assessment_evidence');
+  assert.equal(phase.assessedTopicCount, 1);
+  assert.equal(phase.weakTopicCount, 1);
+  assert.equal(adaptiveItems.length, 1);
+  assert.equal(adaptiveItems[0].estimatedMinutes, 27);
+  assert.equal(adaptiveItems[0].metadata.assessmentMastery, 0.4);
+  assert(adaptiveItems[0].title.includes('adaptive review'));
+})();
+"""
     )
 
 
@@ -145,15 +198,22 @@ const assert = require('node:assert/strict');
 const { AcademicPlanningService } =
   require('./src/modules/education/courses/services/academic-planning.service.ts');
 
-const calls = { events: [], goals: [], deadlines: [], deletes: [] };
+const calls = { events: [], goals: [], deadlines: [], deletes: [], links: [] };
 const tx = {
   scheduleEvent: {
     deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
-    upsert: async (args) => { calls.events.push(args); return args.create; },
+    updateMany: async (args) => { calls.links.push(args); return { count: 1 }; },
+    upsert: async (args) => {
+      calls.events.push(args);
+      return { id: 'event-1', ...args.create };
+    },
   },
   learningGoal: {
     deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
-    upsert: async (args) => { calls.goals.push(args); return args.create; },
+    upsert: async (args) => {
+      calls.goals.push(args);
+      return { id: 'goal-1', ...args.create };
+    },
   },
   deadline: {
     deleteMany: async (args) => { calls.deletes.push(args); return { count: 0 }; },
@@ -204,6 +264,9 @@ const service = new AcademicPlanningService(prisma);
   assert.equal(calls.events.length, 2);
   assert.equal(calls.goals[0].where.sourceKey, item.goalSourceKey);
   assert.equal(calls.deadlines[0].where.sourceKey, item.deadlineSourceKey);
+  assert.equal(calls.links.length, 2);
+  assert.equal(calls.links[0].data.goalId, 'goal-1');
+  assert.equal(calls.links[0].where.id, 'event-1');
 })();
 """,
     )
