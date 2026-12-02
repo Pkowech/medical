@@ -409,21 +409,19 @@ export class LearningPathsService {
           quizId = quiz.id;
         }
 
-        if (mod.type === 'clinical_case' || mod.type === 'clinicalCase') {
-          throw new BadRequestException(
-            'Clinical-case modules are currently unavailable.',
-          );
-        }
-        const validTypes = [
+        const validTypes: string[] = [
           'course',
           'unit',
           'assessment',
           'milestone',
           'resource',
         ];
-        const modType: PathModuleType = validTypes.includes(mod.type)
-          ? (mod.type as PathModuleType)
-          : PathModuleType.course;
+        if (!validTypes.includes(mod.type)) {
+          throw new BadRequestException(
+            `Invalid path module type: ${mod.type}`,
+          );
+        }
+        const modType = mod.type as PathModuleType;
 
         await tx.learningPathModule.create({
           data: {
@@ -714,12 +712,6 @@ export class LearningPathsService {
             'Invalid module structure: id, type, and resourceId are required',
           );
         }
-        if (module.type === 'clinical_case' || module.type === 'clinicalCase') {
-          throw new BadRequestException(
-            'Clinical-case modules are currently unavailable.',
-          );
-        }
-
         const validModuleTypes = [
           'course',
           'unit',
