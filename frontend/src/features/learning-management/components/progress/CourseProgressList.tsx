@@ -3,11 +3,8 @@ import { Card, CardContent } from '@/shared/components/ui/card';
 import { Badge } from '@/shared/components/ui/badge';
 import { CheckCircle } from 'lucide-react';
 import ProgressBar from '@/shared/components/ui/ProgressBar';
-import SyncBadge from './SyncBadge';
 import type { CourseProgress } from '@/shared/types/progressInterface';
-import { formatLastUpdatedSafe } from './displayUtils';
-
-type CourseWithSync = CourseProgress & { syncStatus?: 'pending' | 'synced' | 'error' };
+import { formatDateSafe } from './displayUtils';
 
 const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
   if (!courses || courses.length === 0) return null;
@@ -45,10 +42,13 @@ const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
                 </div>
               )}
 
-              <div className="mt-2 flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">Last synced: {formatLastUpdatedSafe((course as CourseWithSync).lastUpdated)}</p>
-                <div>{(course as CourseWithSync).syncStatus && <SyncBadge status={(course as CourseWithSync).syncStatus} />}</div>
-              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {course.lastAccessedAtState === 'unavailable'
+                  ? 'Course access timestamp unavailable'
+                  : course.lastAccessedAtState === 'empty'
+                    ? 'No recorded course access yet'
+                    : `Last accessed: ${formatDateSafe(course.lastAccessedAt)}`}
+              </p>
             </CardContent>
           </Card>
         ))}

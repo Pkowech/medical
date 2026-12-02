@@ -78,9 +78,11 @@ export interface CourseProgress {
   title: string;
   progressPercentage: number | null;
   completed: boolean | null;
+  progressState?: 'available' | 'unavailable';
   estimatedHours?: number | null;
   lastUpdated?: number;
-  lastAccessedAt?: string;
+  lastAccessedAt?: string | null;
+  lastAccessedAtState?: 'available' | 'empty' | 'unavailable';
   unitId?: string;
   nextTopicId?: string;
 }
@@ -169,6 +171,7 @@ export interface MasteryTopic {
   evidenceSufficiency: 'no_evidence' | 'not_calibrated';
   lastStateUpdatedAt: string;
   freshness: 'current' | 'stale' | 'unknown';
+  dataQuality?: 'complete' | 'partial';
 }
 
 export type ProgressSectionState =
@@ -541,6 +544,9 @@ export interface RawCourseProgress extends UnknownRecord {
   completed?: boolean;
   status?: string;
   estimatedHours?: number | null;
+  progressState?: 'available' | 'unavailable';
+  lastAccessedAt?: string | null;
+  lastAccessedAtState?: 'available' | 'empty' | 'unavailable';
 }
 
 export type QuizScores = Record<string, number>;

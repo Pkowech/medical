@@ -27,6 +27,9 @@ const states = [
   topic('unvalidated-evidence', 1, now - 1_000),
   topic('stale-evidence', 4, now - 31 * 24 * 60 * 60 * 1000, 0.2),
   topic('current-evidence', 5, now - 1_000, 0.65),
+  topic('invalid-probability', 2, now, 1.1),
+  topic('invalid-attempts', -1, now, 0.5),
+  topic('invalid-timestamp', 2, 'not-a-date', 0.5),
 ];
 let query;
 service.prisma = {
@@ -48,7 +51,7 @@ service.prisma = {
       freshness,
     })),
     [
-      { topicId: 'no-evidence', evidenceSufficiency: 'no_evidence', freshness: 'unknown' },
+      { topicId: 'no-evidence', evidenceSufficiency: 'no_evidence', freshness: 'current' },
       { topicId: 'unvalidated-evidence', evidenceSufficiency: 'not_calibrated', freshness: 'current' },
       { topicId: 'stale-evidence', evidenceSufficiency: 'not_calibrated', freshness: 'stale' },
       { topicId: 'current-evidence', evidenceSufficiency: 'not_calibrated', freshness: 'current' },
@@ -58,6 +61,41 @@ service.prisma = {
   assert.equal(result[1].evidenceCount, 1);
   assert.ok(result[1].lastStateUpdatedAt instanceof Date);
   assert.equal(result[2].pKnown, 0.2);
+  assert.ok(result.every(state => state.dataQuality === 'partial'));
+  assert.equal(result.some(state => state.topicId.startsWith('invalid-')), false);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_mastery_rejects_all_invalid_persisted_states_as_unavailable():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AssessmentAnalyticsService } =
+  require('./src/modules/ai-analytics/services/assessment-analytics.service.ts');
+const service = Object.create(AssessmentAnalyticsService.prototype);
+service.prisma = {
+  userSkillState: {
+    findMany: async () => [{
+      userId: 'learner-1',
+      skillId: 'invalid',
+      attempts: 2,
+      pKnown: Number.NaN,
+      lastUpdated: new Date(),
+      skill: { id: 'invalid', name: 'Invalid', unitId: null, unit: null },
+    }],
+  },
+};
+
+(async () => {
+  await assert.rejects(
+    () => service.getTopicMastery('learner-1'),
+    error => error.status === 503,
+  );
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
@@ -268,39 +306,180 @@ const assert = require('node:assert/strict');
 const { ProgressService } =
   require('./src/modules/education/courses/services/progress.service.ts');
 const service = Object.create(ProgressService.prototype);
-const history = [
-  { completedAt: new Date('2026-11-30T23:59:00Z'), percentage: 80 },
-  { completedAt: new Date('2026-11-15T12:00:00Z'), percentage: 60 },
-  { completedAt: new Date('2026-12-01T00:01:00Z'), percentage: 0 },
-  { completedAt: null, percentage: 100 },
-];
 let query;
 service.prisma = {
-  quizAttempt: {
-    findMany: async args => {
-      query = args;
-      return history.filter(attempt =>
-        args.where.completedAt.not === null ? attempt.completedAt !== null : true,
-      );
-    },
+  $queryRaw: async args => {
+    query = args;
+    return [
+      { month: new Date('2026-11-01T00:00:00Z'), averagePercentage: 70, attemptCount: 2 },
+      { month: new Date('2026-12-01T00:00:00Z'), averagePercentage: 0, attemptCount: 1 },
+    ];
   },
 };
 
 (async () => {
-  const trends = await service.getAssessmentTrends('learner-1');
-  assert.deepEqual(query.where, {
-    userId: 'learner-1',
-    completedAt: { not: null },
-  });
-  assert.deepEqual(query.select, { completedAt: true, percentage: true });
+  const trends = await service.getAssessmentTrends('learner-1', 90, 'course-1');
+  assert.ok(query.sql.includes('date_trunc'));
+  assert.ok(query.sql.includes('attempt."completed_at" IS NOT NULL'));
+  assert.ok(query.sql.includes('COUNT(*)'));
+  assert.ok(query.sql.includes('COALESCE(quiz_unit'));
+  assert.ok(query.values.includes('learner-1'));
+  assert.ok(query.values.includes('course-1'));
+  assert.equal(query.values.filter(value => value instanceof Date).length, 2);
   assert.deepEqual(trends, [
     { month: '2026-11', averagePercentage: 70, attemptCount: 2 },
     { month: '2026-12', averagePercentage: 0, attemptCount: 1 },
   ]);
+  await assert.rejects(() => service.getAssessmentTrends('learner-1', 31));
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+"""
+    )
+
+
+def test_frontend_dashboard_mappers_keep_unavailable_and_empty_states_distinct():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const pathApi = require('node:path');
+const {
+  mapCanonicalActivity,
+  mapCourseProgressData,
+  mapFlashcardStats,
+} = require(pathApi.resolve(
+  process.cwd(),
+  '../frontend/src/features/learning-management/services/progressDataMappers.ts',
+));
+
+assert.equal(mapCanonicalActivity({ title: 'No stable id', date: '2026-12-01' }), null);
+assert.deepEqual(
+  mapCanonicalActivity({
+    id: 'activity-1',
+    type: 'LEARNING',
+    description: 'Completed topic',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    details: { courseId: 'course-1', topicId: 'topic-1' },
+  }),
+  {
+    id: 'activity-1',
+    type: 'LEARNING',
+    title: 'Completed topic',
+    date: '2026-12-01T10:00:00.000Z',
+    score: undefined,
+    courseId: 'course-1',
+    unitId: undefined,
+    topicId: 'topic-1',
+  },
+);
+
+assert.equal(mapCourseProgressData(null).state, 'unavailable');
+assert.equal(mapCourseProgressData([]).state, 'empty');
+const malformedEnrollment = mapCourseProgressData([{ id: 'course-1', title: 'Course' }]);
+assert.equal(malformedEnrollment.state, 'partial');
+assert.equal(malformedEnrollment.enrollmentCount, 1);
+assert.equal(malformedEnrollment.courses[0].progressPercentage, null);
+assert.equal(malformedEnrollment.weightedProgress, null);
+
+const cardStats = values => mapFlashcardStats({ status: 'fulfilled', value: values });
+const emptyDeck = cardStats({
+  totalCards: 0,
+  dueToday: 0,
+  mastered: 0,
+  notMastered: 0,
+  avgEaseFactor: null,
+  averageInterval: null,
+});
+assert.equal(emptyDeck.status, 'empty');
+assert.equal(emptyDeck.avgEaseFactor, null);
+assert.equal(emptyDeck.averageInterval, null);
+
+const normalDeck = cardStats({
+  totalCards: 3,
+  dueToday: 1,
+  mastered: 1,
+  notMastered: 2,
+  avgEaseFactor: 2.4,
+  averageInterval: 8,
+});
+assert.equal(normalDeck.status, 'available');
+assert.equal(normalDeck.notMastered, 2);
+
+const allMastered = cardStats({
+  totalCards: 2,
+  dueToday: 0,
+  mastered: 2,
+  notMastered: 0,
+  avgEaseFactor: 2.5,
+  averageInterval: 35,
+});
+assert.equal(allMastered.mastered, 2);
+assert.equal(allMastered.status, 'available');
+
+const allDue = cardStats({
+  totalCards: 2,
+  dueToday: 2,
+  mastered: 0,
+  notMastered: 2,
+  avgEaseFactor: 2.1,
+  averageInterval: 4,
+});
+assert.equal(allDue.due, 2);
+assert.equal(allDue.status, 'available');
+
+const failedRequest = mapFlashcardStats({
+  status: 'rejected',
+  reason: new Error('flashcard API unavailable'),
+});
+assert.equal(failedRequest.status, 'unavailable');
+assert.equal(failedRequest.totalCards, null);
+assert.equal(failedRequest.due, null);
+assert.equal(failedRequest.notMastered, null);
+
+const partialData = cardStats({
+  totalCards: 2,
+  dueToday: 0,
+  mastered: 1,
+  notMastered: undefined,
+  avgEaseFactor: null,
+  averageInterval: 5,
+});
+assert.equal(partialData.status, 'partial');
+assert.equal(partialData.notMastered, null);
+assert.equal(partialData.avgEaseFactor, null);
+"""
+    )
+
+
+def test_progress_export_preserves_unavailable_flashcard_metrics():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const pathApi = require('node:path');
+const { buildProgressExportPayload } = require(pathApi.resolve(
+  process.cwd(),
+  '../frontend/src/features/learning-management/components/progress/progressExportPayload.ts',
+));
+const payload = buildProgressExportPayload({
+  status: 'partial',
+  sectionStates: { flashcards: 'unavailable' },
+  flashcards: {
+    totalCards: null,
+    due: null,
+    mastered: null,
+    notMastered: null,
+    avgEaseFactor: null,
+    averageInterval: null,
+    status: 'unavailable',
+  },
+});
+const exported = JSON.parse(JSON.stringify(payload));
+assert.equal(exported.progress.sectionStates.flashcards, 'unavailable');
+assert.equal(exported.progress.flashcards.status, 'unavailable');
+assert.equal(exported.progress.flashcards.totalCards, null);
+assert.equal(exported.progress.flashcards.due, null);
+assert.equal(exported.progress.flashcards.notMastered, null);
 """
     )
 
@@ -352,18 +531,18 @@ const assert = require('node:assert/strict');
 const { ProgressService } =
   require('./src/modules/education/courses/services/progress.service.ts');
 const service = Object.create(ProgressService.prototype);
+service.logger = { warn: () => {} };
 service.prisma = {
   courseEnrollment: {
     findMany: async () => [{
-      userId: 'learner-1',
-      courseId: 'course-1',
-      enrolledAt: new Date('2026-12-01T00:00:00Z'),
+      userId: 'learner-1', courseId: 'course-1',
       course: {
         id: 'course-1', title: 'Cardiology', name: 'Cardiology',
         estimatedHours: 20,
       },
     }],
   },
+  progress: { findMany: async () => [] },
 };
 service.calculateCourseProgress = async () => undefined;
 
@@ -374,6 +553,60 @@ service.calculateCourseProgress = async () => undefined;
   assert.equal(courses[0].progressPercentage, null);
   assert.equal(courses[0].completedUnits, null);
   assert.equal(courses[0].estimatedHours, 20);
+  assert.equal(courses[0].progressState, 'unavailable');
+  assert.equal(courses[0].lastAccessedAt, null);
+  assert.equal(courses[0].lastAccessedAtState, 'empty');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_course_progress_isolates_failed_enrollments_and_uses_recorded_access():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { ProgressService } =
+  require('./src/modules/education/courses/services/progress.service.ts');
+const service = Object.create(ProgressService.prototype);
+const accessAt = new Date('2026-11-18T10:00:00Z');
+const enrollments = ['valid', 'failed-one', 'failed-two'].map(courseId => ({
+  userId: 'learner-1',
+  courseId,
+  course: { id: courseId, title: courseId, estimatedHours: 10 },
+}));
+const warnings = [];
+service.logger = { warn: (...args) => warnings.push(args) };
+service.prisma = {
+  courseEnrollment: { findMany: async () => enrollments },
+  progress: {
+    findMany: async () => [
+      { courseId: 'valid', lastAccessedAt: accessAt },
+    ],
+  },
+};
+service.calculateCourseProgress = async (_userId, courseId) => {
+  if (courseId !== 'valid') throw new Error('calculation failed');
+  return { percentage: 50, completedUnits: 1, totalUnits: 2 };
+};
+
+(async () => {
+  const courses = await service.getCourseProgress('learner-1');
+  assert.equal(courses.length, 3);
+  assert.equal(courses[0].progressState, 'available');
+  assert.equal(courses[0].progressPercentage, 50);
+  assert.equal(courses[0].lastAccessedAt.toISOString(), accessAt.toISOString());
+  assert.equal(courses[0].lastAccessedAtState, 'available');
+  for (const failedCourse of courses.slice(1)) {
+    assert.equal(failedCourse.progressState, 'unavailable');
+    assert.equal(failedCourse.progressPercentage, null);
+  }
+  assert.equal(warnings.length, 2);
+
+  service.prisma.courseEnrollment.findMany = async () => [];
+  assert.deepEqual(await service.getCourseProgress('learner-1'), []);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
@@ -439,8 +672,11 @@ const enrollments = [
     course: { id: 'long', title: 'Long course', estimatedHours: 30 } },
 ];
 service.redisService = { get: async () => null, set: async () => {} };
-service.logger = { log: () => {}, error: console.error };
-service.prisma = { courseEnrollment: { findMany: async () => enrollments } };
+service.logger = { log: () => {}, warn: () => {}, error: console.error };
+service.prisma = {
+  courseEnrollment: { findMany: async () => enrollments },
+  progress: { findMany: async () => [] },
+};
 service.calculateCourseProgress = async (_userId, courseId) => ({
   percentage: courseId === 'short' ? 50 : 100,
 });
@@ -606,6 +842,7 @@ const { AssessmentAnalyticsService } =
   require('./src/modules/ai-analytics/services/assessment-analytics.service.ts');
 const buildService = state => {
   const service = Object.create(AssessmentAnalyticsService.prototype);
+  service.logger = { warn: () => {} };
   service.prisma = { userSkillState: { findMany: async () => [state] } };
   return service;
 };

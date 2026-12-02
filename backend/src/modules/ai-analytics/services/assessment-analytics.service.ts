@@ -6,6 +6,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import { RedisService } from '#infrastructure/redis/redis.service';
@@ -1953,6 +1954,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       evidenceSufficiency: 'no_evidence' | 'not_calibrated';
       lastStateUpdatedAt: Date;
       freshness: 'current' | 'stale' | 'unknown';
+      dataQuality: 'complete' | 'partial';
     }>
   > {
     const states = await this.prisma.userSkillState.findMany({
@@ -1978,21 +1980,41 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       orderBy: [{ pKnown: 'asc' }, { lastUpdated: 'desc' }],
     });
 
-    return states.map((state) => {
-      if (!Number.isFinite(state.pKnown) || state.pKnown < 0 || state.pKnown > 1) {
-        throw new Error(`Invalid BKT probability for skill ${state.skillId}`);
+    const now = Date.now();
+    const validStates: typeof states = [];
+    let invalidStateCount = 0;
+    for (const state of states) {
+      const valid =
+        Number.isFinite(state.pKnown) &&
+        state.pKnown >= 0 &&
+        state.pKnown <= 1 &&
+        Number.isInteger(state.attempts) &&
+        state.attempts >= 0 &&
+        state.lastUpdated instanceof Date &&
+        Number.isFinite(state.lastUpdated.getTime()) &&
+        state.lastUpdated.getTime() <= now &&
+        Boolean(state.skill) &&
+        typeof state.skill.name === 'string';
+      if (!valid) {
+        invalidStateCount += 1;
+        continue;
       }
-      if (!Number.isInteger(state.attempts) || state.attempts < 0) {
-        throw new Error(`Invalid BKT attempt count for skill ${state.skillId}`);
-      }
-      if (
-        !(state.lastUpdated instanceof Date) ||
-        !Number.isFinite(state.lastUpdated.getTime()) ||
-        state.lastUpdated.getTime() > Date.now()
-      ) {
-        throw new Error(`Invalid BKT state timestamp for skill ${state.skillId}`);
-      }
+      validStates.push(state);
+    }
 
+    if (invalidStateCount > 0) {
+      this.logger.warn('Skipped invalid BKT state records', {
+        invalidStateCount,
+      });
+    }
+
+    if (states.length > 0 && validStates.length === 0) {
+      throw new ServiceUnavailableException(
+        'Mastery estimates are unavailable because no usable state records were found.',
+      );
+    }
+
+    return validStates.map((state) => {
       const evidenceCount = state.attempts;
       const hasEvidence = evidenceCount > 0;
       const ageMs = Date.now() - state.lastUpdated.getTime();
@@ -2010,11 +2032,8 @@ export class AssessmentAnalyticsService implements OnModuleInit {
         evidenceCount,
         evidenceSufficiency: hasEvidence ? 'not_calibrated' : 'no_evidence',
         lastStateUpdatedAt: state.lastUpdated,
-        freshness: !hasEvidence
-          ? 'unknown'
-          : ageMs > MASTERY_STALE_AFTER_MS
-            ? 'stale'
-            : 'current',
+        freshness: ageMs > MASTERY_STALE_AFTER_MS ? 'stale' : 'current',
+        dataQuality: invalidStateCount > 0 ? 'partial' : 'complete',
       };
     });
   }

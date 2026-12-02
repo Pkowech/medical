@@ -65,6 +65,22 @@ export class ProgressController {
     return revision;
   }
 
+  private parseTrendRangeDays(value?: string): 30 | 90 | 365 {
+    if (value === undefined) return 365;
+    switch (value) {
+      case '30':
+        return 30;
+      case '90':
+        return 90;
+      case '365':
+        return 365;
+      default:
+        throw new BadRequestException(
+          'rangeDays must be one of 30, 90, or 365.',
+        );
+    }
+  }
+
   private assertCanReadUserProgress(
     currentUser: User,
     requestedUserId: string,
@@ -82,13 +98,28 @@ export class ProgressController {
     summary: 'Get aggregated study dashboard data to reduce HTTP round-trips',
   })
   @ApiParam({ name: 'userId', description: 'User ID' })
+  @ApiQuery({
+    name: 'rangeDays',
+    required: false,
+    enum: [30, 90, 365],
+    description: 'UTC reporting window for completed assessment attempts.',
+  })
+  @ApiQuery({
+    name: 'courseId',
+    required: false,
+    description: 'Restrict assessment trends to one course.',
+  })
   @ApiResponse({ status: 200, description: 'Aggregated dashboard data' })
   async getDashboardData(
     @Param('userId') userIdParam: string,
     @CurrentUser() currentUser: User,
+    @Query('rangeDays') rangeDaysParam?: string,
+    @Query('courseId', new ParseUUIDPipe({ optional: true }))
+    courseId?: string,
   ) {
     const userId = userIdParam === 'me' ? currentUser.id : userIdParam;
     this.assertCanReadUserProgress(currentUser, userId);
+    const rangeDays = this.parseTrendRangeDays(rangeDaysParam);
 
     // Fetch all components with individual error handling to ensure resilience
     // If one service (e.g. gRPC analytics) is down, we still want to show the rest
@@ -106,7 +137,7 @@ export class ProgressController {
     ] = await Promise.allSettled([
       this.progressService.getUserOverallProgress(userId),
       this.progressService.getCourseProgress(userId),
-      this.progressService.getAssessmentTrends(userId),
+      this.progressService.getAssessmentTrends(userId, rangeDays, courseId),
       this.progressService.getEnrolledUnitsDashboard(userId),
       this.progressService.getUserActivities(userId),
       this.progressService.getPeerComparison(userId),
@@ -163,7 +194,9 @@ export class ProgressController {
           : coursesResult.value.some(
                 (course) =>
                   typeof course.progressPercentage !== 'number' ||
-                  !Number.isFinite(course.progressPercentage),
+                  !Number.isFinite(course.progressPercentage) ||
+                  course.progressState === 'unavailable' ||
+                  course.lastAccessedAtState === 'unavailable',
               )
             ? 'partial'
             : 'available';
@@ -244,6 +277,7 @@ export class ProgressController {
         Array.isArray(assessmentTrendsResult.value)
           ? assessmentTrendsResult.value
           : null,
+      assessmentRangeDays: rangeDays,
       weeklyStudyTime:
         weeklyStudyTimeState !== 'unavailable' ? weeklyStudyTime : null,
       achievements:

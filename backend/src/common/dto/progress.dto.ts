@@ -461,8 +461,17 @@ export class CourseProgressDto {
   @ApiPropertyOptional()
   completedAt?: Date;
 
-  @ApiProperty()
-  lastAccessedAt!: Date;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsDate()
+  @Type(() => Date)
+  lastAccessedAt!: Date | null;
+
+  @ApiProperty({ enum: ['available', 'empty', 'unavailable'] })
+  lastAccessedAtState!: 'available' | 'empty' | 'unavailable';
+
+  @ApiProperty({ enum: ['available', 'unavailable'] })
+  progressState!: 'available' | 'unavailable';
 
   @ApiPropertyOptional()
   title?: string;
@@ -791,14 +800,18 @@ export class UserEnrollmentDto {
   @Max(100)
   progressPercentage!: number | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
   @IsDate()
   @Type(() => Date)
-  lastAccessedAt!: Date;
+  lastAccessedAt!: Date | null;
 
   @ApiProperty()
   @IsBoolean()
   isCompleted!: boolean;
+
+  @ApiProperty({ enum: ['available', 'empty', 'unavailable'] })
+  lastAccessedAtState!: 'available' | 'empty' | 'unavailable';
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()

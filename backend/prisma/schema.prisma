@@ -270,6 +270,7 @@ model QuizAttempt {
   @@index([quizId])
   @@index([startedAt])
   @@index([completedAt])
+  @@index([userId, completedAt])
   @@map("quiz_attempts")
 }
 
@@ -2044,6 +2045,7 @@ model StudySession {
   @@index([topicId])
   @@index([materialId])
   @@index([userId, startTime])
+  @@index([userId, endTime])
   @@map("study_sessions")
 }
 

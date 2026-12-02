@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Target, Trophy, Clock } from 'lucide-react';
 import { LineChart } from '@/shared/components/charts/LineChart';
@@ -30,50 +31,58 @@ export const ProgressDashboard = () => {
     return () => setHeader(null);
   }, [setHeader]);
 
-  const [progressData, setProgressData] = useState<ProgressData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [rangeDays, setRangeDays] = useState<30 | 90 | 365>(365);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
   const [activeTab, setActiveTab] = useState<'overview' | 'insights' | 'mastery' | 'activity'>('overview');
-
-  useEffect(() => {
-    const userId = session?.user?.id;
-    let active = true;
-
-    const fetchProgressData = async () => {
-      if (sessionStatus === 'loading') return;
-      if (!userId) {
-        setError('Sign in to view your progress.');
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        setIsLoading(true);
-        setError(null);
-
-        const data = await progressService.getAllProgressData(userId);
-        if (!active) return;
-        setProgressData(data);
-      } catch (error) {
-        console.error('Error loading progress data:', error);
-        if (active) setError('Failed to load progress data. Please try again.');
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
-
-    fetchProgressData();
-    return () => {
-      active = false;
-    };
-  }, [session?.user?.id, sessionStatus, reloadKey]);
+  const userId = session?.user?.id;
+  const {
+    data: progressData,
+    isPending,
+    isFetching,
+    error: queryError,
+    dataUpdatedAt,
+    refetch,
+  } = useQuery<ProgressData>({
+    queryKey: ['progress-dashboard', userId, rangeDays, selectedCourseId],
+    queryFn: () => {
+      if (!userId) throw new Error('Authenticated learner is unavailable.');
+      return progressService.getAllProgressData(userId, {
+        rangeDays,
+        courseId: selectedCourseId || undefined,
+      });
+    },
+    enabled: sessionStatus !== 'loading' && Boolean(userId),
+    staleTime: 60_000,
+    gcTime: 10 * 60 * 1000,
+    meta: { persist: Boolean(userId) },
+    throwOnError: false,
+  });
+  const error =
+    sessionStatus !== 'loading' && !userId
+      ? 'Sign in to view your progress.'
+      : queryError
+        ? 'Failed to load progress data. Please try again.'
+        : null;
 
   // date helpers are used by child components via displayUtils
 
+  const allCourses = progressData?.courseProgress ?? [];
+  const selectedCourse = allCourses.find(course => course.id === selectedCourseId);
+  const visibleCourses = selectedCourseId
+    ? allCourses.filter(course => course.id === selectedCourseId)
+    : allCourses;
   const trends = progressData?.performanceTrends ?? [];
   const assessmentTrends = trends.filter((trend) => (trend.scoreCount ?? 0) > 0);
   const studyTimeTrends = progressData?.weeklyProgress ?? [];
+  const visibleMasteryTopics = (progressData?.masteryTopics ?? []).filter(
+    topic => !selectedCourseId || topic.courseId === selectedCourseId,
+  );
+  const visibleActivities = (progressData?.recentActivities ?? []).filter(
+    activity => !selectedCourseId || activity.courseId === selectedCourseId,
+  );
+  const visibleDeadlines = (progressData?.upcomingDeadlines ?? []).filter(
+    deadline => !selectedCourseId || deadline.courseId === selectedCourseId,
+  );
   const assessmentSampleCount = assessmentTrends.reduce(
     (total, trend) => total + (trend.scoreCount ?? 0),
     0,
@@ -87,15 +96,23 @@ export const ProgressDashboard = () => {
       ? 'Unavailable'
       : courseState === 'empty'
         ? 'No enrollments'
-        : typeof progressData?.overallProgress === 'number'
-          ? `${Math.round(progressData.overallProgress)}%`
+        : selectedCourseId
+          ? typeof selectedCourse?.progressPercentage === 'number'
+            ? `${Math.round(selectedCourse.progressPercentage)}%`
+            : 'Unavailable'
+          : typeof progressData?.overallProgress === 'number'
+            ? `${Math.round(progressData.overallProgress)}%`
           : 'Unavailable';
   const courseProgressSubtitle =
     courseState === 'unavailable'
       ? 'Course data unavailable'
       : courseState === 'empty'
         ? 'No active or completed course enrollments'
-        : courseState === 'partial'
+        : selectedCourseId
+          ? selectedCourse?.progressState === 'unavailable'
+            ? 'Selected course progress is unavailable'
+            : 'Selected course coverage'
+          : courseState === 'partial'
           ? 'Some enrolled course progress is unavailable'
           : typeof progressData?.overallProgress !== 'number'
             ? 'Course workload weights are unavailable'
@@ -125,7 +142,7 @@ export const ProgressDashboard = () => {
     ],
   };
 
-  if (isLoading) {
+  if (sessionStatus === 'loading' || (userId && isPending)) {
     return (
       <div className="flex min-h-[30vh] items-center justify-center" role="status" aria-live="polite">
         <span className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-indigo-600" />
@@ -134,23 +151,101 @@ export const ProgressDashboard = () => {
     );
   }
 
-  if (error) {
+  if (error && !progressData) {
     return (
       <div className="flex min-h-[30vh] flex-col items-center justify-center gap-3 text-center">
         <p className="font-medium text-destructive" role="alert">{error}</p>
-        <button
-          type="button"
-          onClick={() => setReloadKey((key) => key + 1)}
-          className="rounded-md border px-3 py-2 text-sm hover:bg-muted"
-        >
-          Retry
-        </button>
+        {userId && (
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="rounded-md border px-3 py-2 text-sm hover:bg-muted"
+          >
+            Retry
+          </button>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-6 animate-in fade-in duration-500" aria-busy={isFetching}>
+      <header className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Coverage, assessment results, recorded study time, mastery estimates, and recent learning activity.
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Assessment window: {rangeDays} days. Study-time chart: last 7 UTC days. Overall study time and flashcard totals remain learner-wide.
+            {dataUpdatedAt > 0
+              ? ` Last fetched ${new Date(dataUpdatedAt).toLocaleString()}.`
+              : ''}
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Assessment window
+            <select
+              className="h-10 min-w-36 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={rangeDays}
+              onChange={event => {
+                const value = event.currentTarget.value;
+                if (value === '30') setRangeDays(30);
+                else if (value === '90') setRangeDays(90);
+                else if (value === '365') setRangeDays(365);
+              }}
+            >
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+              <option value={365}>Last 12 months</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            Course
+            <select
+              className="h-10 min-w-44 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={selectedCourseId}
+              onChange={event => setSelectedCourseId(event.target.value)}
+            >
+              <option value="">All courses</option>
+              {allCourses.map(course => (
+                <option key={course.id} value={course.id}>{course.title}</option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRangeDays(365);
+                setSelectedCourseId('');
+              }}
+              disabled={rangeDays === 365 && selectedCourseId === ''}
+              className="h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      </header>
+      {error && progressData && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200" role="status">
+          The latest refresh failed. Showing the most recently fetched dashboard data.
+        </p>
+      )}
+      {isFetching && progressData && (
+        <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
+          Updating progress data...
+        </p>
+      )}
       <Tabs
         value={activeTab}
         onValueChange={(value) =>
@@ -177,7 +272,7 @@ export const ProgressDashboard = () => {
             </p>
             <button
               type="button"
-              onClick={() => setReloadKey((key) => key + 1)}
+              onClick={() => void refetch()}
               className="shrink-0 rounded-md border border-amber-400 px-3 py-1.5 text-sm text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
             >
               Retry
@@ -188,7 +283,7 @@ export const ProgressDashboard = () => {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           icon={Target}
-          title="Weighted Course Progress"
+          title={selectedCourseId ? 'Course Progress' : 'Weighted Course Progress'}
           value={courseProgressValue}
           subtitle={courseProgressSubtitle}
           colorClass="bg-indigo-600"
@@ -223,14 +318,14 @@ export const ProgressDashboard = () => {
 
       {progressData?.sectionStates?.courses === 'unavailable' ? (
         <Card><CardContent className="p-4 text-sm text-muted-foreground">Course progress is unavailable.</CardContent></Card>
-      ) : progressData?.courseProgress?.length ? (
+      ) : visibleCourses.length ? (
         <>
-          {progressData.sectionStates?.courses === 'partial' && (
+          {progressData?.sectionStates?.courses === 'partial' && (
             <p className="text-sm text-amber-700 dark:text-amber-300">
               Some active enrollments do not have calculable course progress yet.
             </p>
           )}
-          <CourseProgressList courses={progressData.courseProgress} />
+          <CourseProgressList courses={visibleCourses} />
         </>
       ) : progressData?.sectionStates?.courses === 'empty' ? (
         <Card><CardContent className="p-4 text-sm text-muted-foreground">No course enrollments.</CardContent></Card>
@@ -243,9 +338,9 @@ export const ProgressDashboard = () => {
         <CardContent>
           {progressData?.sectionStates?.deadlines === 'unavailable' ? (
             <p className="text-sm text-muted-foreground">Deadline data is unavailable.</p>
-          ) : progressData?.upcomingDeadlines?.length ? (
+          ) : visibleDeadlines.length ? (
             <ul className="space-y-2">
-              {[...progressData.upcomingDeadlines]
+              {[...visibleDeadlines]
                 .sort((left, right) => left.daysLeft - right.daysLeft)
                 .slice(0, 3)
                 .map(deadline => (
@@ -289,10 +384,21 @@ export const ProgressDashboard = () => {
               </CardHeader>
               <CardContent>
                 <p className="mb-3 text-xs text-muted-foreground">
-                  Completed quiz attempts grouped by UTC calendar month. Every retry counts as a separate observation; sample count: {assessmentSampleCount} attempts across the months shown.
+                  Completed quiz attempts grouped by UTC calendar month over the selected {rangeDays}-day window. Every retry counts as a separate observation; sample count: {assessmentSampleCount} attempts across the months shown.
                 </p>
                 {assessmentTrends.length > 0
-                  ? <LineChart data={assessmentChartData} height={260} />
+                  ? (
+                    <>
+                      <LineChart data={assessmentChartData} height={260} />
+                      <ul className="mt-3 space-y-1 text-xs text-muted-foreground" aria-label="Assessment samples by month">
+                        {assessmentTrends.map(trend => (
+                          <li key={trend.month}>
+                            {trend.month}: {trend.score.toFixed(1)}% from {trend.scoreCount} completed attempt{trend.scoreCount === 1 ? '' : 's'}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )
                   : progressData?.sectionStates?.assessmentTrends === 'unavailable'
                     ? <p className="py-8 text-center text-sm text-muted-foreground">Assessment trend data is unavailable.</p>
                     : <p className="py-8 text-center text-sm text-muted-foreground">No assessment trend observations are available.</p>}
@@ -334,14 +440,19 @@ export const ProgressDashboard = () => {
                 No Rust-owned BKT knowledge states are recorded for this learner.
               </CardContent>
             </Card>
-          ) : progressData?.masteryTopics && progressData.masteryTopics.length > 0 ? (
+          ) : visibleMasteryTopics.length > 0 ? (
             <Card>
               <CardHeader><CardTitle>Topic mastery estimates</CardTitle></CardHeader>
               <CardContent className="space-y-3">
+                {progressData?.sectionStates?.mastery === 'partial' && (
+                  <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
+                    Some invalid BKT records were omitted; the estimates shown are partial.
+                  </p>
+                )}
                 <p className="text-sm text-muted-foreground">
                   Estimates are read from Rust-owned BKT state. Evidence counts are observations, not a calibrated confidence score; no validated sufficiency threshold or prerequisite graph is available in this view.
                 </p>
-                {progressData.masteryTopics.map(topic => {
+                {visibleMasteryTopics.map(topic => {
                   return (
                     <div key={topic.topicId} className="rounded-lg border p-3">
                       <p className="font-semibold">{topic.topicName}</p>
@@ -388,7 +499,18 @@ export const ProgressDashboard = () => {
           ) : progressData?.sectionStates?.activities === 'empty' ? (
             <Card><CardContent className="p-4 text-sm text-muted-foreground">No recent activity is recorded.</CardContent></Card>
           ) : (
-            <ActivitiesList activities={progressData?.recentActivities} />
+            <>
+              {progressData?.sectionStates?.activities === 'partial' && (
+                <p className="text-sm text-amber-700 dark:text-amber-300" role="status">
+                  Some activity records were missing stable IDs and were omitted.
+                </p>
+              )}
+              {selectedCourseId && visibleActivities.length === 0 ? (
+                <Card><CardContent className="p-4 text-sm text-muted-foreground">No recent activity is associated with this course.</CardContent></Card>
+              ) : (
+                <ActivitiesList activities={visibleActivities} />
+              )}
+            </>
           )}
           {progressData?.sectionStates?.achievements === 'unavailable' ? (
             <Card><CardContent className="p-4 text-sm text-muted-foreground">Achievements are unavailable.</CardContent></Card>

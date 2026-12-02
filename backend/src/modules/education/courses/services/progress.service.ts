@@ -75,6 +75,43 @@ export class ProgressService {
     }
   }
 
+  private async getLatestCourseAccess(
+    userId: string,
+    courseIds: string[],
+  ): Promise<{ timestamps: Map<string, Date>; available: boolean }> {
+    if (courseIds.length === 0) {
+      return { timestamps: new Map(), available: true };
+    }
+
+    try {
+      const progressRows = await this.prisma.progress.findMany({
+        where: {
+          userId,
+          courseId: { in: courseIds },
+        },
+        select: { courseId: true, lastAccessedAt: true },
+        orderBy: { lastAccessedAt: 'desc' },
+      });
+      const timestamps = new Map<string, Date>();
+      for (const row of progressRows) {
+        if (
+          row.courseId &&
+          row.lastAccessedAt instanceof Date &&
+          Number.isFinite(row.lastAccessedAt.getTime()) &&
+          !timestamps.has(row.courseId)
+        ) {
+          timestamps.set(row.courseId, row.lastAccessedAt);
+        }
+      }
+      return { timestamps, available: true };
+    } catch (error) {
+      this.logger.warn('Course access timestamps are unavailable', {
+        error: getErrorMessage(error),
+      });
+      return { timestamps: new Map(), available: false };
+    }
+  }
+
   private getOccurrenceTime(clientTimestamp?: number | bigint): Date {
     if (clientTimestamp === undefined) return new Date();
 
@@ -1058,6 +1095,17 @@ export class ProgressService {
         });
       }
 
+      const lastAccessedAt = allProgress.reduce<Date | null>((latest, progress) => {
+        const candidate = progress.lastAccessedAt;
+        if (
+          !(candidate instanceof Date) ||
+          !Number.isFinite(candidate.getTime()) ||
+          (latest && candidate <= latest)
+        ) {
+          return latest;
+        }
+        return candidate;
+      }, null);
       const result: UserProgressDetails = {
         id: 'derived',
         userId,
@@ -1066,7 +1114,13 @@ export class ProgressService {
         progressPercentage: Math.round(analytics?.percentage ?? 0),
         completedUnits: analytics?.completedUnits ?? 0,
         timeSpent: 0,
-        lastAccessedAt: new Date(),
+        lastAccessedAt,
+        lastAccessedAtState: lastAccessedAt ? 'available' : 'empty',
+        progressState:
+          typeof analytics?.percentage === 'number' &&
+          Number.isFinite(analytics.percentage)
+            ? 'available'
+            : 'unavailable',
         unitProgress,
         topicProgress,
         materialProgress: Array.from(materialProgressById.values()),
@@ -1104,10 +1158,16 @@ export class ProgressService {
 
   async getUserOverallProgress(userId: string): Promise<OverallProgress> {
     const cacheKey = cacheKeys.progressOverall(userId);
-    const cached = await this.redisService.get<OverallProgress>(cacheKey);
-    if (cached) {
-      this.logger.log('Overall progress fetched from cache', { userId });
-      return cached;
+    try {
+      const cached = await this.redisService.get<OverallProgress>(cacheKey);
+      if (cached) {
+        this.logger.log('Overall progress fetched from cache', { userId });
+        return cached;
+      }
+    } catch (cacheError) {
+      this.logger.warn('Failed to fetch overall progress cache; using database', {
+        error: getErrorMessage(cacheError),
+      });
     }
 
     try {
@@ -1121,26 +1181,51 @@ export class ProgressService {
         },
       });
 
-      const progressEnrollments = await Promise.all(
-        enrollments.map(async (e): Promise<UserEnrollment & { estimatedHours: number | null }> => {
-          const progress = await this.calculateCourseProgress(
-            userId,
-            e.courseId,
-          );
+      const latestAccess = await this.getLatestCourseAccess(
+        userId,
+        enrollments.map((enrollment) => enrollment.courseId),
+      );
+      const progressResults = await Promise.allSettled(
+        enrollments.map((enrollment) =>
+          this.calculateCourseProgress(userId, enrollment.courseId),
+        ),
+      );
+      const progressEnrollments = enrollments.map(
+        (enrollment, index): UserEnrollment & {
+          estimatedHours: number | null;
+          lastAccessedAtState: 'available' | 'empty' | 'unavailable';
+        } => {
+          const progressResult = progressResults[index];
+          if (progressResult.status === 'rejected') {
+            this.logger.warn('Course progress calculation failed', {
+              courseId: enrollment.courseId,
+              error: getErrorMessage(progressResult.reason),
+            });
+          }
+          const progress =
+            progressResult.status === 'fulfilled'
+              ? progressResult.value
+              : undefined;
           const progressPercentage =
             typeof progress?.percentage === 'number' &&
             Number.isFinite(progress.percentage)
               ? Math.round(progress.percentage)
               : null;
           return {
-            courseId: e.courseId,
-            courseTitle: e.course?.title ?? undefined,
+            courseId: enrollment.courseId,
+            courseTitle: enrollment.course?.title ?? undefined,
             progressPercentage,
-            lastAccessedAt: e.enrolledAt,
+            lastAccessedAt:
+              latestAccess.timestamps.get(enrollment.courseId) ?? null,
+            lastAccessedAtState: !latestAccess.available
+              ? 'unavailable'
+              : latestAccess.timestamps.has(enrollment.courseId)
+                ? 'available'
+                : 'empty',
             isCompleted: progressPercentage !== null && progressPercentage >= 100,
-            estimatedHours: e.course?.estimatedHours ?? null,
+            estimatedHours: enrollment.course?.estimatedHours ?? null,
           };
-        }),
+        },
       );
       const baseStats = await this.calculateUserStats(userId);
       const completedCourses = progressEnrollments.filter(
@@ -1190,7 +1275,13 @@ export class ProgressService {
         stats,
       };
 
-      await this.redisService.set(cacheKey, result, this.CACHE_TTL);
+      try {
+        await this.redisService.set(cacheKey, result, this.CACHE_TTL);
+      } catch (cacheError) {
+        this.logger.warn('Failed to cache overall progress', {
+          error: getErrorMessage(cacheError),
+        });
+      }
       this.logger.log('Overall progress fetched from database', { userId });
       return result;
     } catch (error) {
@@ -1206,48 +1297,56 @@ export class ProgressService {
           userId,
           status: { in: [EnrollmentStatus.active, EnrollmentStatus.completed] },
         },
-        include: {
+        select: {
+          userId: true,
+          courseId: true,
           course: {
             select: {
               id: true,
               name: true,
               title: true,
-              code: true,
-              description: true,
-              difficulty: true,
-              status: true,
-              categoryId: true,
-              createdById: true,
               estimatedHours: true,
-              tags: true,
-              rating: true,
-              price: true,
-              enrollmentCount: true,
-              isFeatured: true,
-              createdAt: true,
-              updatedAt: true,
             },
           },
         },
       });
 
-      const progressItems = await Promise.all(
-        enrollments.map(async (e) => {
-          const analytics = e.course
-            ? await this.calculateCourseProgress(userId, e.courseId)
-            : null;
+      const latestAccess = await this.getLatestCourseAccess(
+        userId,
+        enrollments.map((enrollment) => enrollment.courseId),
+      );
+      const progressResults = await Promise.allSettled(
+        enrollments.map((enrollment) =>
+          enrollment.course
+            ? this.calculateCourseProgress(userId, enrollment.courseId)
+            : Promise.resolve(undefined),
+        ),
+      );
+      const progressItems = enrollments.map((enrollment, index) => {
+          const progressResult = progressResults[index];
+          if (progressResult.status === 'rejected') {
+            this.logger.warn('Course progress calculation failed', {
+              courseId: enrollment.courseId,
+              error: getErrorMessage(progressResult.reason),
+            });
+          }
+          const analytics =
+            progressResult.status === 'fulfilled'
+              ? progressResult.value
+              : undefined;
           const hasProgress =
             typeof analytics?.percentage === 'number' &&
             Number.isFinite(analytics.percentage);
           return {
-            id: e.courseId,
-            userId: e.userId,
-            courseId: e.courseId,
-            title: e.course?.title || e.course?.name || undefined,
-            courseName: e.course?.name || e.course?.title || undefined,
+            id: enrollment.courseId,
+            userId: enrollment.userId,
+            courseId: enrollment.courseId,
+            title: enrollment.course?.title || enrollment.course?.name || undefined,
+            courseName: enrollment.course?.name || enrollment.course?.title || undefined,
             status: hasProgress
               ? getProgressStatus(analytics.percentage)
               : undefined,
+            progressState: hasProgress ? 'available' as const : 'unavailable' as const,
             progressPercentage: hasProgress
               ? Math.round(analytics.percentage)
               : null,
@@ -1256,15 +1355,20 @@ export class ProgressService {
                 ? analytics.completedUnits
                 : null,
             timeSpent: null,
-            lastAccessedAt: e.enrolledAt,
+            lastAccessedAt:
+              latestAccess.timestamps.get(enrollment.courseId) ?? null,
+            lastAccessedAtState: !latestAccess.available
+              ? 'unavailable' as const
+              : latestAccess.timestamps.has(enrollment.courseId)
+                ? 'available' as const
+                : 'empty' as const,
             totalUnits:
               hasProgress && Number.isFinite(analytics.totalUnits)
                 ? analytics.totalUnits
                 : null,
-            estimatedHours: e.course?.estimatedHours ?? null,
+            estimatedHours: enrollment.course?.estimatedHours ?? null,
           };
-        }),
-      );
+        });
 
       return progressItems;
     } catch (error) {
@@ -1275,45 +1379,54 @@ export class ProgressService {
 
   async getAssessmentTrends(
     userId: string,
+    rangeDays: 30 | 90 | 365 = 365,
+    courseId?: string,
   ): Promise<Array<{ month: string; averagePercentage: number; attemptCount: number }>> {
-    const attempts = await this.prisma.quizAttempt.findMany({
-      where: { userId, completedAt: { not: null } },
-      select: { completedAt: true, percentage: true },
-      orderBy: { completedAt: 'asc' },
-    });
-    const monthlyAttempts = new Map<
-      string,
-      { totalPercentage: number; attemptCount: number }
-    >();
-
-    for (const attempt of attempts) {
-      const completedAt = attempt.completedAt;
-      if (!(completedAt instanceof Date) || !Number.isFinite(completedAt.getTime())) {
-        continue;
-      }
-      if (
-        typeof attempt.percentage !== 'number' ||
-        !Number.isFinite(attempt.percentage) ||
-        attempt.percentage < 0 ||
-        attempt.percentage > 100
-      ) {
-        continue;
-      }
-
-      const month = completedAt.toISOString().slice(0, 7);
-      const bucket = monthlyAttempts.get(month) ?? {
-        totalPercentage: 0,
-        attemptCount: 0,
-      };
-      bucket.totalPercentage += attempt.percentage;
-      bucket.attemptCount += 1;
-      monthlyAttempts.set(month, bucket);
+    if (![30, 90, 365].includes(rangeDays)) {
+      throw new BadRequestException(
+        'Assessment trend range must be 30, 90, or 365 days.',
+      );
     }
 
-    return Array.from(monthlyAttempts, ([month, bucket]) => ({
-      month,
-      averagePercentage: bucket.totalPercentage / bucket.attemptCount,
-      attemptCount: bucket.attemptCount,
+    const endAt = new Date();
+    const startAt = new Date(endAt);
+    startAt.setUTCDate(startAt.getUTCDate() - rangeDays);
+    const courseFilter = courseId
+      ? Prisma.sql`AND COALESCE(quiz_unit."course_id", topic_unit."course_id") = ${courseId}`
+      : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        month: Date | string;
+        averagePercentage: number;
+        attemptCount: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        date_trunc('month', attempt."completed_at") AS "month",
+        AVG(attempt."percentage")::double precision AS "averagePercentage",
+        COUNT(*)::integer AS "attemptCount"
+      FROM "quiz_attempts" AS attempt
+      JOIN "quizzes" AS quiz ON quiz."id" = attempt."quiz_id"
+      LEFT JOIN "units" AS quiz_unit ON quiz_unit."id" = quiz."unit_id"
+      LEFT JOIN "topics" AS quiz_topic ON quiz_topic."id" = quiz."topic_id"
+      LEFT JOIN "units" AS topic_unit ON topic_unit."id" = quiz_topic."unit_id"
+      WHERE attempt."user_id" = ${userId}
+        AND attempt."completed_at" >= ${startAt}
+        AND attempt."completed_at" < ${endAt}
+        AND attempt."completed_at" IS NOT NULL
+        AND attempt."percentage" BETWEEN 0 AND 100
+        ${courseFilter}
+      GROUP BY date_trunc('month', attempt."completed_at")
+      ORDER BY "month" ASC
+    `);
+
+    return rows.map((row) => ({
+      month:
+        (row.month instanceof Date ? row.month : new Date(row.month))
+          .toISOString()
+          .slice(0, 7),
+      averagePercentage: Number(row.averagePercentage),
+      attemptCount: Number(row.attemptCount),
     }));
   }
 

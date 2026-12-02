@@ -144,17 +144,28 @@ const MedicalEducationDashboard = () => {
     lastActivity?: string | null;
   };
 
-  const stats: StatsShape = ((data.stats as StatsShape) || {
-    overallProgress: 0,
-    coursesCompleted: 0,
-    totalCourses: 0,
-    averageScore: 0,
-    streak: 0,
-    quizzesCompleted: 0,
-    studyHours: 0,
-    studyHoursChange: 0,
-    lastActivity: null,
-  });
+  const stats: StatsShape =
+    data.stats &&
+    typeof data.stats === 'object' &&
+    !Array.isArray(data.stats)
+      ? (data.stats as StatsShape)
+      : {};
+  const streakValue =
+    data.sectionStates?.streaks === 'empty'
+      ? 0
+      : data.sectionStates?.streaks === 'unavailable' ||
+          typeof stats.streak !== 'number' ||
+          !Number.isFinite(stats.streak)
+        ? null
+        : stats.streak;
+  const studyHoursValue =
+    data.sectionStates?.studyTime === 'empty'
+      ? 0
+      : data.sectionStates?.studyTime === 'unavailable' ||
+          typeof stats.studyHours !== 'number' ||
+          !Number.isFinite(stats.studyHours)
+        ? null
+        : stats.studyHours;
 
   const assessmentScoresByMonth = (performanceSummary?.learningTrends || []).reduce<
     Record<string, { year: number; month: number; total: number; count: number }>
@@ -187,7 +198,11 @@ const MedicalEducationDashboard = () => {
     ? trendPoints.length > 0
     : trendPoints.some(point => point.value > 0);
   const hasFlashcardActivity = Boolean(
-    data.flashcards?.due || data.flashcards?.mastered || data.flashcards?.notMastered,
+    data.flashcards?.status === 'unavailable' ||
+      data.flashcards?.status === 'partial' ||
+      data.flashcards?.due ||
+      data.flashcards?.mastered ||
+      data.flashcards?.notMastered,
   );
   const enrolledCourses = data.courseData?.filter(
     course => course.progressPercentage === null || course.progressPercentage < 100,
@@ -417,18 +432,18 @@ const MedicalEducationDashboard = () => {
               <div className="mt-5 grid grid-cols-2 divide-x divide-border dark:divide-border">
                 <div className="pr-4">
                   <p className="text-3xl font-semibold tracking-tight text-foreground dark:text-foreground">
-                    {stats.streak || 0}
+                    {streakValue ?? 'Unavailable'}
                     <span className="ml-1 text-sm font-medium text-muted-foreground dark:text-muted-foreground">
-                      {(stats.streak || 0) === 1 ? 'day' : 'days'}
+                      {streakValue === null ? '' : streakValue === 1 ? 'day' : 'days'}
                     </span>
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">Current streak</p>
                 </div>
                 <div className="pl-4">
                   <p className="text-3xl font-semibold tracking-tight text-foreground dark:text-foreground">
-                    {stats.studyHours || 0}
+                    {studyHoursValue ?? 'Unavailable'}
                     <span className="ml-1 text-sm font-medium text-muted-foreground dark:text-muted-foreground">
-                      {(stats.studyHours || 0) === 1 ? 'hr' : 'hrs'}
+                      {studyHoursValue === null ? '' : studyHoursValue === 1 ? 'hr' : 'hrs'}
                     </span>
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground dark:text-muted-foreground">Study time</p>
@@ -545,6 +560,16 @@ const MedicalEducationDashboard = () => {
                     <h3 className="font-semibold text-foreground dark:text-foreground">Daily flashcards</h3>
                   </div>
                 </div>
+                {data.flashcards?.status === 'unavailable' && (
+                  <p className="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status">
+                    Flashcard statistics are unavailable. Open the flashcard workspace to retry.
+                  </p>
+                )}
+                {data.flashcards?.status === 'partial' && (
+                  <p className="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status">
+                    Some flashcard statistics are unavailable; missing values are shown as dashes.
+                  </p>
+                )}
                 <div className="grid grid-cols-3 divide-x divide-border rounded-xl bg-muted py-4 text-center">
                   <div>
                     <p className="text-xl font-semibold text-foreground dark:text-foreground">{data.flashcards?.due ?? '—'}</p>

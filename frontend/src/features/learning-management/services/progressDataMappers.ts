@@ -21,18 +21,22 @@ const isNonNegativeInteger = (value: unknown): value is number =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
-export const mapCanonicalActivity = (item: RawActivity): ProgressActivity => {
+export const mapCanonicalActivity = (
+  item: RawActivity,
+): ProgressActivity | null => {
   const details =
     typeof item.details === 'object' && item.details !== null ? item.details : undefined;
+  const id =
+    (typeof item.id === 'string' ? item.id : undefined) ??
+    (typeof item._id === 'string' ? item._id : undefined);
+  if (!id) return null;
+
   const association = (key: 'courseId' | 'unitId' | 'topicId'): string | undefined =>
     (typeof item[key] === 'string' ? item[key] : undefined) ??
     (typeof details?.[key] === 'string' ? details[key] : undefined);
 
   return {
-    id:
-      (typeof item.id === 'string' ? item.id : undefined) ??
-      (typeof item._id === 'string' ? item._id : undefined) ??
-      `${Math.random().toString(36).slice(2)}${Date.now()}`,
+    id,
     type:
       (typeof item.type === 'string' ? item.type : undefined) ??
       (typeof item.kind === 'string' ? item.kind : undefined) ??
@@ -239,9 +243,25 @@ export const mapCourseProgressData = (
             : 'Course title unavailable',
       progressPercentage,
       completed: progressPercentage === null ? null : progressPercentage >= 100,
+      progressState:
+        candidate.progressState === 'unavailable' || progressPercentage === null
+          ? 'unavailable'
+          : 'available',
       estimatedHours,
       lastAccessedAt:
-        typeof candidate.lastAccessedAt === 'string' ? candidate.lastAccessedAt : undefined,
+        typeof candidate.lastAccessedAt === 'string' &&
+        Number.isFinite(Date.parse(candidate.lastAccessedAt))
+          ? candidate.lastAccessedAt
+          : null,
+      lastAccessedAtState:
+        candidate.lastAccessedAtState === 'empty'
+          ? 'empty'
+          : candidate.lastAccessedAtState === 'unavailable'
+            ? 'unavailable'
+            : typeof candidate.lastAccessedAt === 'string' &&
+                Number.isFinite(Date.parse(candidate.lastAccessedAt))
+              ? 'available'
+              : 'unavailable',
     });
   }
 

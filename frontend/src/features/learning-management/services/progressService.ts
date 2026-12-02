@@ -114,14 +114,6 @@ const getClientTimestamp = (): number => Date.now();
 const asString = (value: unknown, fallback: string): string =>
   typeof value === 'string' ? value : fallback;
 
-const asNumber = (value: unknown): number | undefined =>
-  typeof value === 'number' ? value : undefined;
-
-const asRecord = (value: unknown): UnknownRecord | undefined =>
-  typeof value === 'object' && value !== null ? (value as UnknownRecord) : undefined;
-
-const generateId = (): string => `${Math.random().toString(36).slice(2)}${Date.now()}`;
-
 interface DashboardApiResponse {
   status?: ProgressDashboardStatus;
   sectionStates?: Partial<Record<ProgressSection, ProgressSectionState>>;
@@ -138,6 +130,11 @@ interface DashboardApiResponse {
   deadlines?: UnknownRecord[];
   dueReviews?: UnknownRecord[];
   enrolledUnits?: UnknownRecord[];
+}
+
+export interface ProgressDashboardFilters {
+  rangeDays: 30 | 90 | 365;
+  courseId?: string;
 }
 
 const progressService = {
@@ -168,66 +165,6 @@ const progressService = {
     }
   },
 
-  async getRecentActivities(): Promise<ProgressActivity[]> {
-    try {
-      const response = await api.get<RawActivity[]>('/progress/activities');
-      const raw = response.data;
-      const normalize = (item: RawActivity): ProgressActivity => {
-        // Accept multiple backend shapes and normalize to the frontend ProgressActivity type
-        const date =
-          asString(item.date, '') ||
-          asString(item.createdAt, '') ||
-          asString(item.timestamp, '') ||
-          '';
-        const title =
-          asString(item.title, '') ||
-          asString(item.name, '') ||
-          asString(item.description, '') ||
-          'Activity';
-        const type = asString(item.type, '') || asString(item.kind, '') || 'activity';
-        // duration might be in minutes or seconds or nested
-        let durationMinutes: number | undefined = undefined;
-        if (typeof item.durationMinutes === 'number') durationMinutes = item.durationMinutes;
-        else if (typeof item.duration === 'number') durationMinutes = item.duration;
-        else {
-          const session = asRecord(item.session);
-          const metadata = asRecord(item.metadata);
-          const sessionDuration = session ? asNumber(session.duration) : undefined;
-          const metadataDuration = metadata ? asNumber(metadata.duration) : undefined;
-          durationMinutes = sessionDuration ?? metadataDuration;
-        }
-        // if duration looks like seconds and large, try normalize to minutes
-        if (typeof durationMinutes === 'number' && durationMinutes > 1000) {
-          durationMinutes = Math.round(durationMinutes / 60);
-        }
-
-        let score: number | undefined = undefined;
-        if (typeof item.score === 'number') score = item.score;
-        else {
-          const session = asRecord(item.session);
-          const metadata = asRecord(item.metadata);
-          const sessionScore = session ? asNumber(session.score) : undefined;
-          const metadataScore = metadata ? asNumber(metadata.score) : undefined;
-          score = sessionScore ?? metadataScore;
-        }
-
-        return {
-          id: asString(item.id, '') || asString(item._id, '') || generateId(),
-          type,
-          title,
-          date,
-          durationMinutes,
-          score,
-        } as ProgressActivity;
-      };
-
-      return Array.isArray(raw) ? raw.map(normalize) : [];
-    } catch (error) {
-      console.error('Error fetching recent activities:', formatError(error));
-      throw error;
-    }
-  },
-
   async getAchievements(): Promise<Achievement[]> {
     try {
       const response = await api.get<Achievement[]>('/progress/achievements');
@@ -238,11 +175,18 @@ const progressService = {
     }
   },
 
-  async getAllProgressData(userId: string): Promise<ProgressData> {
+  async getAllProgressData(
+    userId: string,
+    filters: ProgressDashboardFilters = { rangeDays: 365 },
+  ): Promise<ProgressData> {
     try {
-      void userId;
       const [progressResult, masteryResult, flashcardResult] = await Promise.allSettled([
-        api.get<DashboardApiResponse>('/progress/dashboard/me'),
+        api.get<DashboardApiResponse>('/progress/dashboard/me', {
+          params: {
+            rangeDays: filters.rangeDays,
+            ...(filters.courseId ? { courseId: filters.courseId } : {}),
+          },
+        }),
         api.get<MasteryTopic[]>('/blueprint/mastery/me'),
         flashcardApi.getCardStats(userId),
       ]);
@@ -344,9 +288,21 @@ const progressService = {
       const enrolledUnitsRaw: UnknownRecord[] = Array.isArray(enrolledUnitsRes)
         ? (enrolledUnitsRes as UnknownRecord[])
         : [];
-      const recentActivities = Array.isArray(activitiesData)
-        ? activitiesData.map(activity => mapCanonicalActivity(activity as RawActivity))
+      const rawActivities = Array.isArray(activitiesData)
+        ? (activitiesData as RawActivity[])
         : [];
+      const mappedActivities = rawActivities
+        .map(mapCanonicalActivity)
+        .filter((activity): activity is ProgressActivity => activity !== null);
+      const invalidActivityCount = rawActivities.length - mappedActivities.length;
+      const activityState =
+        invalidActivityCount > 0
+          ? mappedActivities.length > 0
+            ? 'partial'
+            : 'unavailable'
+          : Array.isArray(activitiesData)
+            ? inferSectionState('activities', activitiesData)
+            : 'unavailable';
       const achievements = Array.isArray(achievementsData)
         ? (achievementsData as Achievement[])
         : [];
@@ -368,7 +324,7 @@ const progressService = {
             ? 'partial'
             : courseMapping.state,
         enrolledUnits: inferSectionState('enrolledUnits', enrolledUnitsRes, 'enrolled units'),
-        activities: inferSectionState('activities', activitiesData),
+        activities: activityState,
         assessmentTrends: backendUnavailable.has('assessmentTrends')
           ? 'unavailable'
           : assessmentTrendMapping.state,
@@ -389,9 +345,11 @@ const progressService = {
         mastery:
           masteryResult.status === 'rejected'
             ? 'unavailable'
-            : mastery.length > 0
-              ? 'available'
-              : 'empty',
+            : mastery.length === 0
+              ? 'empty'
+              : mastery.some(topic => topic.dataQuality === 'partial')
+                ? 'partial'
+                : 'available',
         flashcards:
           flashcardStats.status,
       };
@@ -463,9 +421,7 @@ const progressService = {
         streak,
         lastActivity: streak === undefined ? undefined : streaksRes?.lastActivityDate ?? null,
         courseProgress,
-        recentActivities: Array.isArray(recentActivities)
-          ? (recentActivities as unknown as ProgressActivity[])
-          : [],
+        recentActivities: mappedActivities,
         recentActivity: [],
         achievements: Array.isArray(achievements) ? achievements : [],
         upcomingDeadlines: Array.isArray(deadlines)
