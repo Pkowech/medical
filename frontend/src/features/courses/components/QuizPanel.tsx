@@ -537,13 +537,25 @@ export const QuizPanel = ({
           console.warn('Quiz passed, but topic data could not be refreshed:', error);
         }
       }
+      const activityType =
+        scope === 'topic'
+          ? 'Topic Mastery Quiz'
+          : scope === 'assessment'
+            ? 'Assessment Quiz'
+            : 'Unit Quiz';
+      const activityContext =
+        scope === 'topic'
+          ? 'Topic'
+          : scope === 'assessment'
+            ? 'Assessment'
+            : 'Unit';
       trackAction(
         XAPI_VERBS.COMPLETED,
         {
           id: `${URLS.BASE}/quizzes/${lessonId || 'general'}`,
           definition: {
             name: {
-              'en-US': `${scope === 'topic' ? 'Topic Mastery Quiz'               : scope === 'assessment' ? 'Assessment Quiz' : 'Unit Quiz'}: ${lessonTitle || (scope === 'topic' ? 'Topic' : scope === 'assessment' ? 'Assessment' : 'Unit')}`,
+              'en-US': `${activityType}: ${lessonTitle || activityContext}`,
             },
             type: 'http://adlnet.gov/expapi/activities/assessment',
           },

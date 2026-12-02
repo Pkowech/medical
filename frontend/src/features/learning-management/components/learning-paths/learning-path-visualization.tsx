@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { apiService } from '@/features/auth/services/apiClient';
 import {
   CheckCircle,
   Circle,
@@ -15,19 +14,15 @@ import {
   Award,
   Clock,
   Users,
-  ChevronLeft,
-  ChevronRight,
   Plus,
   Target,
   Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  LearningPath, 
   LearningPathProgress, 
   PathPhase, 
   PathModule, 
-  Milestone, 
   PhaseProgress, 
   ModuleProgress 
 } from '@/shared/types/learningInterface';
@@ -35,7 +30,6 @@ import { cn } from '@/lib/utils/cn';
 
 import { useLearningPath } from '../../hooks/useLearningPath';
 import {
-  unwrapApiPayload,
   toDisplayString,
   normalizeJsonArray,
 } from '@/shared/utils/apiHelpers';

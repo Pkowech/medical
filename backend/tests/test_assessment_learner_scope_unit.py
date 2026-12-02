@@ -98,6 +98,40 @@ service.quizService = { getPublicQuestionWhere: () => ({}) };
     )
 
 
+def test_past_paper_duration_is_carried_into_the_timed_attempt():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
+const service = Object.create(QuizAttemptService.prototype);
+const startedAt = new Date('2026-12-01T10:00:00.000Z');
+const result = service.toQuizAttemptStart(
+  {
+    id: 'attempt-1',
+    userId: 'learner-1',
+    startedAt,
+    completedAt: null,
+    answers: [],
+    questionSnapshot: null,
+  },
+  {
+    id: 'paper-quiz',
+    unitId: 'unit-1',
+    timeLimit: 90,
+    showResults: true,
+    topicPracticeForId: null,
+  },
+  'learner-1',
+  'paper-quiz',
+);
+
+assert.equal(result.timeLimit, 90);
+assert.equal(result.expiresAt.toISOString(), '2026-12-01T11:30:00.000Z');
+"""
+    )
+
+
 def test_learning_path_progress_does_not_initialize_disabled_case_modules():
     run_typescript(
         r"""

@@ -23,6 +23,10 @@ def test_published_paper_filter_and_topic_deduplication_are_preserved():
     assert "{ examPaper: null }" in quiz
     assert "{ examPaper: { is: { status: 'published' } } }" in quiz
     assert "questionById.set(question.id, question)" in topic_quiz
+    paper_service = (
+        ROOT / "backend/src/modules/education/assessment/services/exam-paper.service.ts"
+    ).read_text()
+    assert "timeLimit: paper.durationMinutes ?? paper.quiz.timeLimit" in paper_service
 
 
 def test_published_papers_cannot_be_edited_and_withdrawal_is_state_guarded():

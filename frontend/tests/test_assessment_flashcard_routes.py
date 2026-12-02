@@ -15,6 +15,25 @@ def test_past_paper_uses_assessment_runner_and_paper_duration():
     assert "returnTo=${encodeURIComponent('/past-papers')}" in papers
 
 
+def test_assessment_history_keeps_topic_and_path_context_for_returns_and_retakes():
+    dashboard = read_frontend("src/features/assessment/components/assessment-dashboard.tsx")
+    backend = (
+        ROOT.parent
+        / "backend/src/modules/ai-analytics/services/assessment-analytics.service.ts"
+    ).read_text(encoding="utf-8")
+    rust_history = (
+        ROOT.parent
+        / "rust_analytics/src/modules/analytics/engagement/quiz_history.rs"
+    ).read_text(encoding="utf-8")
+    assert "Topic practice · ${item.topicTitle || item.topicId}" in dashboard
+    assert "&panel=quiz" in dashboard
+    assert "Learning path assessment · ${item.learningPathTitle}" in dashboard
+    assert "returnTo=${encodeURIComponent('/assessment?tab=history')}" in dashboard
+    assert "topicTitle: attempt.topicTitle" in backend
+    assert "COALESCE(q.topic_practice_for_id, q.topic_id, '') AS topic_id" in rust_history
+    assert "paperTitle: attempt.paperTitle" in backend
+
+
 def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     decks = read_frontend("src/app/(app)/flashcards/page.tsx")
     assert "key={`${deck.courseId}:${deck.unitId}`}" in decks
@@ -38,8 +57,20 @@ def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
     assert "min-h-11 px-3 py-1.5" in dashboard
     assert "min-h-11 min-w-11" in dashboard
     assert "min-h-11 shrink-0" in goals
-    assert assessments.count("min-h-11 gap-2") == 3
+    assert assessments.count("min-h-11 gap-2") == 4
     assert "min-h-11 text-xs sm:min-h-0 sm:h-8" in assessments
+    assert "min-h-11 w-full gap-2" in assessments
+    assert "size=\"sm\" className=\"min-h-11\" asChild" in assessments
+    progress_cards = read_frontend(
+        "src/features/learning-management/components/progress/FlashcardStatsCard.tsx"
+    )
+    assert "inline-flex min-h-11 items-center" in progress_cards
+    paths = read_frontend(
+        "src/features/learning-management/components/learning-paths/learning-path-interface.tsx"
+    )
+    assert "inline-flex min-h-11 items-center justify-center gap-2 rounded-full" in paths
+    assert "min-h-11 w-full rounded-xl" in paths
+    assert "inline-flex min-h-11 items-center px-2" in paths
 
 
 def test_clinical_case_routes_and_search_navigation_are_disabled():

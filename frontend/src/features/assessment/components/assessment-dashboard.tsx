@@ -20,6 +20,7 @@ import {
   Layers,
   BarChart3,
   Calendar,
+  FileText,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
@@ -303,6 +304,41 @@ export function AssessmentDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <section
+        aria-labelledby="assessment-start-heading"
+        className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-6"
+      >
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">Your next step</p>
+          <h2 id="assessment-start-heading" className="text-lg font-bold text-foreground">
+            Where would you like to start?
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Choose an assessment for your course or practice with a past paper.
+          </p>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <Button asChild className="min-h-11 w-full justify-between">
+            <Link href="#available-assessments">
+              <span className="inline-flex items-center gap-2">
+                <BookOpen aria-hidden="true" className="h-4 w-4" />
+                Browse course assessments
+              </span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11 w-full justify-between">
+            <Link href="/past-papers">
+              <span className="inline-flex items-center gap-2">
+                <FileText aria-hidden="true" className="h-4 w-4" />
+                Browse past papers
+              </span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      </section>
+
       {/* Top Academic Summary Cards */}
       <section aria-label="Assessment overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
@@ -407,7 +443,7 @@ export function AssessmentDashboard() {
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
-              <Button onClick={() => setIsAdaptiveActive(true)} className="bg-blue-600 hover:bg-blue-700 text-white gap-2 shadow-sm">
+              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 gap-2 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
                 <Brain className="h-4 w-4" />
                 Start Adaptive Diagnostic
               </Button>
@@ -434,7 +470,7 @@ export function AssessmentDashboard() {
         </TabsList>
 
         {/* Tab 1: Available Assessments */}
-        <TabsContent value="assessments" className="space-y-5">
+        <TabsContent value="assessments" id="available-assessments" className="scroll-mt-6 space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">
@@ -523,13 +559,14 @@ export function AssessmentDashboard() {
                       : 'There are no assessments linked to your active courses or learning paths that match your field yet. Search by topic, course, or specialty to find another assessment.'}
                 </p>
                 {assessmentError && !isExplicitSearch && (
-                  <Button variant="outline" onClick={() => void refreshAssessments()}>
+                  <Button variant="outline" className="min-h-11" onClick={() => void refreshAssessments()}>
                     Retry loading assessments
                   </Button>
                 )}
                 {currentSearchResult?.error && (
                   <Button
                     variant="outline"
+                    className="min-h-11"
                     onClick={() => {
                       setSearchResult(null);
                       setSearchRetryKey(value => value + 1);
@@ -540,6 +577,7 @@ export function AssessmentDashboard() {
                 )}
                 <Button
                   variant="outline"
+                  className="min-h-11"
                   onClick={() => {
                     setSearchQuery('');
                     setSearchResult(null);
@@ -605,7 +643,7 @@ export function AssessmentDashboard() {
                     {assessment.type === 'adaptive' ? (
                       <Button
                         onClick={() => setIsAdaptiveActive(true)}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white gap-2"
+                        className="min-h-11 w-full gap-2 bg-blue-600 text-white hover:bg-blue-700"
                       >
                         <Sparkles className="h-4 w-4" />
                         Start Adaptive Session
@@ -613,7 +651,7 @@ export function AssessmentDashboard() {
                     ) : (
                       <Button
                         asChild
-                        className="w-full gap-2"
+                        className="min-h-11 w-full gap-2"
                       >
                         <Link
                           href={`/assessment/${encodeURIComponent(assessment.id)}?title=${encodeURIComponent(assessment.title)}&returnTo=${encodeURIComponent(assessment.isPastPaper ? '/past-papers' : '/assessment')}`}
@@ -674,7 +712,7 @@ export function AssessmentDashboard() {
               {historyError ? (
                 <div className="py-4 text-sm text-muted-foreground" role="status">
                   <p>Assessment history couldn’t be loaded.</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void refreshAssessments()}>
+                  <Button variant="outline" size="sm" className="mt-3 min-h-11" onClick={() => void refreshAssessments()}>
                     Try again
                   </Button>
                 </div>
@@ -729,7 +767,7 @@ export function AssessmentDashboard() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {item.topicId && item.courseId && item.unitId && (
-                          <Button variant="outline" size="sm" asChild>
+                          <Button variant="outline" size="sm" className="min-h-11" asChild>
                             <Link
                               href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}`}
                             >
@@ -738,14 +776,14 @@ export function AssessmentDashboard() {
                           </Button>
                         )}
                         {!item.topicId && item.unitId && !item.isPastPaper && item.resultsAvailable !== false && (
-                          <Button size="sm" asChild>
+                          <Button size="sm" className="min-h-11" asChild>
                             <Link href={`/quiz/results?unitId=${encodeURIComponent(item.unitId)}`}>
                               Unit results
                             </Link>
                           </Button>
                         )}
                         {item.topicId && item.courseId && item.unitId ? (
-                          <Button size="sm" asChild>
+                          <Button size="sm" className="min-h-11" asChild>
                             <Link
                               href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}&panel=quiz`}
                             >
@@ -754,7 +792,7 @@ export function AssessmentDashboard() {
                             </Link>
                           </Button>
                         ) : (
-                          <Button size="sm" asChild>
+                          <Button size="sm" className="min-h-11" asChild>
                             <Link
                               href={`/assessment/${encodeURIComponent(item.quizId)}?title=${encodeURIComponent(item.paperTitle || item.quizTitle)}&returnTo=${encodeURIComponent('/assessment?tab=history')}`}
                             >

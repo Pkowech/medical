@@ -183,7 +183,7 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
           {!isEnrolled ? (
             <button
               onClick={e => { e.stopPropagation(); onEnroll(path.id); }}
-              className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold transition-all shadow-sm shadow-indigo-500/20"
+              className="min-h-11 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all hover:bg-indigo-700 active:scale-[0.98]"
             >
               Enroll in Path
             </button>
@@ -192,20 +192,20 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
               <div className="flex gap-2">
                 <button
                   onClick={e => { e.stopPropagation(); onNavigate(path.id); }}
-                  className="flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 border border-border text-foreground hover:bg-muted transition-colors"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                 >
                   <BookOpen className="w-3.5 h-3.5" /> Courses
                 </button>
                 <button
                   onClick={e => { e.stopPropagation(); onSchedule(); }}
-                  className="flex-1 h-9 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 border border-border text-foreground hover:bg-muted transition-colors"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                 >
                   <Calendar className="w-3.5 h-3.5" /> Schedule
                 </button>
               </div>
               <button
                 onClick={e => { e.stopPropagation(); onNavigate(path.id); }}
-                className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm shadow-indigo-500/20"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all hover:bg-indigo-700 active:scale-[0.98]"
               >
                 <Zap className="w-4 h-4" /> Resume Learning
               </button>
@@ -525,7 +525,7 @@ export const LearningPathInterface: React.FC = () => {
                     }
                   }}
                   className={cn(
-                    'inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors',
+                    'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors',
                     selected
                       ? 'bg-background text-indigo-700 shadow-sm dark:bg-card dark:text-indigo-300'
                       : 'text-muted-foreground hover:text-foreground',
@@ -557,7 +557,7 @@ export const LearningPathInterface: React.FC = () => {
                   setSearchTerm('');
                 }}
                 aria-label="Clear search"
-                className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
               </button>
@@ -590,7 +590,7 @@ export const LearningPathInterface: React.FC = () => {
                   setSearchInput('');
                   setSearchTerm('');
                 }}
-                className="font-medium text-indigo-600 underline-offset-4 hover:underline dark:text-indigo-300"
+                className="inline-flex min-h-11 items-center font-medium text-indigo-600 underline-offset-4 hover:underline dark:text-indigo-300"
               >
                 Clear search
               </button>
@@ -636,7 +636,7 @@ export const LearningPathInterface: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('discover')}
-                    className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-700 px-5 font-semibold text-white transition-colors hover:bg-indigo-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                    className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-5 font-semibold text-white transition-colors hover:bg-indigo-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                   >
                     Explore Pathways
                     <TrendingUp aria-hidden="true" className="h-4 w-4" />
@@ -653,7 +653,7 @@ export const LearningPathInterface: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveTab('discover')}
-                      className="text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                      className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                     >
                       View all
                     </button>
