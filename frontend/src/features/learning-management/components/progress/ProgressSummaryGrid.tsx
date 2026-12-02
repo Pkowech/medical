@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, Clock, Target, Trophy } from 'lucide-react';
+import { BookOpen, Clock, Trophy } from 'lucide-react';
 import { Card, CardContent } from '@/shared/components/ui/card';
 import { StatCard } from '@/shared/components/ui/StatCard';
 import type { ProgressData } from '@/shared/types/progressInterface';
@@ -7,13 +7,11 @@ import type { ProgressDashboardViewModel } from '@/features/learning-management/
 export default function ProgressSummaryGrid({
   progressData,
   viewModel,
-  rangeDays,
   courseScoped,
   onRefresh,
 }: {
   progressData?: ProgressData;
   viewModel: ProgressDashboardViewModel;
-  rangeDays: 30 | 90 | 365;
   courseScoped: boolean;
   onRefresh: () => void;
 }) {
@@ -36,37 +34,13 @@ export default function ProgressSummaryGrid({
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-        <StatCard
-          icon={Target}
-          title={courseScoped ? 'Course Progress' : 'Weighted Course Progress'}
-          value={viewModel.courseProgressValue}
-          subtitle={viewModel.courseProgressSubtitle}
-          colorClass="bg-indigo-600"
-        />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           icon={BookOpen}
           title="Published topic coverage"
           value={viewModel.topicCoverageValue}
           subtitle="Completed topics in the currently published curriculum"
           colorClass="bg-teal-600"
-        />
-        <StatCard
-          icon={ClipboardCheck}
-          title="Assessment average"
-          value={
-            progressData?.sectionStates?.assessmentTrends === 'unavailable'
-              ? 'Unavailable'
-              : viewModel.assessmentAverage === null
-                ? 'No attempts'
-                : `${viewModel.assessmentAverage.toFixed(1)}%`
-          }
-          subtitle={
-            viewModel.assessmentAverage === null
-              ? `Completed attempts · last ${rangeDays} days`
-              : `${viewModel.assessmentSampleCount} completed attempt${viewModel.assessmentSampleCount === 1 ? '' : 's'} · last ${rangeDays} days`
-          }
-          colorClass="bg-violet-600"
         />
         <StatCard
           icon={Clock}

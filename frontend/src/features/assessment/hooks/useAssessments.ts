@@ -22,28 +22,48 @@ export const useAssessments = () => {
   const [activeCourses, setActiveCourses] = useState<AssessmentCourseContext[]>([]);
   const [activePaths, setActivePaths] = useState<LearningPathProgress[]>([]);
   const [summary, setSummary] = useState<PerformanceData | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
   const [history, setHistory] = useState<AssessmentHistory['attempts']>([]);
   const [assessmentError, setAssessmentError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [contextError, setContextError] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      setSummary(await fetchUserAssessmentSummary());
+    } catch (error) {
+      console.error('Failed to load assessment summary:', error);
+      setSummary(null);
+      setSummaryError(
+        error instanceof Error
+          ? error.message
+          : 'Assessment analytics could not be loaded.',
+      );
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
+    const summaryPromise = loadSummary();
     const [
       assessmentsResult,
-      summaryResult,
       historyResult,
       coursesResult,
       pathsResult,
     ] =
       await Promise.allSettled([
         fetchAssessments(),
-        fetchUserAssessmentSummary(),
         fetchAssessmentHistory(),
         courseService.getEnrolledCourses({ status: 'active', page: 1, limit: 100 }),
         learningPathService.getMyProgress(),
       ]);
+    await summaryPromise;
 
     if (assessmentsResult.status === 'fulfilled') {
       setAssessments(assessmentsResult.value);
@@ -54,7 +74,6 @@ export const useAssessments = () => {
       setAssessmentError(true);
     }
 
-    setSummary(summaryResult.status === 'fulfilled' ? summaryResult.value : null);
     if (historyResult.status === 'fulfilled') {
       setHistory(historyResult.value);
       setHistoryError(false);
@@ -100,7 +119,7 @@ export const useAssessments = () => {
     setContextError(failedToLoadContext);
 
     setLoading(false);
-  }, []);
+  }, [loadSummary]);
 
   useEffect(() => {
     void loadData();
@@ -112,10 +131,13 @@ export const useAssessments = () => {
     activeCourses,
     activePaths,
     summary,
+    summaryError,
+    summaryLoading,
     history,
     historyError,
     contextError,
     loading,
     refreshAssessments: loadData,
+    retrySummary: loadSummary,
   };
 };

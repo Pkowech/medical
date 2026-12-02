@@ -328,23 +328,6 @@ const MedicalEducationDashboard = () => {
     return `${diffDays}d ago`;
   };
 
-  const quickActions = [
-    {
-      label: 'Practice quiz',
-      description: 'Test what you know.',
-      action: 'Start a quiz',
-      icon: PlayCircle,
-      onClick: handlePracticeQuiz,
-    },
-    {
-      label: 'Study planner',
-      description: 'Organize your next study session.',
-      action: 'Open planner',
-      icon: Calendar,
-      onClick: () => router.push('/study-planner'),
-    },
-  ];
-
   return (
     <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background p-3 sm:p-4 md:p-6">
       <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4">
@@ -411,14 +394,32 @@ const MedicalEducationDashboard = () => {
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleContinueLearning}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-slate-950"
-                >
-                  {activeCourse ? 'Continue learning' : firstCourse ? 'Review a course' : 'Explore courses'}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handleContinueLearning}
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-slate-950 sm:w-auto"
+                  >
+                    {activeCourse ? 'Continue learning' : firstCourse ? 'Review a course' : 'Explore courses'}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePracticeQuiz}
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card/70 px-3 text-sm font-medium text-foreground transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      Practice quiz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => router.push('/study-planner')}
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card/70 px-3 text-sm font-medium text-foreground transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      Plan a session
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -518,35 +519,6 @@ const MedicalEducationDashboard = () => {
                 colorClass="bg-sky-600"
                 onClick={() => router.push('/progress')}
               />
-          </div>
-        </section>
-
-        <section aria-labelledby="dashboard-quick-actions" className="space-y-3">
-          <div>
-            <h2 id="dashboard-quick-actions" className="text-lg font-semibold text-foreground">
-              Continue learning
-            </h2>
-            <p className="text-sm text-muted-foreground">Jump back into a study activity or plan what comes next.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-2">
-            {quickActions.map(({ label, description, action, icon: Icon, onClick }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={onClick}
-                className="group flex min-h-36 flex-col rounded-xl border border-border bg-card/80 p-4 text-left shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card"
-              >
-                <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
-                  <Icon aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <span className="font-semibold text-foreground">{label}</span>
-                <span className="mt-1 flex-1 text-sm text-muted-foreground">{description}</span>
-                <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-blue-700 dark:text-blue-300">
-                  {action}
-                  <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </button>
-            ))}
           </div>
         </section>
 

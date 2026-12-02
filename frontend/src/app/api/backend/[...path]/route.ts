@@ -54,6 +54,13 @@ async function forward(request: NextRequest, path: string[]) {
     req: request,
     secret: process.env.NEXTAUTH_SECRET,
   });
+  const offlineOwnerId = request.headers.get('x-offline-user-id');
+  if (offlineOwnerId && (!token?.id || token.id !== offlineOwnerId)) {
+    return NextResponse.json(
+      { success: false, message: 'Queued work belongs to a different signed-in account.' },
+      { status: 403 },
+    );
+  }
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   const accept = request.headers.get('accept');

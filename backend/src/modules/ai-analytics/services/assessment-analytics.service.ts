@@ -29,6 +29,36 @@ import type {
 import { getErrorMessage } from '#common/utils/error.utils';
 
 const MASTERY_STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+function normalizeGrpcNumber(value: unknown, field: string): number {
+  let number: number;
+  if (typeof value === 'number') {
+    number = value;
+  } else if (typeof value === 'bigint' || typeof value === 'string') {
+    number = Number(value);
+  } else if (value && typeof value === 'object') {
+    const longValue = value as Record<string, unknown>;
+    if (typeof longValue.toNumber === 'function') {
+      number = (longValue.toNumber as () => number).call(value);
+    } else if (
+      typeof longValue.low === 'number' &&
+      typeof longValue.high === 'number'
+    ) {
+      const high = longValue.unsigned ? longValue.high >>> 0 : longValue.high;
+      number = high * 0x1_0000_0000 + (longValue.low >>> 0);
+    } else {
+      throw new TypeError(`Invalid numeric value received for ${field}`);
+    }
+  } else {
+    throw new TypeError(`Invalid numeric value received for ${field}`);
+  }
+
+  if (!Number.isFinite(number)) {
+    throw new TypeError(`Non-finite numeric value received for ${field}`);
+  }
+  return number;
+}
+
 import {
   ANALYTICS_CACHE_CONFIG,
   ANALYTICS_METRICS_CONFIG,
@@ -2131,10 +2161,16 @@ export class AssessmentAnalyticsService implements OnModuleInit {
       recentScores: response.recentScores,
       questionsAttempted: response.questionsAttempted,
       correctAnswers: response.correctAnswers,
-      timeTaken: response.timeTaken,
-      timeSpent: response.timeSpent,
-      timePerQuestion: response.timePerQuestion,
-      averageTimePerQuestion: response.averageTimePerQuestion,
+      timeTaken: normalizeGrpcNumber(response.timeTaken, 'timeTaken'),
+      timeSpent: normalizeGrpcNumber(response.timeSpent, 'timeSpent'),
+      timePerQuestion: normalizeGrpcNumber(
+        response.timePerQuestion,
+        'timePerQuestion',
+      ),
+      averageTimePerQuestion: normalizeGrpcNumber(
+        response.averageTimePerQuestion,
+        'averageTimePerQuestion',
+      ),
       weakAreas: response.weaknesses,
       progressTrend: response.progressTrend,
       difficultyBreakdown: Object.fromEntries(
@@ -2150,7 +2186,10 @@ export class AssessmentAnalyticsService implements OnModuleInit {
         percentage: category.score,
         score: category.score,
         questionsAnswered: category.questionsAnswered,
-        averageTime: category.averageTime,
+        averageTime: normalizeGrpcNumber(
+          category.averageTime,
+          'category.averageTime',
+        ),
         strengths: category.isStrength ? [category.category] : [],
         weaknesses: category.isWeakness ? [category.category] : [],
       })),
@@ -2177,7 +2216,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
   async getPerformanceAnalyticsForAssessment(
     userId: string,
     assessmentId?: string,
-  ): Promise<any> {
+  ): Promise<PerformanceAnalyticsDto> {
     await this.assertNoHiddenResults(userId, assessmentId);
     const cacheKey = this.getPerformanceAnalyticsCacheKey(userId, assessmentId);
     const cachedAnalytics =
@@ -2203,7 +2242,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     return `${ANALYTICS_CACHE_CONFIG.ASSESSMENT.PREDICTIONS(
       userId,
       assessmentId,
-    )}:v4`;
+    )}:v5`;
   }
 
   async invalidatePerformanceAnalyticsCache(

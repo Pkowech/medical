@@ -60,6 +60,27 @@ class SyncService {
     userId?: string,
     type?: SyncQueueItem['type']
   ): Promise<void> {
+    const storedUserId = useAuthStore.getState().user?.id || undefined;
+    const offlineUserId =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('medtrack-offline-user') || undefined
+        : undefined;
+    const sessionUserId =
+      typeof navigator !== 'undefined' && navigator.onLine
+        ? (await getSession())?.user?.id
+        : undefined;
+    if (sessionUserId && storedUserId && sessionUserId !== storedUserId) {
+      throw new Error('Your sign-in changed. Refresh before saving offline work.');
+    }
+    const authenticatedUserId = sessionUserId || storedUserId || offlineUserId;
+    const ownerId = userId || authenticatedUserId;
+    if (!ownerId) {
+      throw new Error('Sign in before saving work for offline sync.');
+    }
+    if (authenticatedUserId && authenticatedUserId !== ownerId) {
+      throw new Error('Offline work cannot be queued for a different signed-in account.');
+    }
+
     const normalizedUrl = this.normalizeUrl(url);
     if (!isOfflineQueueableRequest(method, normalizedUrl)) {
       throw new Error(
@@ -73,7 +94,7 @@ class SyncService {
     const item: SyncQueueItem = {
       id: id || studySessionMatch?.[1] || crypto.randomUUID(),
       type: type || (studySessionMatch ? 'study_session_end' : undefined),
-      userId,
+      userId: ownerId,
       url: normalizedUrl,
       method,
       headers,
@@ -238,8 +259,33 @@ class SyncService {
       // Optimization: Fetch session once at start of flush
       const session = await getSession();
       const sessionToken = session?.user?.accessToken;
+      const activeUserId = session?.user?.id || useAuthStore.getState().user?.id;
 
       for (const item of pendingItems) {
+        if (!item.userId) {
+          const lastError = 'This saved update has no account owner and was not sent.';
+          await db.put(SYNC_STORE_NAME, {
+            ...item,
+            status: 'failed',
+            lastError,
+            nextAttemptAt: undefined,
+          });
+          await this.updateOfflinePracticeAttempt(db, item, 'failed', lastError);
+          continue;
+        }
+        if (!activeUserId) {
+          await db.put(SYNC_STORE_NAME, {
+            ...item,
+            nextAttemptAt: Date.now() + 15_000,
+            lastError: 'Waiting for an authenticated session',
+          });
+          continue;
+        }
+        if (item.userId !== activeUserId) {
+          // Leave other accounts' work untouched; never replay it with this user's token.
+          continue;
+        }
+
         if (!isOfflineQueueableRequest(item.method, item.url)) {
           await db.put(SYNC_STORE_NAME, {
             ...item,
@@ -279,7 +325,7 @@ class SyncService {
           delete cleanHeaders['authorization'];
 
           const storeToken = useAuthStore.getState().user?.accessToken;
-          const token = storeToken || sessionToken;
+          const token = sessionToken || storeToken;
 
           if (!token) {
             await db.put(SYNC_STORE_NAME, {
@@ -293,6 +339,7 @@ class SyncService {
           const headers = {
             ...cleanHeaders,
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            'X-Offline-User-Id': item.userId,
             'X-Client-Timestamp': String(item.lastUpdated || item.createdAt),
             'X-Idempotency-Key': String(item.id),
             'Content-Type': 'application/json',

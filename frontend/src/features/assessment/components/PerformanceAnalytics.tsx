@@ -3,16 +3,18 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Progress } from '@/shared/components/ui/progress';
 import { Badge } from '@/shared/components/ui/badge';
+import Link from 'next/link';
+import { Button } from '@/shared/components/ui/button';
 import {
   TrendingUp,
   Target,
-  Clock,
   BookOpen,
   AlertTriangle,
   CheckCircle,
   BarChart3,
   Brain,
   Lightbulb,
+  ArrowRight,
 } from 'lucide-react';
 import {
   LineChart,
@@ -23,53 +25,26 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { HighRiskTopicsCard } from '@/features/analytics/components/HighRiskTopicsCard';
 import type { PerformanceData } from '@/shared/types/analyticsInterface';
 
 interface PerformanceAnalyticsProps {
-  userId: string;
   data: PerformanceData;
 }
 
-export function PerformanceAnalyticsContent({
-  userId,
-  data,
-}: PerformanceAnalyticsProps) {
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case 'high':
-        return 'bg-red-100 dark:bg-red-500/10 text-red-800 dark:text-red-400 border-red-200 dark:border-red-800/50';
-      case 'medium':
-        return 'bg-yellow-100 dark:bg-yellow-500/10 text-yellow-800 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800/50';
-      case 'low':
-        return 'bg-blue-100 dark:bg-blue-500/10 text-blue-800 dark:text-blue-400 border-blue-200 dark:border-blue-800/50';
-      default:
-        return 'bg-muted dark:bg-card text-muted-foreground dark:text-muted-foreground border-border dark:border-border';
-    }
-  };
-
-  const getPriorityIcon = (priority: string) => {
-    switch (priority) {
-      case 'high':
-        return <AlertTriangle className="h-4 w-4 text-red-500" />;
-      case 'medium':
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      case 'low':
-        return <BookOpen className="h-4 w-4 text-blue-500" />;
-      default:
-        return <BookOpen className="h-4 w-4 text-muted-foreground" />;
-    }
-  };
-
+export function PerformanceAnalyticsContent({ data }: PerformanceAnalyticsProps) {
   const getScoreColor = (score: number) => {
     if (score >= 80) return 'text-green-600 dark:text-green-400';
     if (score >= 60) return 'text-yellow-600 dark:text-yellow-400';
     return 'text-red-600 dark:text-red-400';
   };
 
-  const overallScore = data.totalAttempts !== 0 && typeof data.overallScore === 'number' && Number.isFinite(data.overallScore)
+  const overallScore = (data.totalAttempts ?? 0) > 0 && typeof data.overallScore === 'number' && Number.isFinite(data.overallScore)
     ? data.overallScore
     : null;
+  const learningTrends = data.learningTrends?.length
+    ? data.learningTrends
+    : Object.entries(data.progressTrend ?? {}).map(([date, score]) => ({ date, score }));
+  const weakAreas = [...new Set([...(data.weakAreas ?? []), ...(data.weaknesses ?? [])])];
 
   return (
     <div className="space-y-6">
@@ -102,11 +77,28 @@ export function PerformanceAnalyticsContent({
         </CardContent>
       </Card>
 
-      {/* High-Risk Topics (Spaced Repetition Analytics) */}
-      <HighRiskTopicsCard userId={userId} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-5 w-5 text-blue-500" />
+            Flashcard review
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            Review activity and flashcard focus areas are available in Progress.
+          </p>
+          <Button asChild variant="outline" className="min-h-11 w-full sm:w-auto">
+            <Link href="/progress">
+              Open Progress
+              <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Learning Trends */}
-      {(data.learningTrends?.length ?? 0) > 0 && (
+      {learningTrends.length > 0 && (
         <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border dark:border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-foreground dark:text-foreground">
@@ -117,7 +109,7 @@ export function PerformanceAnalyticsContent({
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.learningTrends}>
+                <LineChart data={learningTrends}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis
                     dataKey="date"
@@ -192,77 +184,44 @@ export function PerformanceAnalyticsContent({
         </CardContent>
       </Card>
 
-      {/* Knowledge Gaps */}
-      {(data.knowledgeGaps?.length ?? 0) > 0 && (
+      {weakAreas.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Brain className="h-5 w-5 text-orange-500" />
-              Knowledge Gaps
+              Assessment weak areas
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {data.knowledgeGaps?.map((gap, index) => (
-                <div
-                  key={index}
-                  className={`p-4 rounded-lg border ${getSeverityColor(gap.severity)}`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-medium">{gap.topic}</h4>
-                    <Badge className={getSeverityColor(gap.severity)}>
-                      {gap.severity} priority
-                    </Badge>
-                  </div>
-                  <ul className="text-sm space-y-1">
-                    {gap.recommendedActions.map((action, actionIndex) => (
-                      <li key={actionIndex} className="flex items-start gap-2">
-                        <span className="text-muted-foreground">•</span>
-                        <span>{action}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            <div className="flex flex-wrap gap-2">
+              {weakAreas.map((area) => (
+                <Badge key={area} variant="outline" className="min-h-8 max-w-full whitespace-normal text-left">
+                  <AlertTriangle aria-hidden="true" className="mr-1.5 h-3.5 w-3.5 shrink-0 text-orange-500" />
+                  {area}
+                </Badge>
               ))}
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* Study Recommendations */}
-      {(data.studyRecommendations?.length ?? 0) > 0 && (
+      {(data.recommendations?.length ?? 0) > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lightbulb className="h-5 w-5 text-yellow-500" />
-              Study Recommendations
+              Assessment recommendations
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {data.studyRecommendations?.map((rec, index) => (
-                <div key={index} className="p-4 border rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      {getPriorityIcon(rec.priority)}
-                      <h4 className="font-medium">{rec.topic}</h4>
-                    </div>
-                    <div className="text-sm text-muted-foreground">~{rec.estimatedStudyTime} min</div>
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Recommended resources:</p>
-                    <ul className="text-sm space-y-1">
-                      {rec.resources.map((resource, resourceIndex) => (
-                        <li key={resourceIndex} className="flex items-center gap-2">
-                          <BookOpen className="h-3 w-3 text-muted-foreground" />
-                          <span>{resource}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
+            <ul className="space-y-3">
+              {data.recommendations?.map((recommendation, index) => (
+                <li key={`${index}-${recommendation}`} className="flex items-start gap-3 text-sm">
+                  <Lightbulb aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-yellow-500" />
+                  <span>{recommendation}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           </CardContent>
         </Card>
       )}

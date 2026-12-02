@@ -106,11 +106,14 @@ export function AssessmentDashboard() {
     activeCourses,
     activePaths,
     summary,
+    summaryError,
+    summaryLoading,
     history,
     historyError,
     contextError,
     loading,
     refreshAssessments,
+    retrySummary,
   } = useAssessments();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -350,7 +353,7 @@ export function AssessmentDashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">
-              {loading ? '…' : overallScore !== null && Number.isFinite(overallScore) ? `${overallScore.toFixed(1)}%` : '—'}
+              {summaryLoading ? '…' : summaryError ? 'Unavailable' : overallScore !== null && Number.isFinite(overallScore) ? `${overallScore.toFixed(1)}%` : '—'}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Weighted average across completed tests</p>
           </CardContent>
@@ -373,7 +376,7 @@ export function AssessmentDashboard() {
             <Target className="h-4 w-4 text-purple-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-foreground">{loading ? '…' : summary ? questionsAttempted : '—'}</div>
+            <div className="text-2xl font-bold text-foreground">{summaryLoading ? '…' : summaryError ? 'Unavailable' : summary ? questionsAttempted : '—'}</div>
             <p className="text-xs text-muted-foreground mt-1">Clinical question items resolved</p>
           </CardContent>
         </Card>
@@ -695,8 +698,48 @@ export function AssessmentDashboard() {
 
         {/* Tab 2: Academic Analytics */}
         <TabsContent value="analytics" className="space-y-6">
-          {summary ? (
-            <PerformanceAnalyticsContent userId={session?.user?.id || ''} data={summary} />
+          {summaryLoading ? (
+            <Card>
+              <CardContent className="flex min-h-48 items-center justify-center p-6 text-sm text-muted-foreground" role="status">
+                Loading assessment analytics…
+              </CardContent>
+            </Card>
+          ) : summaryError ? (
+            <Card className="border-destructive/30">
+              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <div className="space-y-1">
+                  <h3 className="font-semibold text-foreground">Assessment analytics unavailable</h3>
+                  <p className="max-w-lg text-sm text-muted-foreground">{summaryError}</p>
+                </div>
+                <Button className="min-h-11" variant="outline" onClick={() => void retrySummary()}>
+                  <RotateCcw aria-hidden="true" className="mr-2 h-4 w-4" />
+                  Retry analytics
+                </Button>
+              </CardContent>
+            </Card>
+          ) : summary && (summary.totalAttempts ?? 0) === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <div className="space-y-1">
+                  <h3 className="font-semibold text-foreground">No assessment attempts yet</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Complete an assessment to see your scores, trends, and topics to focus on.
+                  </p>
+                </div>
+                <Button className="min-h-11" onClick={() => setActiveTab('assessments')}>
+                  Browse assessments
+                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
+                </Button>
+              </CardContent>
+            </Card>
+          ) : summary ? (
+            <PerformanceAnalyticsContent data={summary} />
           ) : (
             <Card className="border-dashed">
               <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">

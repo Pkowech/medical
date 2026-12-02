@@ -4,14 +4,12 @@ import type { ProgressData } from '@/shared/types/progressInterface';
 import FlashcardStatsCard from '@/features/learning-management/components/progress/FlashcardStatsCard';
 import ProgressCoursePortfolio from '@/features/learning-management/components/progress/ProgressCoursePortfolio';
 import ProgressDeadlines from '@/features/learning-management/components/progress/ProgressDeadlines';
-import ProgressNextAction from '@/features/learning-management/components/progress/ProgressNextAction';
 import ProgressSummaryGrid from '@/features/learning-management/components/progress/ProgressSummaryGrid';
 import type { ProgressDashboardViewModel } from '@/features/learning-management/hooks/progressDashboardViewModel';
 
 export default function ProgressOverview({
   progressData,
   viewModel,
-  rangeDays,
   selectedCourseId,
   isFlashcardsPending,
   isFlashcardsError,
@@ -19,7 +17,6 @@ export default function ProgressOverview({
 }: {
   progressData?: ProgressData;
   viewModel: ProgressDashboardViewModel;
-  rangeDays: 30 | 90 | 365;
   selectedCourseId: string;
   isFlashcardsPending: boolean;
   isFlashcardsError: boolean;
@@ -28,30 +25,23 @@ export default function ProgressOverview({
   const courseScoped = Boolean(selectedCourseId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <ProgressSummaryGrid
         progressData={progressData}
         viewModel={viewModel}
-        rangeDays={rangeDays}
         courseScoped={courseScoped}
         onRefresh={onRefresh}
       />
 
       <ProgressCoursePortfolio progressData={progressData} viewModel={viewModel} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <FlashcardStatsCard
-          stats={progressData?.flashcards}
-          isLoading={isFlashcardsPending && !progressData?.flashcards}
-          isRefreshingWithError={isFlashcardsError}
-          courseScoped={courseScoped}
-          courseId={selectedCourseId || undefined}
-        />
-        <ProgressNextAction
-          nextCourse={viewModel.nextCourse}
-          courseState={viewModel.courseState}
-        />
-      </div>
+      <FlashcardStatsCard
+        stats={progressData?.flashcards}
+        isLoading={isFlashcardsPending && !progressData?.flashcards}
+        isRefreshingWithError={isFlashcardsError}
+        courseScoped={courseScoped}
+        courseId={selectedCourseId || undefined}
+      />
 
       <ProgressDeadlines
         progressData={progressData}

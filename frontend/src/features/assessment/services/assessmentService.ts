@@ -90,14 +90,9 @@ export const fetchAssessments = async (search?: string): Promise<Assessment[]> =
   }));
 };
 
-export const fetchUserAssessmentSummary = async (): Promise<PerformanceData | null> => {
-  try {
-    const response = await apiService.get<PerformanceData>('/assessment-progress/summary');
-    return response.data;
-  } catch (error) {
-    console.error('Failed to load assessment summary:', error);
-    return null;
-  }
+export const fetchUserAssessmentSummary = async (): Promise<PerformanceData> => {
+  const response = await apiService.get<PerformanceData>('/assessment-progress/summary');
+  return response.data;
 };
 
 export const fetchAssessmentHistory = async (): Promise<AssessmentHistory['attempts']> => {

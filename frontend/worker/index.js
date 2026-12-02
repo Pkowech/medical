@@ -138,6 +138,14 @@ async function flushOutboxFromWorker(db, owner, onSynced) {
   let syncedActivity = false;
   for (const item of dueItems) {
     await renewSyncLease(db, owner);
+    if (!item.userId) {
+      item.status = 'failed';
+      item.lastError = 'This saved update has no account owner and was not sent.';
+      item.nextAttemptAt = undefined;
+      await writeQueueItem(db, item);
+      await updatePracticeAttempt(db, item, 'failed', { lastError: item.lastError });
+      continue;
+    }
     let target;
     let method;
     try {
@@ -158,6 +166,7 @@ async function flushOutboxFromWorker(db, owner, onSynced) {
 
     const headers = new Headers(item.headers ?? {});
     headers.delete('authorization');
+    headers.set('X-Offline-User-Id', String(item.userId));
     headers.set('X-Client-Timestamp', String(item.lastUpdated || item.createdAt));
     headers.set('X-Idempotency-Key', String(item.id));
     headers.set('Content-Type', 'application/json');
@@ -226,10 +235,11 @@ async function flushOutboxFromWorker(db, owner, onSynced) {
     }
 
     if (response.status === 409) {
-      await removeQueueItem(db, item.id);
-      await recordLastSync(db);
-      syncedActivity = true;
-      onSynced();
+      item.status = 'failed';
+      item.lastError = 'Progress changed on another device. Refresh and resubmit this update.';
+      item.nextAttemptAt = undefined;
+      await writeQueueItem(db, item);
+      await updatePracticeAttempt(db, item, 'failed', { lastError: item.lastError });
       continue;
     }
 

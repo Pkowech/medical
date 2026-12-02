@@ -332,7 +332,9 @@ class OfflineService {
     const queue = tx.objectStore('syncQueue');
     const queuedItems = await queue.getAll();
     for (const item of queuedItems) {
-      if (item.userId === userId) await queue.delete(item.id);
+      // Older queue records did not carry an owner. They must never survive
+      // sign-out and be replayed using a later account's credentials.
+      if (item.userId === userId || !item.userId) await queue.delete(item.id);
     }
     await tx.done;
     try {

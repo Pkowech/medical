@@ -256,31 +256,32 @@ export interface PerformanceData {
   overallScore: number;
   totalAttempts?: number;
   questionsAttempted?: number;
+  correctAnswers?: number;
+  timeTaken?: number;
+  timeSpent?: number;
+  timePerQuestion?: number;
+  averageTimePerQuestion?: number;
   categoryBreakdown: {
     category: string;
-    score: number;
-    questionsAnswered: number;
-    averageTime: number;
-    strengths: string[];
-    weaknesses: string[];
+    correct?: number;
+    total?: number;
+    percentage?: number;
+    score?: number;
+    questionsAnswered?: number;
+    averageTime?: number;
+    strengths?: string[];
+    weaknesses?: string[];
   }[];
-  learningTrends: {
+  learningTrends?: {
     date: string;
     score: number;
-    category: string;
   }[];
-  knowledgeGaps: {
-    topic: string;
-    severity: 'low' | 'medium' | 'high';
-    recommendedActions: string[];
-  }[];
-  studyRecommendations: {
-    priority: 'high' | 'medium' | 'low';
-    topic: string;
-    estimatedStudyTime: number;
-    resources: string[];
-  }[];
-  nextSteps: string[];
+  weakAreas?: string[];
+  weaknesses?: string[];
+  strengths?: string[];
+  progressTrend?: Record<string, number>;
+  recommendations?: string[];
+  nextSteps?: string[];
 }
 
 /**

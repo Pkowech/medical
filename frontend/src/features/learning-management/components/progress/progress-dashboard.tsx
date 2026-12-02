@@ -5,10 +5,12 @@ import { useSession } from 'next-auth/react';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import type { ProgressData } from '@/shared/types/progressInterface';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
+import { Card, CardContent } from '@/shared/components/ui/card';
 import ProgressExport from '@/features/learning-management/components/progress/ProgressExport';
 import ProgressActivitySection from '@/features/learning-management/components/progress/ProgressActivitySection';
 import ProgressDashboardHeader from '@/features/learning-management/components/progress/ProgressDashboardHeader';
 import ProgressInsights from '@/features/learning-management/components/progress/ProgressInsights';
+import ProgressNextAction from '@/features/learning-management/components/progress/ProgressNextAction';
 import ProgressOverview from '@/features/learning-management/components/progress/ProgressOverview';
 import MasteryTopicsSection from '@/features/learning-management/components/progress/MasteryTopicsSection';
 import {
@@ -82,7 +84,7 @@ export const ProgressDashboard = () => {
 
   return (
     <div
-      className="space-y-6 animate-in fade-in duration-500"
+      className="space-y-4 animate-in fade-in duration-500 sm:space-y-6"
       aria-busy={isFetching}
     >
       <ProgressDashboardHeader
@@ -108,10 +110,49 @@ export const ProgressDashboard = () => {
           Updating progress data...
         </p>
       )}
+      <section
+        aria-label="Progress at a glance"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+      >
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <p className="text-xs font-medium text-muted-foreground">Course progress</p>
+            <p className="mt-1 text-xl font-semibold leading-tight text-foreground">
+              {viewModel.courseProgressValue}
+            </p>
+            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+              {viewModel.courseProgressSubtitle}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3 sm:p-4">
+            <p className="text-xs font-medium text-muted-foreground">Assessment average</p>
+            <p className="mt-1 text-xl font-semibold leading-tight text-foreground">
+              {progressData?.sectionStates?.assessmentTrends === 'unavailable'
+                ? 'Unavailable'
+                : viewModel.assessmentAverage === null
+                  ? 'No attempts'
+                  : `${viewModel.assessmentAverage.toFixed(1)}%`}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {progressData?.sectionStates?.assessmentTrends === 'unavailable'
+                ? 'Assessment data unavailable'
+                : `${viewModel.assessmentSampleCount} completed attempt${viewModel.assessmentSampleCount === 1 ? '' : 's'} · last ${rangeDays} days`}
+            </p>
+          </CardContent>
+        </Card>
+        <div className="col-span-2 sm:col-span-1">
+          <ProgressNextAction
+            nextCourse={viewModel.nextCourse}
+            courseState={viewModel.courseState}
+          />
+        </div>
+      </section>
       <Tabs
         value={activeTab}
         onValueChange={value => setActiveTab(value as ProgressTab)}
-        className="space-y-6"
+        className="space-y-4 sm:space-y-6"
       >
         <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -130,7 +171,6 @@ export const ProgressDashboard = () => {
           <ProgressOverview
             progressData={progressData}
             viewModel={viewModel}
-            rangeDays={rangeDays}
             selectedCourseId={selectedCourseId}
             isFlashcardsPending={flashcardQuery.isPending}
             isFlashcardsError={flashcardQuery.isError}
