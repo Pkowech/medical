@@ -419,15 +419,15 @@ export function AssessmentDashboard() {
       {/* Main Tabs */}
       <Tabs defaultValue={initialTab} className="min-w-0 space-y-5">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1">
-          <TabsTrigger value="assessments" className="gap-2">
+          <TabsTrigger value="assessments" className="min-h-11 gap-2">
             <BookOpen className="h-4 w-4" />
             Curriculum Assessments
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="gap-2">
+          <TabsTrigger value="analytics" className="min-h-11 gap-2">
             <BarChart3 className="h-4 w-4" />
             Academic Analytics & Weak Areas
           </TabsTrigger>
-          <TabsTrigger value="history" className="gap-2">
+          <TabsTrigger value="history" className="min-h-11 gap-2">
             <Clock className="h-4 w-4" />
             History & Retakes
           </TabsTrigger>
@@ -468,7 +468,7 @@ export function AssessmentDashboard() {
                   setSelectedCategory('All');
                 }}
                 placeholder="Search all assessments by title, topic, course, or specialty..."
-                className="min-h-10 w-full rounded-lg border border-input bg-background py-2 pl-9 pr-4 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                className="min-h-11 w-full rounded-lg border border-input bg-background py-2 pl-9 pr-4 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
 
@@ -482,7 +482,7 @@ export function AssessmentDashboard() {
                   variant={selectedCategory === cat ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setSelectedCategory(cat)}
-                  className="text-xs h-8"
+                  className="min-h-11 text-xs sm:min-h-0 sm:h-8"
                 >
                   {cat}
                 </Button>

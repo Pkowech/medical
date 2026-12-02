@@ -589,7 +589,7 @@ const MedicalEducationDashboard = () => {
                   onClick={() =>
                     router.push((data.flashcards?.due || 0) > 0 ? '/flashcards/all' : '/flashcards')
                   }
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                 >
                   {(data.flashcards?.due || 0) > 0 ? 'Review due cards' : 'Open flashcards'}
                   <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -682,7 +682,7 @@ const MedicalEducationDashboard = () => {
             <div className="flex w-fit max-w-full bg-muted p-1 rounded-xl border border-border">
               <button
                 onClick={() => setSelectedTrendMetric('score')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 sm:px-4 ${selectedTrendMetric === 'score'
+                className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 sm:min-h-0 sm:px-4 ${selectedTrendMetric === 'score'
                   ? 'bg-card dark:bg-indigo-500 text-indigo-600 dark:text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-muted-foreground dark:hover:text-muted-foreground'
                   }`}
@@ -691,7 +691,7 @@ const MedicalEducationDashboard = () => {
               </button>
               <button
                 onClick={() => setSelectedTrendMetric('hours')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 sm:px-4 ${selectedTrendMetric === 'hours'
+                className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 sm:min-h-0 sm:px-4 ${selectedTrendMetric === 'hours'
                   ? 'bg-card dark:bg-indigo-500 text-indigo-600 dark:text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-muted-foreground dark:hover:text-muted-foreground'
                   }`}
@@ -856,7 +856,7 @@ const MedicalEducationDashboard = () => {
                       event.stopPropagation();
                       openCourse(course);
                     }}
-                    className="p-2 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-indigo-500/30 transition-colors"
+                    className="min-h-11 min-w-11 rounded-lg bg-indigo-100 p-2 text-indigo-600 transition-colors hover:bg-blue-200 dark:bg-indigo-500/20 dark:text-blue-400 dark:hover:bg-indigo-500/30"
                     title="Play Course"
                     aria-label="Play Course"
                   >

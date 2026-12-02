@@ -19,7 +19,11 @@ const { QuizAttemptService } =
       count: async () => 0,
     },
   };
-  catalog.redisService = { get: async () => null, set: async () => undefined };
+  let catalogCacheKey;
+  catalog.redisService = {
+    get: async key => { catalogCacheKey = key; return null; },
+    set: async () => undefined,
+  };
   catalog.logger = { log: () => undefined, warn: () => undefined };
   await catalog.findMany({}, { unitId: 'unit-1' });
   assert.equal(catalogQuery.where.topicPracticeForId, null);
@@ -27,13 +31,18 @@ const { QuizAttemptService } =
     { examPaper: null },
     { examPaper: { is: { status: 'published' } } },
   ]);
+  assert.ok(catalogCacheKey.startsWith('quizzes:v2:'));
 
   let historyQuery;
+  let historyCacheKey;
   const history = Object.create(QuizAttemptService.prototype);
   history.prisma = {
     quizAttempt: { findMany: async query => { historyQuery = query; return []; } },
   };
-  history.redisService = { get: async () => null, set: async () => undefined };
+  history.redisService = {
+    get: async key => { historyCacheKey = key; return null; },
+    set: async () => undefined,
+  };
   history.logger = { warn: () => undefined };
   await history.getUserQuizResults('learner-1', 'unit-1');
   assert.deepEqual(historyQuery.where.quiz, {
@@ -41,6 +50,7 @@ const { QuizAttemptService } =
     topicPracticeForId: null,
     examPaper: { is: null },
   });
+  assert.equal(historyCacheKey, 'quiz:results:v3:learner-1:unit-1');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

@@ -214,7 +214,7 @@ export const GoalsProgressWidget: React.FC = () => {
           <p className="text-sm text-muted-foreground">No goals yet</p>
           <Link
             href="/study-planner/goals"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700"
           >
             <Target aria-hidden="true" className="h-4 w-4" />
             <span>Create goal</span>

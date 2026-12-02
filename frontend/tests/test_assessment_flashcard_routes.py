@@ -24,6 +24,24 @@ def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     assert "topicId ? `&topicId=${encodeURIComponent(topicId)}`" in decks
 
 
+def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
+    dashboard = read_frontend(
+        "src/core/app/components/dashboard/medical-education-dashboard.tsx"
+    )
+    goals = read_frontend(
+        "src/features/learning-management/components/goals/goals-progress-widget.tsx"
+    )
+    assessments = read_frontend(
+        "src/features/assessment/components/assessment-dashboard.tsx"
+    )
+    assert "min-h-11 w-full items-center" in dashboard
+    assert "min-h-11 px-3 py-1.5" in dashboard
+    assert "min-h-11 min-w-11" in dashboard
+    assert "min-h-11 shrink-0" in goals
+    assert assessments.count("min-h-11 gap-2") == 3
+    assert "min-h-11 text-xs sm:min-h-0 sm:h-8" in assessments
+
+
 def test_clinical_case_routes_and_search_navigation_are_disabled():
     case_page = read_frontend("src/app/(app)/clinical-cases/page.tsx")
     case_detail = read_frontend("src/app/(app)/clinical-cases/[caseId]/page.tsx")
