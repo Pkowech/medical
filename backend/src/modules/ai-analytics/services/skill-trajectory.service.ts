@@ -85,8 +85,6 @@ export class SkillTrajectoryService {
       return [];
     }
 
-    const weakTopicIds = weakStates.map((s) => s.skillId);
-
     // Check if these topics have been weak for a long time (first snapshot before 1 year ago)
     const chronicallyWeak: WeaknessChain[] = [];
 

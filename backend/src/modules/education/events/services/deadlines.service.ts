@@ -73,9 +73,9 @@ export class DeadlinesService {
     userId: string,
     data: UpdateDeadlineDto,
   ): Promise<Deadline> {
-    const deadline = await this.findOne(id, userId);
+    await this.findOne(id, userId);
 
-    const updateData: any = { ...data };
+    const updateData: Prisma.DeadlineUpdateInput = { ...data };
     if (data.dueDate) {
       updateData.dueDate = new Date(data.dueDate);
     }

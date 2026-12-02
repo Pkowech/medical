@@ -101,7 +101,7 @@ export class AssessmentProgressController {
     this.assertOwnUser(authenticatedUserId, userId);
     const profile =
       await this.analyticsService.getUserPerformanceProfile(userId);
-    return profile as UserPerformanceProfileDto;
+    return profile;
   }
 
   @Get('recommendations')

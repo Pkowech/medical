@@ -367,7 +367,7 @@ export class AcademicPlanningService {
 
       for (const item of approval.items) {
         const planningMetadata: Record<string, unknown> =
-          (item.metadata as Record<string, unknown> | undefined) ?? {};
+          (item.metadata) ?? {};
         const metadata: Record<string, unknown> = {
           ...planningMetadata,
           approvalStatus: 'approved',

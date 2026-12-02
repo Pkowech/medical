@@ -167,13 +167,13 @@ export class IntegrationHealthService {
   /**
    * Get integration metrics for monitoring
    */
-  async getIntegrationMetrics(): Promise<{
+  getIntegrationMetrics(): {
     totalChecks: number;
     successfulChecks: number;
     failedChecks: number;
     averageLatency: number;
     lastCheck: number;
-  }> {
+  } {
     // This would be implemented with actual metric tracking
     // For now, return placeholder
     return {

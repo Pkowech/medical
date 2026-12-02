@@ -7,16 +7,6 @@ import {
 } from '@prisma/client';
 import { AdaptiveQuizSession } from '../dto/assessment.dto';
 
-type QuestionType =
-  | 'multiple_choice'
-  | 'multiple_select'
-  | 'true_false'
-  | 'short_answer'
-  | 'essay'
-  | 'fill_in_blank'
-  | 'matching'
-  | 'ordering';
-
 export interface OptionQuizResponse {
   questionId: string;
   selectedAnswers: string[];
@@ -259,7 +249,7 @@ export class QuizUtils {
   ): { isCorrect: boolean; partialCredit?: number } {
     const questionOptions = question.options || [];
 
-    switch (question.type as QuestionType) {
+    switch (question.type) {
       case 'multiple_choice': {
         const correctOptions = questionOptions
           .filter((opt) => opt.isCorrect)
@@ -419,7 +409,7 @@ export class QuizUtils {
   }
 
   static estimateQuestionTime(question: Question): number {
-    switch (question.type as QuestionType) {
+    switch (question.type) {
       case 'multiple_choice':
       case 'multiple_select':
         return 30;

@@ -166,7 +166,7 @@ export class DirectMessagesService {
   }
 
   async getMessages(userId: string, conversationId: string, limit?: string) {
-    const participant = await this.getParticipant(conversationId, userId);
+    await this.getParticipant(conversationId, userId);
     const parsedLimit = limit ? Number.parseInt(limit, 10) : 50;
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
       throw new BadRequestException('Message limit must be between 1 and 100.');
@@ -221,7 +221,7 @@ export class DirectMessagesService {
       }),
     ]);
 
-    return this.mapMessage(message as DirectMessageRecord, false);
+    return this.mapMessage(message, false);
   }
 
   async markAsRead(userId: string, conversationId: string) {

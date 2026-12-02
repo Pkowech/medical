@@ -95,7 +95,11 @@ export class CloudinaryStorageAdapter implements IFileStorage {
         },
         (error: unknown, uploadResult: UploadApiResponse | undefined) => {
           if (error) {
-            reject(error);
+            reject(error instanceof Error
+              ? error
+              : new Error(typeof error === 'string'
+                ? error
+                : JSON.stringify(error) ?? 'Cloudinary upload failed'));
             return;
           }
           if (!uploadResult) {
@@ -134,13 +138,13 @@ export class CloudinaryStorageAdapter implements IFileStorage {
     return Promise.resolve(this.buildPublicUrl(publicId));
   }
 
-  async deleteObject(key: string): Promise<any> {
+  async deleteObject(key: string): Promise<unknown> {
     this.ensureConfigured();
     const publicId = this.getPublicId(key);
     return cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
   }
 
-  async downloadBuffer(key: string): Promise<Buffer> {
+  downloadBuffer(_key: string): Promise<Buffer> {
     throw new Error(`Cloudinary downloadBuffer is not supported for key ${key}`);
   }
 

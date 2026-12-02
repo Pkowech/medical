@@ -382,7 +382,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         return `${VALUE_ENCODING_PREFIX}json:${serialized}`;
       }
     }
-    return `${VALUE_ENCODING_PREFIX}string:${String(value)}`;
+    return `${VALUE_ENCODING_PREFIX}string:${typeof value === 'string'
+      ? value
+      : typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : JSON.stringify(value) ?? 'unsupported-value'}`;
   }
 
   async del(key: string): Promise<void> {
@@ -810,7 +814,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  onModuleDestroy(): void {
     clearInterval(this.memoryCleanupTimer);
     for (const client of [this.redis, this.subscriber]) {
       if (client && client.status !== 'end') {

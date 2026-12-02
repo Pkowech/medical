@@ -26,7 +26,6 @@ import { EngagementScorerService } from '../services/engagement-scorer.service';
 import { StruggleDetectorService } from '../services/struggle-detector.service';
 import { BridgingMaterialService } from '../services/bridging-material.service';
 import { EffortEstimatorService } from '../services/effort-estimator.service';
-import { GoalEscalationJob } from '../jobs/goal-escalation.job';
 // Architecture Batch 2 new services
 import { CompetenceCalculatorService } from '../services/competence-calculator.service';
 import { QuestionFlagService } from '../services/question-flag.service';

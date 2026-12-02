@@ -147,12 +147,12 @@ export class LearningGoalsService {
       progress: undefined,
       targetCriteria,
       progressTracking:
-        (metadata.progressTracking as Record<string, unknown> | undefined) ?? null,
+        (metadata.progressTracking) ?? null,
       reminderSettings:
-        (metadata.reminderSettings as Record<string, unknown> | undefined) ?? null,
+        (metadata.reminderSettings) ?? null,
       milestones,
       smartCriteria:
-        (metadata.smartCriteria as Record<string, unknown> | undefined) ?? null,
+        (metadata.smartCriteria) ?? null,
       learningPath: goal.learningPath
         ? { id: goal.learningPath.id, title: goal.learningPath.title }
         : null,
@@ -253,6 +253,15 @@ export class LearningGoalsService {
     await this.validateRelatedResources(createDto);
 
     if (createDto.targetDate) {
+      if (
+        createDto.startDate &&
+        new Date(createDto.targetDate).getTime() <
+          new Date(createDto.startDate).getTime()
+      ) {
+        throw new BadRequestException(
+          'Target date cannot be earlier than the start date.',
+        );
+      }
       const conflicts = await this.detectConflicts(
         userId,
         createDto.targetDate,
@@ -261,7 +270,6 @@ export class LearningGoalsService {
         this.logger.warn(
           `Goal conflict detected for user ${userId}. ${conflicts.length} overlapping goals found.`,
         );
-        // Note: In a real frontend integration, this would return a warning flag in the response
       }
     }
 
@@ -281,8 +289,13 @@ export class LearningGoalsService {
           createDto.status,
         );
         const initialStatus = this.normalizeGoalStatus(createDto.status);
+        const requestedInitialProgress = Number(createDto.progressPercentage);
         const initialProgress =
-          initialLifecycleStatus === GoalLifecycleStatus.completed ? 100 : 0;
+          initialLifecycleStatus === GoalLifecycleStatus.completed
+            ? 100
+            : Number.isFinite(requestedInitialProgress)
+              ? Math.min(100, Math.max(0, requestedInitialProgress))
+              : 0;
         const initialCompletedAt =
           initialLifecycleStatus === GoalLifecycleStatus.completed
             ? createDto.completedAt ?? new Date()
@@ -314,9 +327,16 @@ export class LearningGoalsService {
             examinationId: createDto.examinationId,
             examinationBlueprintId: createDto.examinationBlueprintId,
             competencyEvidence: createDto.competencyEvidence,
-            targetCriteria: createDto.targetCriteria,
+            targetCriteria: {
+              ...createDto.targetCriteria,
+              currentValue:
+                createDto.targetCriteria.type === 'percentage'
+                  ? initialProgress
+                  : createDto.targetCriteria.currentValue,
+            },
             progressTracking: createDto.progressTracking || {},
             reminderSettings: createDto.reminderSettings || {},
+            smartCriteria: createDto.smartCriteria,
           } as any,
         },
           include: {
@@ -417,7 +437,7 @@ export class LearningGoalsService {
         GoalLifecycleStatus.expired,
       ] };
     } else if (filters.status) {
-      const lifecycleStatus = filters.status as unknown as GoalLifecycleStatus;
+      const lifecycleStatus = filters.status;
       where.lifecycleStatus = lifecycleStatus;
     }
 
@@ -527,7 +547,7 @@ export class LearningGoalsService {
           (g as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus ===
             GoalLifecycleStatus.active ||
           (!(g as LearningGoal & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus &&
-            this.isActiveGoalStatus(g.status as ProgressStatus)),
+            this.isActiveGoalStatus(g.status)),
       ).length;
       const overdueTodayUtc = Date.UTC(
         new Date().getUTCFullYear(),
@@ -538,7 +558,7 @@ export class LearningGoalsService {
         const lifecycle = (g as typeof g & { lifecycleStatus?: GoalLifecycleStatus }).lifecycleStatus;
         const isActive =
           lifecycle === GoalLifecycleStatus.active ||
-          (!lifecycle && this.isActiveGoalStatus(g.status as ProgressStatus));
+          (!lifecycle && this.isActiveGoalStatus(g.status));
         if (!isActive) {
           return false;
         }
@@ -591,7 +611,7 @@ export class LearningGoalsService {
         where: {
           userId,
           type: {
-            in: ['LEARNING', 'QUIZ_ATTEMPT', 'STUDY_SESSION', 'FLASHCARD_REVIEW', 'FLASHCARD_SESSION'] as any,
+            in: ['LEARNING', 'QUIZ_ATTEMPT', 'STUDY_SESSION', 'FLASHCARD_REVIEW', 'FLASHCARD_SESSION'],
           },
         },
         select: { createdAt: true },
@@ -609,13 +629,12 @@ export class LearningGoalsService {
           }).lifecycleStatus;
           const isActive = lifecycle
             ? lifecycle === GoalLifecycleStatus.active
-            : this.isActiveGoalStatus(g.status as ProgressStatus);
+            : this.isActiveGoalStatus(g.status);
           return isActive && (g.streakCount || 0) > 0;
         })
         .map((g) => g.id);
 
       // upcoming deadlines
-      const now = new Date();
       const upcomingDeadlines = goals
         .filter((g) => {
           const lifecycle = (g as typeof g & {
@@ -625,10 +644,10 @@ export class LearningGoalsService {
             lifecycle === GoalLifecycleStatus.active ||
             lifecycle === GoalLifecycleStatus.planned ||
             (!lifecycle &&
-              (this.isActiveGoalStatus(g.status as ProgressStatus) ||
+              (this.isActiveGoalStatus(g.status) ||
                 g.status === ProgressStatus.notStarted));
           if (!isOpen || !g.targetDate) return false;
-          const target = g.targetDate as Date;
+          const target = g.targetDate;
           const targetUtc = Date.UTC(
             target.getUTCFullYear(),
             target.getUTCMonth(),
@@ -738,7 +757,7 @@ export class LearningGoalsService {
       return {
         ...goal,
         milestones,
-      } as LearningGoalWithMilestones;
+      };
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
@@ -760,8 +779,42 @@ export class LearningGoalsService {
     userId: string,
   ): Promise<any> {
     const goal = await this.findOne(id, userId);
+    const orNull = (value?: string | null) =>
+      value && value.trim() !== '' ? value : null;
 
     await this.validateRelatedResources(updateDto as CreateLearningGoalDto);
+
+    if (
+      updateDto.startDate &&
+      updateDto.targetDate &&
+      new Date(updateDto.targetDate).getTime() <
+        new Date(updateDto.startDate).getTime()
+    ) {
+      throw new BadRequestException(
+        'Target date cannot be earlier than the start date.',
+      );
+    }
+    if (
+      updateDto.startDate &&
+      !updateDto.targetDate &&
+      goal.targetDate &&
+      goal.targetDate.getTime() < new Date(updateDto.startDate).getTime()
+    ) {
+      throw new BadRequestException(
+        'Target date cannot be earlier than the start date.',
+      );
+    }
+    if (
+      updateDto.targetDate &&
+      !updateDto.startDate &&
+      goal.startDate &&
+      new Date(updateDto.targetDate).getTime() <
+        new Date(goal.startDate).getTime()
+    ) {
+      throw new BadRequestException(
+        'Target date cannot be earlier than the start date.',
+      );
+    }
 
     // GOAL-005: Validate circular dependencies
     if (updateDto.dependsOnGoalId !== undefined) {
@@ -783,11 +836,11 @@ export class LearningGoalsService {
     const currentLifecycleStatus = this.mapLifecycleStatus(goal);
     let persistedStatus =
       status !== undefined
-        ? this.normalizeGoalStatus(status as unknown as GoalStatus)
+        ? this.normalizeGoalStatus(status)
         : undefined;
     let lifecycleStatus =
       status !== undefined
-        ? this.mapGoalStatusToLifecycle(status as unknown as GoalStatus)
+        ? this.mapGoalStatusToLifecycle(status)
         : undefined;
     if (lifecycleStatus) {
       this.assertValidGoalLifecycleTransition(
@@ -850,7 +903,7 @@ export class LearningGoalsService {
       completedAt = null;
     }
     if (
-      goal.status === GoalStatus.completed &&
+      currentLifecycleStatus === GoalLifecycleStatus.completed &&
       updateDto.progressPercentage !== undefined &&
       progress < 100 &&
       status === undefined
@@ -893,7 +946,39 @@ export class LearningGoalsService {
         ...(updateDto.competencyEvidence !== undefined
           ? { competencyEvidence: updateDto.competencyEvidence }
           : {}),
+        ...(updateDto.targetCriteria !== undefined
+          ? { targetCriteria: updateDto.targetCriteria }
+          : {}),
+        ...(updateDto.progressTracking !== undefined
+          ? { progressTracking: updateDto.progressTracking }
+          : {}),
+        ...(updateDto.reminderSettings !== undefined
+          ? { reminderSettings: updateDto.reminderSettings }
+          : {}),
+        ...(updateDto.smartCriteria !== undefined
+          ? { smartCriteria: updateDto.smartCriteria }
+          : {}),
+        ...(updateDto.milestones !== undefined
+          ? { milestones: updateDto.milestones }
+          : {}),
       } as Prisma.InputJsonValue;
+      if (updateDto.progressPercentage !== undefined) {
+        const targetCriteria =
+          updatedMetadata &&
+          typeof updatedMetadata === 'object' &&
+          !Array.isArray(updatedMetadata)
+            ? (updatedMetadata as Prisma.JsonObject).targetCriteria
+            : undefined;
+        if (targetCriteria && typeof targetCriteria === 'object') {
+          (updatedMetadata as Prisma.JsonObject).targetCriteria = {
+            ...(targetCriteria as Prisma.JsonObject),
+            currentValue:
+              (targetCriteria as Prisma.JsonObject).type === 'percentage'
+                ? progress
+                : updateDto.progressPercentage,
+          };
+        }
+      }
       const updatedGoal = await (this.prisma as any).learningGoal.update({
         where: { id },
         data: {
@@ -911,12 +996,24 @@ export class LearningGoalsService {
           status: persistedStatus,
           lifecycleStatus,
           updatedAt: new Date(),
-          dependsOnGoalId: updateDto.dependsOnGoalId, // GOAL-005
-          topicId: updateDto.topicId,
-          materialId: updateDto.materialId,
-          courseId: updateDto.courseId,
-          learningPathId: updateDto.learningPathId,
-          blockedReason: updateDto.blockedReason, // GOAL-005
+          ...(updateDto.dependsOnGoalId !== undefined
+            ? { dependsOnGoalId: orNull(updateDto.dependsOnGoalId) }
+            : {}),
+          ...(updateDto.topicId !== undefined
+            ? { topicId: orNull(updateDto.topicId) }
+            : {}),
+          ...(updateDto.materialId !== undefined
+            ? { materialId: orNull(updateDto.materialId) }
+            : {}),
+          ...(updateDto.courseId !== undefined
+            ? { courseId: orNull(updateDto.courseId) }
+            : {}),
+          ...(updateDto.learningPathId !== undefined
+            ? { learningPathId: orNull(updateDto.learningPathId) }
+            : {}),
+          ...(updateDto.blockedReason !== undefined
+            ? { blockedReason: orNull(updateDto.blockedReason) }
+            : {}),
           escalationLevel: targetDateChanged ? 0 : undefined,
           lastEscalatedAt: targetDateChanged ? null : undefined,
           metadata: updatedMetadata,
@@ -1172,7 +1269,7 @@ export class LearningGoalsService {
         typeof (this.prisma as PrismaService & {
           $transaction?: unknown;
         }).$transaction === 'function'
-          ? await (this.prisma as PrismaService).$transaction(
+          ? await (this.prisma).$transaction(
               (tx) => persistEntry(tx as PrismaService),
             )
           : await persistEntry(this.prisma);
@@ -1817,6 +1914,7 @@ export class LearningGoalsService {
     goalId: string,
     newDeadline: Date,
     userId: string,
+    inheritedDaysExtended?: number,
   ): Promise<void> {
     const dependentGoals = await (this.prisma as any).learningGoal.findMany({
       where: {
@@ -1833,15 +1931,19 @@ export class LearningGoalsService {
     const parentGoal = await this.prisma.learningGoal.findUnique({
       where: { id: goalId },
     });
+    const daysExtended =
+      inheritedDaysExtended ??
+      (parentGoal?.targetDate
+        ? Math.ceil(
+            (newDeadline.getTime() -
+              new Date(parentGoal.targetDate).getTime()) /
+              (1000 * 60 * 60 * 24),
+          )
+        : 0);
 
-    if (!parentGoal?.targetDate) {
+    if (daysExtended === 0) {
       return;
     }
-
-    const daysExtended = Math.ceil(
-      (newDeadline.getTime() - new Date(parentGoal.targetDate).getTime()) /
-        (1000 * 60 * 60 * 24),
-    );
 
     // Cascade to all dependents
     for (const dep of dependentGoals) {
@@ -1867,7 +1969,12 @@ export class LearningGoalsService {
         );
 
         // Recursively cascade to children's children
-        await this.cascadeDeadlineToDependent(dep.id, newDepDeadline, userId);
+        await this.cascadeDeadlineToDependent(
+          dep.id,
+          newDepDeadline,
+          userId,
+          daysExtended,
+        );
       }
     }
   }
@@ -1893,6 +2000,7 @@ export class LearningGoalsService {
         data: {
           blockedReason: reason,
           status: ProgressStatus.dropped,
+          lifecycleStatus: GoalLifecycleStatus.blocked,
         },
       });
 

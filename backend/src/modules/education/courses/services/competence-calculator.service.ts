@@ -4,6 +4,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
+import { getErrorMessage } from '#common/utils/error.utils';
 
 export interface CompetenceResult {
   topicId: string;
@@ -92,7 +93,7 @@ export class CompetenceCalculatorService {
       };
     } catch (error) {
       this.logger.warn(
-        `Failed to check mastery decay for user ${userId}, topic ${topicId}: ${error}`,
+        `Failed to check mastery decay for user ${userId}, topic ${topicId}: ${getErrorMessage(error)}`,
       );
       return null;
     }

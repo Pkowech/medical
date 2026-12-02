@@ -543,7 +543,7 @@ export class AiAnalyticsService implements OnModuleInit {
     return this.userAnalyticsService.getDetailedUserAnalytics(userId);
   }
 
-  async extractQuizzesFromMaterial(
+  extractQuizzesFromMaterial(
     materialId: string,
     _filePath: string,
   ): Promise<{ success: boolean; questionsCount: number }> {

@@ -52,8 +52,8 @@ export class SecurityAuditService {
         details: details || {},
         isSensitive,
         userAgent: '', // Required by schema
-        status: status as string,
-        role: role as string,
+        status: status,
+        role: role,
       },
     });
 

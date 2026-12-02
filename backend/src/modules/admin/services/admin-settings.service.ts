@@ -46,7 +46,7 @@ export class AdminSettingsService {
         ...DEFAULT_SETTINGS.passwordPolicy,
         ...this.asSettingsObject(stored.passwordPolicy),
       },
-    } as AppSystemSettings;
+    };
   }
 
   async updateSettings(update: AdminSystemSettingsDto): Promise<AppSystemSettings> {

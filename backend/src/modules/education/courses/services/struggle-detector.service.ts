@@ -99,7 +99,7 @@ export class StruggleDetectorService {
   /**
    * Periodic job to process moderate struggle items (to be called by a CRON job).
    */
-  async processDailyDigests(): Promise<void> {
+  processDailyDigests(): void {
     // Logic to aggregate moderate struggles into a daily digest
     this.logger.log('Processing daily digests for moderate struggles...');
   }

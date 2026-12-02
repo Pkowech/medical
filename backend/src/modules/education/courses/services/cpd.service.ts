@@ -133,7 +133,7 @@ export class CPDService {
           ? ({
               ...((activity.metadata as Prisma.JsonObject) || {}),
               verificationNotes: notes,
-            } as Prisma.JsonObject)
+            })
           : activity.metadata === null
             ? Prisma.JsonNull
             : (activity.metadata as Prisma.InputJsonValue),

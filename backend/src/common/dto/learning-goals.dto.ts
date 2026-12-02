@@ -514,7 +514,7 @@ export class LearningGoalResponseDto {
 
   @ApiPropertyOptional({
     description:
-      'Human-readable reason this goal is blocked, e.g. \"Blocked by: Foundation Skills goal\"',
+      'Human-readable reason this goal is blocked, e.g. "Blocked by: Foundation Skills goal"',
   })
   blockedReason?: string | null;
 }
@@ -633,7 +633,7 @@ export interface LearningGoalWithMilestones {
   completedAt: Date | null;
   startDate: Date | null;
   category: string | null;
-  metadata: any | null;
+  metadata: unknown;
   priority: number | null;
   streakCount: number | null;
   createdAt: Date;

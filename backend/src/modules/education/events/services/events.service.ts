@@ -602,7 +602,15 @@ export class EventsService {
       );
     }
     if (pattern.endDate !== undefined && pattern.endDate !== null) {
-      const endDate = new Date(String(pattern.endDate));
+      const endDateValue =
+        typeof pattern.endDate === 'string' ||
+        typeof pattern.endDate === 'number'
+          ? pattern.endDate
+          : null;
+      if (endDateValue === null) {
+        throw new BadRequestException('Invalid recurrence end date.');
+      }
+      const endDate = new Date(endDateValue);
       if (Number.isNaN(endDate.getTime())) {
         throw new BadRequestException('Invalid recurrence end date.');
       }

@@ -338,7 +338,7 @@ export class AdminController {
         message,
         'announcement',
         { title, actionUrl: '/notifications' },
-        priority as any,
+        priority,
         true,
         `announcement:${title}:${user.id}:${req.user.id}`,
       );

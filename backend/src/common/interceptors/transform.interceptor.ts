@@ -30,7 +30,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
     return next.handle().pipe(
       map((data) => {
         if (data instanceof StreamableFile) {
-          return data as unknown as Response<T>;
+          return data;
         }
 
         // Recursive helper to handle BigInt serialization

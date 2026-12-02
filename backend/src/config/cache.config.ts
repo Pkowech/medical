@@ -4,7 +4,7 @@ import KeyvRedis from '@keyv/redis';
 
 export const redisCacheModule = CacheModule.registerAsync({
   inject: [ConfigService],
-  useFactory: async (configService: ConfigService) => {
+  useFactory: (configService: ConfigService) => {
     const enableRedis =
       process.env.ENABLE_REDIS !== 'false' &&
       (process.env.ENABLE_REDIS === 'true' || Boolean(process.env.REDIS_URL));

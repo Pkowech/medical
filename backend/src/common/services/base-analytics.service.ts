@@ -28,7 +28,7 @@ export abstract class BaseAnalyticsService {
         return null;
       }
     }
-    return cached as T;
+    return cached;
   }
 
   protected generateCacheKey(

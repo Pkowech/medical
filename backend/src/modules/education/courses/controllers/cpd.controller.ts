@@ -5,13 +5,11 @@ import {
   Param,
   Body,
   UseGuards,
-  Request,
 } from '@nestjs/common';
 import { CPDService } from '../services/cpd.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RoleGuard } from '../../../../common/guards/roles.guard';
 import { Roles } from '../../../../common/decorators/roles.decorator';
-import { Request as ExpressRequest } from 'express';
 import { Role } from '#modules/auth/constants/role.constants';
 
 @Controller('cpd')

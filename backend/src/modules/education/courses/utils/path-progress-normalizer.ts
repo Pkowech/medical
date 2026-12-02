@@ -20,7 +20,11 @@ export function mapProgressByKey<T>(
       const keyValue = source?.[key];
 
       if (keyValue !== undefined && keyValue !== null && keyValue !== '') {
-        acc[String(keyValue)] = entry;
+        acc[typeof keyValue === 'string'
+          ? keyValue
+          : typeof keyValue === 'number'
+            ? String(keyValue)
+            : JSON.stringify(keyValue) ?? 'unknown'] = entry;
       }
 
       return acc;

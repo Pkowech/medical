@@ -2,7 +2,6 @@ import { Global, Module, forwardRef } from '@nestjs/common';
 import { CoursesModule } from '../education/courses/modules/courses.module';
 import { HttpModule } from '@nestjs/axios';
 import { BullModule } from '@nestjs/bullmq';
-import { PrismaModule } from '#infrastructure/prisma/prisma.module';
 import { RedisModule } from '#infrastructure/redis/redis.module';
 import { GrpcModule } from '#infrastructure/grpc/grpc.module';
 import { MonitoringModule } from '#infrastructure/monitoring/monitoring.module';

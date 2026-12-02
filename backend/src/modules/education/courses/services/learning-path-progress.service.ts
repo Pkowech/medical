@@ -384,7 +384,7 @@ export class LearningPathProgressService {
       progress.moduleProgress = initialStructure.moduleProgress.map((module) => ({
         ...module,
         ...existingModules[module.moduleId],
-      })) as unknown as Prisma.JsonArray;
+      }));
       const existingPhases = mapProgressByKey<PhaseProgress>(
         progress.phaseProgress,
         'phaseId',
