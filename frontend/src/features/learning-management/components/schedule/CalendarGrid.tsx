@@ -32,14 +32,14 @@ const CalendarGrid: React.FC<Props> = ({ currentDate, events, onOpenAddForDay, o
       ))}
 
       {days.map((day, idx) => {
-        if (day === null) return <div key={`empty-${idx}`} aria-hidden="true" className="h-24 border-b border-r border-border bg-background/30 dark:border-border dark:bg-card/30 sm:h-32" />;
+        if (day === null) return <div key={`empty-${idx}`} aria-hidden="true" className="h-20 border-b border-r border-border bg-background/30 dark:border-border dark:bg-card/30 sm:h-32" />;
 
         const date = new Date(year, month, day);
         const isToday = new Date().toDateString() === date.toDateString();
         const dayEvents = events.filter(e => isSameDay(e.date, year, month, day));
 
         return (
-          <div key={day} role="group" aria-label={date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} className={`group relative h-24 border-b border-r border-border bg-card p-1.5 transition-colors hover:bg-background dark:border-border dark:bg-card dark:hover:bg-secondary sm:h-32 sm:p-2 ${isToday ? 'bg-blue-50/30 dark:bg-blue-900/20' : ''}`}>
+          <div key={day} role="group" aria-label={date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} className={`group relative h-20 border-b border-r border-border bg-card p-1 transition-colors hover:bg-background dark:border-border dark:bg-card dark:hover:bg-secondary sm:h-32 sm:p-2 ${isToday ? 'bg-blue-50/30 dark:bg-blue-900/20' : ''}`}>
             <div className="flex justify-between items-start mb-1">
               <button
                 type="button"
@@ -50,13 +50,18 @@ const CalendarGrid: React.FC<Props> = ({ currentDate, events, onOpenAddForDay, o
                 {day}
               </button>
               {dayEvents.length > 5 && (<span className="text-[10px] bg-muted dark:bg-secondary text-muted-foreground dark:text-muted-foreground px-1.5 py-0.5 rounded-full font-medium">+{dayEvents.length - 5}</span>)}
+              {dayEvents.length > 1 && (
+                <span className="text-[9px] font-medium text-muted-foreground sm:hidden">
+                  +{dayEvents.length - 1}
+                </span>
+              )}
             </div>
 
-            <div className="max-h-14 space-y-1 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-700 sm:max-h-20">
+            <div className="max-h-10 space-y-0.5 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-700 sm:max-h-20 sm:space-y-1">
               {dayEvents.slice(0,5).map(ev => {
                 const TypeIcon = Clock; // keep a simple icon fallback here to keep the component focused
                 return (
-                  <button type="button" key={`${ev.id}-${ev.type}-${ev.date.getTime()}`} onClick={() => onSelectEvent(ev)} aria-label={`${ev.title}, ${ev.date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} className={`block w-full rounded border border-transparent bg-muted px-1.5 py-0.5 text-left text-[10px] transition-all hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-secondary dark:text-muted-foreground dark:hover:border-border ${ev.completed ? 'opacity-50 grayscale-[0.5]' : ''}`}>
+                  <button type="button" key={`${ev.id}-${ev.type}-${ev.date.getTime()}`} onClick={() => onSelectEvent(ev)} aria-label={`${ev.title}, ${ev.date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} className={`flex min-h-7 w-full items-center rounded border border-transparent bg-muted px-1 py-0.5 text-left text-[9px] transition-all hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-secondary dark:text-muted-foreground dark:hover:border-border sm:min-h-0 sm:px-1.5 sm:text-[10px] ${ev.completed ? 'opacity-50 grayscale-[0.5]' : ''}`}>
                     <div className="flex items-center justify-between gap-1 overflow-hidden">
                       <div className="flex items-center gap-1 truncate">
                         {ev.completed ? (

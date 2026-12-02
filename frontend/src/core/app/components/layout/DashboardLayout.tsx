@@ -121,7 +121,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         <div
                             className={cn(
                                 `w-full transition-all duration-300 pt-0`,
-                                !isFocusedPage && "px-3 sm:px-4 md:px-6 lg:px-8 py-4 lg:py-6",
+                                !isFocusedPage && "px-3 sm:px-4 md:px-6 lg:px-8 py-3 sm:py-4 lg:py-6",
                                 isQuizSessionPage && 'h-full flex flex-col',
                                 isMaterialViewPage && 'h-full flex flex-col',
                                 isFullHeightPage && "lg:h-full lg:flex lg:flex-col",
@@ -129,13 +129,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                             )}
                         >
                             <main className={cn(
-                                'min-h-0 min-w-0 flex-1 py-2 transition-all duration-300',
+                                'min-h-0 min-w-0 flex-1 py-1 sm:py-2 transition-all duration-300',
                                 isQuizSessionPage && 'h-full py-0',
                                 isMaterialViewPage && 'h-full py-0',
                                 isFullHeightPage && 'lg:h-full lg:py-0',
                             )}>
                                 <div className={cn(
-                                    'min-h-0 space-y-6',
+                                    'min-h-0 space-y-4 sm:space-y-6',
                                     isFullHeightPage && 'lg:h-full lg:space-y-0',
                                     isMaterialViewPage && 'h-full space-y-0',
                                     isQuizSessionPage && 'h-full space-y-0',
@@ -144,7 +144,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                 </div>
                             </main>
                         </div>
-                        {!isImmersive && <AppFooter />}
+                        {!isImmersive && (
+                            <div className="hidden sm:block">
+                                <AppFooter />
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

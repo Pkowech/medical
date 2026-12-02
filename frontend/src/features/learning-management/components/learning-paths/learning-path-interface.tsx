@@ -507,7 +507,7 @@ export const LearningPathInterface: React.FC = () => {
           <div
             role="group"
             aria-label="Learning pathway views"
-            className="grid w-full items-center gap-1 rounded-full bg-muted p-1 sm:w-fit sm:grid-cols-3"
+            className="grid w-full grid-cols-3 items-center gap-1 rounded-full bg-muted p-1 sm:w-fit"
           >
             {pathwayTabs.map(tab => {
               const Icon = tab.icon;
@@ -525,7 +525,7 @@ export const LearningPathInterface: React.FC = () => {
                     }
                   }}
                   className={cn(
-                    'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors',
+                    'inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full px-1 text-xs font-semibold transition-colors sm:gap-2 sm:px-4 sm:text-sm',
                     selected
                       ? 'bg-background text-indigo-700 shadow-sm dark:bg-card dark:text-indigo-300'
                       : 'text-muted-foreground hover:text-foreground',

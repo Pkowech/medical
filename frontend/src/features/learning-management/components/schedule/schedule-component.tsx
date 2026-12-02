@@ -563,24 +563,24 @@ export default function ScheduleComponent() {
           {/* Main Calendar Area */}
           <div className="lg:col-span-3 space-y-4">
             {/* Controls */}
-            <div className="flex items-center justify-between bg-card dark:bg-card p-2 rounded-lg border border-border dark:border-border shadow-sm">
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={() => navigateDate('prev')}>
+            <div className="flex items-center justify-between gap-1 rounded-lg border border-border bg-card p-2 shadow-sm dark:bg-card">
+              <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-2">
+                <Button className="h-8 w-8 shrink-0 p-1 sm:h-10 sm:w-10 sm:p-2" variant="ghost" size="icon" onClick={() => navigateDate('prev')}>
                   <ChevronLeft className="w-5 h-5 text-muted-foreground dark:text-muted-foreground" />
                 </Button>
-                <h2 className="text-lg font-semibold w-40 text-center text-foreground dark:text-foreground">
+                <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-foreground dark:text-foreground sm:w-40 sm:flex-none sm:text-lg">
                   {currentDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
                 </h2>
-                <Button variant="ghost" size="icon" onClick={() => navigateDate('next')}>
+                <Button className="h-8 w-8 shrink-0 p-1 sm:h-10 sm:w-10 sm:p-2" variant="ghost" size="icon" onClick={() => navigateDate('next')}>
                   <ChevronRight className="w-5 h-5 text-muted-foreground dark:text-muted-foreground" />
                 </Button>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Filter className="w-4 h-4 text-muted-foreground" />
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                <Filter className="hidden h-4 w-4 text-muted-foreground sm:block" />
                 {/* Fix: removed invalid `value` prop from SelectValue — use only `placeholder` */}
                 <Select value={selectedType} onValueChange={setSelectedType}>
-                  <SelectTrigger className="w-[140px] h-8 text-sm">
+                  <SelectTrigger className="h-8 w-[104px] text-xs sm:w-[140px] sm:text-sm">
                     <SelectValue placeholder="All Events" />
                   </SelectTrigger>
                   <SelectContent>

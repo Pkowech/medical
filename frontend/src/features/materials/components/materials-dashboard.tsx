@@ -645,10 +645,10 @@ export default function MaterialsDashboard({
                   <Button
                     onClick={() => router.push('/knowledge-vault/upload')}
                     aria-label="Add material"
-                    className="h-10 w-10 shrink-0 gap-2 rounded-lg bg-blue-600 p-0 text-white hover:bg-blue-700 sm:w-auto sm:px-4"
+                    className="h-10 w-auto shrink-0 gap-1 rounded-lg bg-blue-600 px-2.5 text-white hover:bg-blue-700 sm:gap-2 sm:px-4"
                   >
                     <Plus className="h-4 w-4" />
-                    <span className="hidden sm:inline">Add material</span>
+                    <span className="text-xs sm:text-sm">Add</span>
                   </Button>
                 )}
                 {filterContext !== 'for_you' && (
