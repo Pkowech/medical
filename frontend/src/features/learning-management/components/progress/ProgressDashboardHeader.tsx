@@ -23,10 +23,10 @@ export default function ProgressDashboardHeader({
     <header className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
           Coverage, assessment results, recorded study time, mastery estimates, and recent learning activity.
         </p>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 hidden text-xs text-muted-foreground sm:block">
           Assessment window: {rangeDays} days. Study-time chart: last 7 UTC days. Study time remains learner-wide; flashcard counts follow the course filter.
           {dataUpdatedAt > 0
             ? ` Last fetched ${new Date(dataUpdatedAt).toLocaleString()}.`

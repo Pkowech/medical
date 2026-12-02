@@ -95,6 +95,68 @@ export const StudyDashboard: React.FC = () => {
     .slice(0, 3);
   return (
     <div className="min-w-0 space-y-4 bg-background/50 dark:bg-card/50">
+      <section aria-labelledby="study-planner-actions" className="space-y-3">
+        <div>
+          <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
+            Plan your studies
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Schedule focused sessions, keep goals on track, and organize your resources.
+          </p>
+        </div>
+        <nav aria-label="Study planner tools" className="grid gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+          {[
+            {
+              href: '/study-planner/schedule',
+              label: 'Schedule',
+              description: 'Plan study sessions, classes, and exams.',
+              action: 'View schedule',
+              icon: CalendarDays,
+            },
+            {
+              href: '/study-planner/goals',
+              label: 'Goals',
+              description: 'Set learning targets and track progress.',
+              action: 'Manage goals',
+              icon: Target,
+            },
+            {
+              href: '/knowledge-vault',
+              label: 'Knowledge Vault',
+              description: 'Browse your saved study resources.',
+              action: 'Browse materials',
+              icon: BookOpen,
+            },
+            {
+              href: '/knowledge-vault/upload',
+              label: 'Upload materials',
+              description: 'Add notes and files to your library.',
+              action: 'Upload a file',
+              icon: Upload,
+            },
+          ].map(({ href, label, description, action, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className="group flex min-h-0 flex-col rounded-xl border border-border bg-card/80 p-4 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card"
+            >
+              <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
+                <Icon aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <span className="font-semibold text-foreground">{label}</span>
+              <span className="mt-1 flex-1 text-sm text-muted-foreground">{description}</span>
+              <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-blue-700 dark:text-blue-300">
+                {action}
+                <ChevronRight
+                  aria-hidden="true"
+                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                />
+              </span>
+            </Link>
+          ))}
+        </nav>
+      </section>
+
       <section
         aria-labelledby="today-learning"
         className="space-y-3 rounded-xl border border-border bg-card/80 p-4"
@@ -152,68 +214,6 @@ export const StudyDashboard: React.FC = () => {
             No upcoming learning sessions today.
           </p>
         )}
-      </section>
-
-      <section aria-labelledby="study-planner-actions" className="space-y-3">
-        <div>
-          <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
-            Plan your studies
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Schedule focused sessions, keep goals on track, and organize your resources.
-          </p>
-        </div>
-        <nav aria-label="Study planner tools" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            {
-              href: '/study-planner/schedule',
-              label: 'Schedule',
-              description: 'Plan study sessions, classes, and exams.',
-              action: 'View schedule',
-              icon: CalendarDays,
-            },
-            {
-              href: '/study-planner/goals',
-              label: 'Goals',
-              description: 'Set learning targets and track progress.',
-              action: 'Manage goals',
-              icon: Target,
-            },
-            {
-              href: '/knowledge-vault',
-              label: 'Knowledge Vault',
-              description: 'Browse your saved study resources.',
-              action: 'Browse materials',
-              icon: BookOpen,
-            },
-            {
-              href: '/knowledge-vault/upload',
-              label: 'Upload materials',
-              description: 'Add notes and files to your library.',
-              action: 'Upload a file',
-              icon: Upload,
-            },
-          ].map(({ href, label, description, action, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className="group flex min-h-36 flex-col rounded-xl border border-border bg-card/80 p-4 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card"
-            >
-              <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
-                <Icon aria-hidden="true" className="h-5 w-5" />
-              </span>
-              <span className="font-semibold text-foreground">{label}</span>
-              <span className="mt-1 flex-1 text-sm text-muted-foreground">{description}</span>
-              <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-blue-700 dark:text-blue-300">
-                {action}
-                <ChevronRight
-                  aria-hidden="true"
-                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                />
-              </span>
-            </Link>
-          ))}
-        </nav>
       </section>
 
       {scheduleAnalytics && (

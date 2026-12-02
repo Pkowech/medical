@@ -568,25 +568,27 @@ export function CourseOverview() {
             )}
           </div>
           {units.length > 0 && (
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
               {user ? (
                 <>
                   {continueUnit ? (
                     <Button
                       type="button"
+                      className="min-h-11 w-full sm:w-auto"
                       onClick={() => void openCourseUnit(String(continueUnit.id), continueTopicId)}
                     >
                       <PlayCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                       Continue studying
                     </Button>
                   ) : allUnitsCompleted && completedUnit ? (
-                    <Button type="button" onClick={() => void openCourseUnit(String(completedUnit.id))}>
+                    <Button type="button" className="min-h-11 w-full sm:w-auto" onClick={() => void openCourseUnit(String(completedUnit.id))}>
                       <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />
                       Review course
                     </Button>
                   ) : (
                     <Button
                       type="button"
+                      className="min-h-11 w-full sm:w-auto"
                       onClick={() => {
                         const nextUnit =
                           startUnit ??
@@ -602,7 +604,7 @@ export function CourseOverview() {
                       {startedUnitIds.size > 0 ? 'Continue course' : 'Start course'}
                     </Button>
                   )}
-                  <Button type="button" variant="outline" onClick={() => setShowEnrollment(true)}>
+                  <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={() => setShowEnrollment(true)}>
                     <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
                     {allUnitsEnrolled ? 'Manage units' : 'Choose units'}
                   </Button>
@@ -610,7 +612,7 @@ export function CourseOverview() {
               ) : (
                 <Link
                   href={`/login?callbackUrl=${encodeURIComponent(`/courses/${courseId}`)}`}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 sm:w-auto"
                 >
                   <PlayCircle aria-hidden="true" className="h-4 w-4" />
                   Sign in to start learning

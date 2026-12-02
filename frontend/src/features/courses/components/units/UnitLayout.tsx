@@ -9,6 +9,7 @@ import {
   Lock,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ClipboardCheck,
   Clock,
   CalendarClock,
@@ -871,17 +872,20 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
             )}
 
             {!selectedMaterialId && activeCoursePanel !== 'quiz' && (
-              <section
+              <details
                 aria-label="Adaptive study plan"
                 className="rounded-xl border border-border bg-card p-4 sm:p-5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-semibold text-foreground">Adaptive study plan</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
+                <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <span>
+                    <span className="block font-semibold text-foreground">Adaptive study plan</span>
+                    <span className="mt-1 block text-sm text-muted-foreground">
                       Review missed sessions and make a focused plan after a difficult assessment.
-                    </p>
-                  </div>
+                    </span>
+                  </span>
+                  <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
+                </summary>
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
                   {(activeLearningPath || relatedLearningGoal) && (
                     <div className="space-y-1 text-right text-xs text-muted-foreground">
                       {activeLearningPath && (
@@ -954,7 +958,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                     ))}
                   </ul>
                 )}
-              </section>
+              </details>
             )}
 
             {/* Admin actions - Add Topic */}

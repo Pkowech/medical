@@ -87,19 +87,6 @@ export const ProgressDashboard = () => {
       className="space-y-4 animate-in fade-in duration-500 sm:space-y-6"
       aria-busy={isFetching}
     >
-      <ProgressDashboardHeader
-        courses={viewModel.allCourses}
-        rangeDays={rangeDays}
-        selectedCourseId={selectedCourseId}
-        dataUpdatedAt={dataUpdatedAt}
-        onRangeChange={setRangeDays}
-        onCourseChange={setSelectedCourseId}
-        onRefresh={() => void refreshAll()}
-        onReset={() => {
-          setRangeDays(365);
-          setSelectedCourseId('');
-        }}
-      />
       {error && progressData && (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-200" role="status">
           The latest refresh failed. Showing the most recently fetched dashboard data.
@@ -114,6 +101,12 @@ export const ProgressDashboard = () => {
         aria-label="Progress at a glance"
         className="grid grid-cols-2 gap-3 sm:grid-cols-3"
       >
+        <div className="col-span-2 sm:col-span-1">
+          <ProgressNextAction
+            nextCourse={viewModel.nextCourse}
+            courseState={viewModel.courseState}
+          />
+        </div>
         <Card>
           <CardContent className="p-3 sm:p-4">
             <p className="text-xs font-medium text-muted-foreground">Course progress</p>
@@ -142,13 +135,20 @@ export const ProgressDashboard = () => {
             </p>
           </CardContent>
         </Card>
-        <div className="col-span-2 sm:col-span-1">
-          <ProgressNextAction
-            nextCourse={viewModel.nextCourse}
-            courseState={viewModel.courseState}
-          />
-        </div>
       </section>
+      <ProgressDashboardHeader
+        courses={viewModel.allCourses}
+        rangeDays={rangeDays}
+        selectedCourseId={selectedCourseId}
+        dataUpdatedAt={dataUpdatedAt}
+        onRangeChange={setRangeDays}
+        onCourseChange={setSelectedCourseId}
+        onRefresh={() => void refreshAll()}
+        onReset={() => {
+          setRangeDays(365);
+          setSelectedCourseId('');
+        }}
+      />
       <Tabs
         value={activeTab}
         onValueChange={value => setActiveTab(value as ProgressTab)}

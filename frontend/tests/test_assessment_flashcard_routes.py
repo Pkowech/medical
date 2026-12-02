@@ -57,7 +57,7 @@ def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
     assert "min-h-11 px-3 py-1.5" in dashboard
     assert "min-h-11 min-w-11" in dashboard
     assert "min-h-11 shrink-0" in goals
-    assert assessments.count("min-h-11 gap-2") == 4
+    assert assessments.count("min-h-12 min-w-0 flex-col gap-1") == 3
     assert "min-h-11 text-xs sm:min-h-0 sm:h-8" in assessments
     assert "min-h-11 w-full gap-2" in assessments
     assert "size=\"sm\" className=\"min-h-11\" asChild" in assessments
@@ -68,7 +68,7 @@ def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
     paths = read_frontend(
         "src/features/learning-management/components/learning-paths/learning-path-interface.tsx"
     )
-    assert "inline-flex min-h-11 items-center justify-center gap-2 rounded-full" in paths
+    assert "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full" in paths
     assert "min-h-11 w-full rounded-xl" in paths
     assert "inline-flex min-h-11 items-center px-2" in paths
 

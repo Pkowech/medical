@@ -344,119 +344,6 @@ export function AssessmentDashboard() {
         </div>
       </section>
 
-      {/* Top Academic Summary Cards */}
-      <section aria-label="Assessment overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Academic Score</CardTitle>
-            <Award className="h-4 w-4 text-blue-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-foreground">
-              {summaryLoading ? '…' : summaryError ? 'Unavailable' : overallScore !== null && Number.isFinite(overallScore) ? `${overallScore.toFixed(1)}%` : '—'}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Weighted average across completed tests</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Completed Attempts</CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-green-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-foreground">{loading ? '…' : summary || !historyError ? totalAttempts : '—'}</div>
-            <p className="text-xs text-muted-foreground mt-1">Evaluations submitted to date</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Questions Answered</CardTitle>
-            <Target className="h-4 w-4 text-purple-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-foreground">{summaryLoading ? '…' : summaryError ? 'Unavailable' : summary ? questionsAttempted : '—'}</div>
-            <p className="text-xs text-muted-foreground mt-1">Clinical question items resolved</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Clinical Readiness</CardTitle>
-            <TrendingUp className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            {blueprintReadinessLoading ? (
-              <>
-                <div className="text-2xl font-bold text-foreground">…</div>
-                <p className="text-xs text-muted-foreground mt-1">Loading blueprint evidence</p>
-              </>
-            ) : blueprintReadiness.length === 0 ? (
-              <>
-                <div className="text-2xl font-bold text-foreground">—</div>
-                <p className="text-xs text-muted-foreground mt-1">No readiness assessment available</p>
-              </>
-            ) : (
-              <>
-                {blueprintReadiness.every(item => item.insufficientEvidence) ? (
-                  <>
-                    <div className="text-2xl font-bold text-foreground">Insufficient evidence</div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Complete more assessments to establish topic coverage.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-2xl font-bold text-foreground">
-                      {Math.round(
-                        blueprintReadiness
-                          .filter(item => !item.insufficientEvidence)
-                          .reduce((sum, item) => sum + item.readinessScore, 0) /
-                          Math.max(
-                            1,
-                            blueprintReadiness.filter(item => !item.insufficientEvidence).length,
-                          ),
-                      )}%
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Heuristic evidence indicator only, not a pass probability
-                    </p>
-                  </>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Featured Adaptive Assessment Callout */}
-      <Card className="rounded-xl border-blue-500/20 bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent shadow-sm dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-transparent">
-        <CardContent className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-blue-600 text-white font-medium flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" />
-                  Computerized Adaptive Testing (CAT)
-                </Badge>
-                <span className="text-xs text-muted-foreground">Item Response Theory Enabled</span>
-              </div>
-              <h2 className="text-xl font-bold text-foreground">AI-Powered Diagnostic Knowledge Evaluation</h2>
-              <p className="text-sm text-muted-foreground">
-                Calibrates clinical item difficulty dynamically based on your accuracy and response confidence. Pinpoint prerequisite knowledge gaps before high-stakes exams.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 gap-2 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
-                <Brain className="h-4 w-4" />
-                Start Adaptive Diagnostic
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
       {/* Main Tabs */}
       <Tabs
         value={activeTab}
@@ -891,6 +778,120 @@ export function AssessmentDashboard() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Top Academic Summary Cards */}
+      <section aria-label="Assessment overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Academic Score</CardTitle>
+            <Award className="h-4 w-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-foreground">
+              {summaryLoading ? '…' : summaryError ? 'Unavailable' : overallScore !== null && Number.isFinite(overallScore) ? `${overallScore.toFixed(1)}%` : '—'}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Weighted average across completed tests</p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Completed Attempts</CardTitle>
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-foreground">{loading ? '…' : summary || !historyError ? totalAttempts : '—'}</div>
+            <p className="text-xs text-muted-foreground mt-1">Evaluations submitted to date</p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Questions Answered</CardTitle>
+            <Target className="h-4 w-4 text-purple-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-foreground">{summaryLoading ? '…' : summaryError ? 'Unavailable' : summary ? questionsAttempted : '—'}</div>
+            <p className="text-xs text-muted-foreground mt-1">Clinical question items resolved</p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Clinical Readiness</CardTitle>
+            <TrendingUp className="h-4 w-4 text-amber-500" />
+          </CardHeader>
+          <CardContent>
+            {blueprintReadinessLoading ? (
+              <>
+                <div className="text-2xl font-bold text-foreground">…</div>
+                <p className="text-xs text-muted-foreground mt-1">Loading blueprint evidence</p>
+              </>
+            ) : blueprintReadiness.length === 0 ? (
+              <>
+                <div className="text-2xl font-bold text-foreground">—</div>
+                <p className="text-xs text-muted-foreground mt-1">No readiness assessment available</p>
+              </>
+            ) : (
+              <>
+                {blueprintReadiness.every(item => item.insufficientEvidence) ? (
+                  <>
+                    <div className="text-2xl font-bold text-foreground">Insufficient evidence</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Complete more assessments to establish topic coverage.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-bold text-foreground">
+                      {Math.round(
+                        blueprintReadiness
+                          .filter(item => !item.insufficientEvidence)
+                          .reduce((sum, item) => sum + item.readinessScore, 0) /
+                          Math.max(
+                            1,
+                            blueprintReadiness.filter(item => !item.insufficientEvidence).length,
+                          ),
+                      )}%
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Heuristic evidence indicator only, not a pass probability
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Featured Adaptive Assessment Callout */}
+      <Card className="rounded-xl border-blue-500/20 bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent shadow-sm dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-transparent">
+        <CardContent className="p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-blue-600 text-white font-medium flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" />
+                  Computerized Adaptive Testing (CAT)
+                </Badge>
+                <span className="text-xs text-muted-foreground">Item Response Theory Enabled</span>
+              </div>
+              <h2 className="text-xl font-bold text-foreground">AI-Powered Diagnostic Knowledge Evaluation</h2>
+              <p className="text-sm text-muted-foreground">
+                Calibrates clinical item difficulty dynamically based on your accuracy and response confidence. Pinpoint prerequisite knowledge gaps before high-stakes exams.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 gap-2 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
+                <Brain className="h-4 w-4" />
+                Start Adaptive Diagnostic
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
     </div>
   );
 }

@@ -591,8 +591,8 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
       {/* Header with Navigation */}
       <div className="sticky top-0 z-40 bg-card dark:bg-card border-b border-border dark:border-border shadow-sm">
         <div className="max-w-5xl mx-auto px-4 md:px-8 py-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
               <Button
                 variant="ghost"
                 size="icon"
@@ -613,7 +613,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               {isCompleted && (
                 <div className="flex items-center gap-1 text-green-600 dark:text-green-400 px-3 py-1.5 bg-green-50 dark:bg-green-950 rounded-lg">
                   <CheckCircle className="w-4 h-4" />
@@ -629,7 +629,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 }}
                 aria-expanded={showNotes}
                 aria-controls="topic-notes"
-                className="flex-shrink-0"
+                className="min-h-11 flex-shrink-0"
               >
                 <FileText className="mr-2 h-4 w-4" />
                 Notes
@@ -638,7 +638,8 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 variant={isBookmarked ? 'default' : 'outline'}
                 size="icon"
                 onClick={handleToggleBookmark}
-                className="flex-shrink-0"
+                className="min-h-11 min-w-11 flex-shrink-0"
+                aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark topic'}
               >
                 <Bookmark className={`w-5 h-5 ${isBookmarked ? 'fill-current' : ''}`} />
               </Button>
