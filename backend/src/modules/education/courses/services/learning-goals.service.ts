@@ -932,7 +932,7 @@ export class LearningGoalsService {
     try {
       const existingMetadata =
         goal.metadata && typeof goal.metadata === 'object' && !Array.isArray(goal.metadata)
-          ? (goal.metadata as Prisma.JsonObject)
+          ? goal.metadata
           : {};
       const updatedMetadata = {
         ...existingMetadata,
@@ -1164,7 +1164,7 @@ export class LearningGoalsService {
     const goal = await this.findOne(goalId, userId);
     const metadata =
       goal.metadata && typeof goal.metadata === 'object' && !Array.isArray(goal.metadata)
-        ? (goal.metadata as Prisma.JsonObject)
+        ? goal.metadata
         : {};
     if (
       !goalAllowsProgressEntry(
@@ -1931,6 +1931,9 @@ export class LearningGoalsService {
     const parentGoal = await this.prisma.learningGoal.findUnique({
       where: { id: goalId },
     });
+    if (!parentGoal) {
+      return;
+    }
     const daysExtended =
       inheritedDaysExtended ??
       (parentGoal?.targetDate
@@ -1993,7 +1996,6 @@ export class LearningGoalsService {
         dependsOnGoalId: parentGoalId,
       },
     });
-
     for (const dep of dependentGoals) {
       await (this.prisma as any).learningGoal.update({
         where: { id: dep.id },

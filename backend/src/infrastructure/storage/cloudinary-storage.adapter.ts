@@ -145,7 +145,7 @@ export class CloudinaryStorageAdapter implements IFileStorage {
   }
 
   downloadBuffer(_key: string): Promise<Buffer> {
-    throw new Error(`Cloudinary downloadBuffer is not supported for key ${key}`);
+    throw new Error(`Cloudinary downloadBuffer is not supported for key ${_key}`);
   }
 
 }

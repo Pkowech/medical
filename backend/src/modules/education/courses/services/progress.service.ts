@@ -370,13 +370,6 @@ export class ProgressService {
           topicId || materialId
             ? await tx.progress.findFirst({ where: canonicalProgressWhere })
             : null;
-        const existingQuizScores =
-          existingProgress?.quizScores &&
-          typeof existingProgress.quizScores === 'object' &&
-          !Array.isArray(existingProgress.quizScores)
-            ? (existingProgress.quizScores as Record<string, unknown>)
-            : {};
-        const topicMasteryUnlocked = existingQuizScores.masteryUnlocked === true;
         const currentRevision = existingProgress?.revision ?? 0;
         if (
           expectedRevision !== undefined &&
@@ -388,16 +381,6 @@ export class ProgressService {
             expectedRevision,
             currentRevision,
           });
-        }
-        if (
-          topicId &&
-          !materialId &&
-          !topicMasteryUnlocked &&
-          (status === ProgressStatus.completed || progressValue >= 100)
-        ) {
-          throw new ForbiddenException(
-            'A topic can only be completed by passing its assessment.',
-          );
         }
         const nextRevision = currentRevision + 1;
         if (nextRevision > 2_147_483_647) {
@@ -469,13 +452,10 @@ export class ProgressService {
           // PrismaClientValidationError ("Expected Int, provided Object"),
           // since create() has no existing row to increment from.
           const preserveCompletion =
-            topicId && !materialId
-              ? topicMasteryUnlocked
-              : Boolean(existingProgress?.isCompleted) &&
-                status !== ProgressStatus.notStarted;
-          const isCompleted = topicId && !materialId
-            ? topicMasteryUnlocked
-            : status === ProgressStatus.completed || preserveCompletion;
+            Boolean(existingProgress?.isCompleted) &&
+            status !== ProgressStatus.notStarted;
+          const isCompleted =
+            status === ProgressStatus.completed || preserveCompletion;
           const effectiveStatus = isCompleted
             ? ProgressStatus.completed
             : (status ?? ProgressStatus.inProgress);
@@ -933,29 +913,42 @@ export class ProgressService {
         }),
       ]);
 
-      const masteryByTopicId = new Map<string, boolean>();
+      const contentCompletedByTopicId = new Map<string, boolean>();
+      const contentPercentageByTopicId = new Map<string, number>();
       for (const progress of allProgress) {
         if (!progress.topicId || progress.materialId !== null) continue;
-        const quizScores =
-          progress.quizScores &&
-          typeof progress.quizScores === 'object' &&
-          !Array.isArray(progress.quizScores)
-            ? (progress.quizScores as Record<string, unknown>)
-            : {};
-        masteryByTopicId.set(
+        const percentage = progress.isCompleted ||
+          progress.status === ProgressStatus.completed ||
+          progress.progressPercentage >= 100
+            ? 100
+            : Math.min(100, Math.max(0, progress.progressPercentage));
+        contentPercentageByTopicId.set(
           progress.topicId,
-          quizScores.masteryUnlocked === true,
+          Math.max(contentPercentageByTopicId.get(progress.topicId) ?? 0, percentage),
+        );
+        contentCompletedByTopicId.set(
+          progress.topicId,
+          Boolean(contentCompletedByTopicId.get(progress.topicId)) || percentage >= 100,
         );
       }
 
       // Calculate unit progress efficiently using the fetched data
       const unitProgress = units.map((unit) => {
         if (unit.topics.length > 0) {
-          const completedTopics = unit.topics.filter((topic) =>
-            masteryByTopicId.get(topic.id),
+          const mandatoryTopics = unit.topics.filter((topic: any) => topic.isMandatory);
+          const topicsToAggregate =
+            mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
+          const completedTopics = topicsToAggregate.filter((topic) =>
+            contentCompletedByTopicId.get(topic.id),
           ).length;
           const percentage = Math.round(
-            (completedTopics / unit.topics.length) * 100,
+            topicsToAggregate.length
+              ? topicsToAggregate.reduce(
+                  (sum, topic) =>
+                    sum + (contentPercentageByTopicId.get(topic.id) ?? 0),
+                  0,
+                ) / topicsToAggregate.length
+              : 0,
           );
           return {
             id: unit.id,
@@ -1018,17 +1011,22 @@ export class ProgressService {
         (progress) => {
           const quizScores =
             (progress.quizScores as Record<string, unknown> | null) ?? {};
-          const masteryUnlocked = quizScores.masteryUnlocked === true;
+          const contentPercentage =
+            progress.isCompleted ||
+            progress.status === ProgressStatus.completed ||
+            progress.progressPercentage >= 100
+              ? 100
+              : Math.min(100, Math.max(0, progress.progressPercentage));
           return {
             ...progress,
-            masteryUnlocked,
-            isCompleted: masteryUnlocked,
-            status: masteryUnlocked
+            masteryUnlocked: quizScores.masteryUnlocked === true,
+            isCompleted: contentPercentage >= 100,
+            status: contentPercentage >= 100
               ? ProgressStatus.completed
-              : progress.status === ProgressStatus.completed
+              : contentPercentage > 0
                 ? ProgressStatus.inProgress
-                : progress.status,
-            progressPercentage: masteryUnlocked ? 100 : 0,
+                : ProgressStatus.notStarted,
+            progressPercentage: contentPercentage,
             nextTopicUnlocked: quizScores.nextTopicUnlocked === true,
             failedAttempts: Number(quizScores.failedAttempts ?? 0),
             readinessSignal: getReadinessSignal(
@@ -1376,6 +1374,7 @@ export class ProgressService {
                 topicId: true,
                 status: true,
                 isCompleted: true,
+                progressPercentage: true,
                 quizScores: true,
                 updatedAt: true,
               },
@@ -1388,21 +1387,21 @@ export class ProgressService {
       >();
       for (const progress of topicProgress) {
         if (progress.topicId && !progressByTopicId.has(progress.topicId)) {
-          const quizScores =
-            progress.quizScores &&
-            typeof progress.quizScores === 'object' &&
-            !Array.isArray(progress.quizScores)
-              ? (progress.quizScores as Record<string, unknown>)
-              : {};
-          const masteryUnlocked = quizScores.masteryUnlocked === true;
+          const contentPercentage =
+            progress.isCompleted ||
+            progress.status === ProgressStatus.completed ||
+            progress.progressPercentage >= 100
+              ? 100
+              : Math.min(100, Math.max(0, progress.progressPercentage));
           progressByTopicId.set(progress.topicId, {
             ...progress,
-            isCompleted: masteryUnlocked,
-            status: masteryUnlocked
+            isCompleted: contentPercentage >= 100,
+            status: contentPercentage >= 100
               ? ProgressStatus.completed
-              : progress.status === ProgressStatus.completed
+              : contentPercentage > 0
                 ? ProgressStatus.inProgress
-                : progress.status,
+                : ProgressStatus.notStarted,
+            progressPercentage: contentPercentage,
           });
         }
       }
@@ -1613,7 +1612,9 @@ export class ProgressService {
             },
             select: {
               topicId: true,
-              quizScores: true,
+              progressPercentage: true,
+              isCompleted: true,
+              status: true,
             },
           }),
           client.progress.findMany({
@@ -1652,13 +1653,12 @@ export class ProgressService {
       const topicProgressById = new Map<string, number>();
       for (const progress of topicProgressRows) {
         if (!progress.topicId) continue;
-        const quizScores =
-          progress.quizScores &&
-          typeof progress.quizScores === 'object' &&
-          !Array.isArray(progress.quizScores)
-            ? (progress.quizScores as Record<string, unknown>)
-            : {};
-        const percentage = quizScores.masteryUnlocked === true ? 100 : 0;
+        const percentage =
+          progress.status === ProgressStatus.completed ||
+          progress.isCompleted ||
+          progress.progressPercentage >= 100
+            ? 100
+            : Math.min(100, Math.max(0, progress.progressPercentage));
         topicProgressById.set(
           progress.topicId,
           Math.max(topicProgressById.get(progress.topicId) ?? 0, percentage),
@@ -1700,7 +1700,10 @@ export class ProgressService {
       let completedUnits = 0;
       for (const unit of units) {
         const unitProgress = unitProgressById.get(unit.id);
-        const topicPercentages = unit.topics.map(
+        const mandatoryTopics = unit.topics.filter((topic) => topic.isMandatory);
+        const topicsToAggregate =
+          mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
+        const topicPercentages = topicsToAggregate.map(
           (topic) => topicProgressById.get(topic.id) ?? 0,
         );
         const topicPercentage = topicPercentages.length

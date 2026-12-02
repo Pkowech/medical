@@ -33,6 +33,18 @@ export class AnalyticsController {
 
   constructor(private readonly userAnalyticsService: UserAnalyticsService) {}
 
+  @Get('me')
+  @ApiOperation({ summary: 'Get analytics for the authenticated user' })
+  async getMyAnalytics(@CurrentUser() currentUser: User) {
+    return this.getUserAnalytics(currentUser.id, currentUser);
+  }
+
+  @Get('insights/me')
+  @ApiOperation({ summary: 'Get learning insights for the authenticated user' })
+  async getMyInsights(@CurrentUser() currentUser: User) {
+    return this.getUserInsights(currentUser.id, currentUser);
+  }
+
   @Get('user/:userId')
   @ApiOperation({ summary: 'Get user analytics summary' })
   @ApiParam({ name: 'userId', description: 'User UUID' })

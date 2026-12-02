@@ -1,7 +1,7 @@
 import { AssessmentPrediction } from '@/shared/types/analyticsInterface';
 import { toast } from 'sonner';
 import { apiService } from '@/features/auth/services/apiClient';
-import { ApiResponse, ProgressData, ConsolidatedAnalytics, AnalyticsMetrics } from '@/shared/types';
+import { ApiResponse, ProgressData, AnalyticsMetrics } from '@/shared/types';
 
 // ANALYTICS_BASE_URL removed as endpoints are now distributed across domain controllers
 
@@ -81,23 +81,6 @@ export const getLearningAnalytics = async (userId: string): Promise<Record<strin
   } catch (error) {
     console.error('Error fetching learning analytics:', error instanceof Error ? error.message : String(error));
     toast.error('Failed to load learning analytics.');
-    return null;
-  }
-};
-
-/**
- * Fetches consolidated analytics for the authenticated user.
- */
-export const getConsolidatedAnalytics = async (): Promise<ConsolidatedAnalytics | null> => {
-  try {
-    const response = await apiService.get<ConsolidatedAnalytics>(
-      `/admin/system-overview/consolidated-data`
-    );
-    return response.data ?? null;
-  } catch (error) {
-    const err = error instanceof Error ? error : new Error(String(error));
-    console.error('Error fetching consolidated analytics:', err.message, err.stack);
-    toast.error('Failed to load consolidated analytics.');
     return null;
   }
 };
@@ -183,7 +166,6 @@ export const aiAnalyticsService = {
   getBKTPrediction,
   getBurnPrediction,
   getLearningAnalytics,
-  getConsolidatedAnalytics,
   getProgressData,
   getAnalyticsMetrics,
   getWeakAreasAnalysis,

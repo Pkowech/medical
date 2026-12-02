@@ -21,6 +21,7 @@ import {
   LearningGoal,
   ExamType,
   GoalLifecycleStatus,
+  Prisma,
 } from '@prisma/client';
 
 export class TargetCriteriaDto {
@@ -633,7 +634,7 @@ export interface LearningGoalWithMilestones {
   completedAt: Date | null;
   startDate: Date | null;
   category: string | null;
-  metadata: unknown;
+  metadata: Prisma.JsonValue | null;
   priority: number | null;
   streakCount: number | null;
   createdAt: Date;

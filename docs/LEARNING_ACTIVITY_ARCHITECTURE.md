@@ -5,6 +5,11 @@ are implemented in the application. Selected backend/Rust calculations share
 fixtures, but full database-backed parity and production rollout remain
 unverified.
 
+**Current learner presentation:** The `/progress` workspace is the canonical
+student reporting surface with Overview, Insights, Mastery, and Activity views.
+`/analytics` redirects to Progress. Administrator analytics remain on
+`/admin/analytics` and `/admin/system-overview/*`.
+
 ## Ownership
 
 Do not add another general-purpose event table. Durable learning facts remain in

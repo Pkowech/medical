@@ -245,16 +245,14 @@ const progressService = {
   },
 
   async getAllProgressData(userId: string): Promise<ProgressData> {
-    if (!userId || userId === 'undefined') {
-      throw new Error('getAllProgressData: userId is required');
-    }
     try {
+      void userId;
       // Fetch aggregated data + mastery data in parallel (2 requests instead of 8)
       // Use allSettled to ensure that even if one endpoint (e.g. gRPC-backed mastery) fails,
       // the dashboard can still render with the remaining data.
       const [progressResult, masteryResult] = await Promise.allSettled([
-        api.get<DashboardApiResponse>(`/progress/dashboard/${userId}`),
-        api.get<Record<string, number>>(`/blueprint/mastery/${userId}`),
+        api.get<DashboardApiResponse>('/progress/dashboard/me'),
+        api.get<Record<string, number>>('/blueprint/mastery/me'),
       ]);
 
       const dashboardRes = progressResult.status === 'fulfilled' ? progressResult.value : null;

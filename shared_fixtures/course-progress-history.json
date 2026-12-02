@@ -107,8 +107,8 @@
     }
   ],
   "expected": {
-    "percentage": 59,
-    "completedUnits": 1,
+    "percentage": 71,
+    "completedUnits": 2,
     "totalUnits": 4,
     "status": "inProgress"
   }

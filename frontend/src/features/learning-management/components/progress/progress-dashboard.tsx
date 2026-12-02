@@ -18,6 +18,8 @@ import { GoalsProgressWidget } from '@/features/learning-management/components/g
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import progressService from '@/features/learning-management/services/progressService';
 import { StatCard } from '@/shared/components/ui/StatCard';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
+import ProgressExport from '@/features/learning-management/components/progress/ProgressExport';
 // ProgressBar is used inside CourseProgressList
 
 type WeaknessChain = {
@@ -43,6 +45,7 @@ export const ProgressDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<'overview' | 'insights' | 'mastery' | 'activity'>('overview');
 
   useEffect(() => {
     const userId = session?.user?.id;
@@ -153,6 +156,24 @@ export const ProgressDashboard = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) =>
+          setActiveTab(value as 'overview' | 'insights' | 'mastery' | 'activity')
+        }
+        className="space-y-6"
+      >
+        <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="insights">Insights</TabsTrigger>
+          <TabsTrigger value="mastery">Mastery</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+        </TabsList>
+        <div className="mt-4 flex justify-end">
+          <ProgressExport progressData={progressData} />
+        </div>
+
+        <TabsContent value="overview" className="mt-0 space-y-6">
       {unavailableSections.length > 0 && (
         <Card className="border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/20">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -298,13 +319,68 @@ export const ProgressDashboard = () => {
           </CardContent>
         </Card>
       </div>
+        </TabsContent>
 
-      <CourseProgressList courses={progressData?.courseProgress} />
+        <TabsContent value="insights" className="mt-0 space-y-6">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Assessment Trend</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {assessmentTrends.length > 0
+                  ? <LineChart data={assessmentChartData} height={260} />
+                  : <p className="py-8 text-center text-sm text-muted-foreground">No assessment trend data available.</p>}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Study-Time Trend</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {studyTimeTrends.length > 0
+                  ? <BarChart data={studyTimeChartData} height={260} />
+                  : <p className="py-8 text-center text-sm text-muted-foreground">No study-time trend data available.</p>}
+              </CardContent>
+            </Card>
+          </div>
+          <CourseProgressList courses={progressData?.courseProgress} />
+        </TabsContent>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <ActivitiesList activities={progressData?.recentActivities} />
-        <AchievementsList achievements={progressData?.achievements} />
-      </div>
+        <TabsContent value="mastery" className="mt-0 space-y-6">
+          {attentionChains.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Knowledge Gaps and Prerequisite Risks</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {attentionChains.map(chain => (
+                  <div key={chain.weakTopic.id} className="rounded-lg border p-3">
+                    <p className="font-semibold">{chain.weakTopic.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Estimated knowledge: {(chain.weakTopic.pKnown * 100).toFixed(0)}%.
+                      This is an evidence-based BKT estimate, not a direct test score.
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No weak-topic evidence is available yet. Additional assessment evidence is required.
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="activity" className="mt-0 space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <ActivitiesList activities={progressData?.recentActivities} />
+            <AchievementsList achievements={progressData?.achievements} />
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };

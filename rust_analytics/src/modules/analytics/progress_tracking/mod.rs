@@ -26,37 +26,52 @@ pub async fn calculate_user_course_progress(
                 COALESCE(unit_state.is_completed, false) AS explicitly_completed,
                 COALESCE(unit_state.progress_percentage, 0)::float8 AS unit_percentage,
                 CASE
-                    WHEN COUNT(DISTINCT topic.id) > 0
-                        THEN COUNT(DISTINCT topic.id)::bigint
+                    WHEN COUNT(DISTINCT applicable_topic.id) > 0
+                        THEN COUNT(DISTINCT applicable_topic.id)::bigint
                     ELSE COALESCE(material_state.total_materials, 0)::bigint
                 END AS total_topics,
                 CASE
-                    WHEN COUNT(DISTINCT topic.id) > 0 THEN
-                        COUNT(DISTINCT topic.id) FILTER (
+                    WHEN COUNT(DISTINCT applicable_topic.id) > 0
+                        THEN COUNT(DISTINCT applicable_topic.id) FILTER (
                             WHERE COALESCE(topic_state.is_completed, false)
                         )::bigint
                     ELSE COALESCE(material_state.completed_materials, 0)::bigint
                 END AS completed_topics,
                 CASE
-                    WHEN COUNT(DISTINCT topic.id) > 0 THEN COALESCE(AVG(
-                        CASE
-                            WHEN COALESCE(topic_state.is_completed, false) THEN 100
-                            ELSE 0
-                        END
-                    ), 0)::float8
+                    WHEN COUNT(DISTINCT applicable_topic.id) > 0
+                        THEN COALESCE(AVG(
+                            CASE
+                                WHEN COALESCE(topic_state.is_completed, false) THEN 100
+                                ELSE LEAST(100, GREATEST(0, COALESCE(topic_state.progress_percentage, 0)))
+                            END
+                        ), 0)::float8
                     ELSE COALESCE(material_state.material_percentage, 0)::float8
                 END AS topic_percentage
             FROM enrolled_courses enrolled
             JOIN units unit ON unit.course_id = enrolled.course_id
-            LEFT JOIN topics topic ON topic.unit_id = unit.id
-                AND topic.status::text = 'published'
+            LEFT JOIN topics applicable_topic
+              ON applicable_topic.unit_id = unit.id
+             AND applicable_topic.status::text = 'published'
+             AND (
+                applicable_topic.is_mandatory
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM topics mandatory_topic
+                    WHERE mandatory_topic.unit_id = unit.id
+                      AND mandatory_topic.status::text = 'published'
+                      AND mandatory_topic.is_mandatory
+                )
+             )
             LEFT JOIN LATERAL (
                 SELECT
-                BOOL_OR(progress.quiz_scores ->> 'masteryUnlocked' = 'true')
-                    AS is_completed,
+                    BOOL_OR(
+                        progress.is_completed = true
+                        OR progress.status::text IN ('completed', 'COMPLETED')
+                        OR progress.progress_percentage >= 100
+                    ) AS is_completed,
                     MAX(progress.progress_percentage) AS progress_percentage
                 FROM topic_progress progress
-                WHERE progress.topic_id = topic.id
+                WHERE progress.topic_id = applicable_topic.id
                   AND progress.user_id = $1
                   AND progress.material_id IS NULL
             ) topic_state ON true
@@ -173,7 +188,7 @@ pub async fn calculate_course_progress(
 				WHEN COUNT(DISTINCT t.id) > 0 THEN COALESCE(AVG(
 					CASE
 					    WHEN COALESCE(tp.is_completed, false) THEN 100
-					    ELSE 0
+					    ELSE LEAST(100, GREATEST(0, COALESCE(tp.progress_percentage, 0)))
 					END
 				), 0)::float8
 				ELSE COALESCE(material_state.material_percentage, 0)::float8
@@ -182,9 +197,23 @@ pub async fn calculate_course_progress(
 		FROM units u
 		LEFT JOIN topics t ON t.unit_id = u.id
 			AND t.status::text = 'published'
+			AND (
+				t.is_mandatory
+				OR NOT EXISTS (
+					SELECT 1
+					FROM topics mandatory_topic
+					WHERE mandatory_topic.unit_id = u.id
+					  AND mandatory_topic.status::text = 'published'
+					  AND mandatory_topic.is_mandatory
+				)
+			)
 		LEFT JOIN LATERAL (
 			SELECT
-				BOOL_OR(p.quiz_scores ->> 'masteryUnlocked' = 'true') AS is_completed,
+				BOOL_OR(
+					p.is_completed = true
+					OR p.status::text IN ('completed', 'COMPLETED')
+					OR p.progress_percentage >= 100
+				) AS is_completed,
 				MAX(p.progress_percentage) AS progress_percentage
 			FROM topic_progress p
 			WHERE p.topic_id = t.id
@@ -435,27 +464,47 @@ mod tests {
                     .iter()
                     .filter(|topic| topic["status"] == "published")
                     .collect();
-                let topic_percentages: Vec<f64> = published_topics
+                let mandatory_topics: Vec<&Value> = published_topics
+                    .iter()
+                    .copied()
+                    .filter(|topic| topic["isMandatory"] == true)
+                    .collect();
+                let applicable_topics = if mandatory_topics.is_empty() {
+                    published_topics.clone()
+                } else {
+                    mandatory_topics
+                };
+                let topic_percentages: Vec<f64> = applicable_topics
                     .iter()
                     .map(|topic| {
                         let progress = topic_progress
                             .get(topic["id"].as_str().expect("topic id"))
                             .copied();
-                        let completed = progress
-                            .is_some_and(|row| row["quizScores"]["masteryUnlocked"] == true);
+                        let completed = progress.is_some_and(|row| {
+                            row["isCompleted"] == true
+                                || row["status"] == "completed"
+                                || row["progressPercentage"].as_i64().unwrap_or(0) >= 100
+                        });
                         if completed {
                             100.0
                         } else {
-                            0.0
+                            progress
+                                .and_then(|row| row["progressPercentage"].as_f64())
+                                .unwrap_or(0.0)
+                                .clamp(0.0, 100.0)
                         }
                     })
                     .collect();
-                let completed_topics = published_topics
+                let completed_topics = applicable_topics
                     .iter()
                     .filter(|topic| {
                         topic_progress
                             .get(topic["id"].as_str().expect("topic id"))
-                            .is_some_and(|row| row["quizScores"]["masteryUnlocked"] == true)
+                            .is_some_and(|row| {
+                                row["isCompleted"] == true
+                                    || row["status"] == "completed"
+                                    || row["progressPercentage"].as_i64().unwrap_or(0) >= 100
+                            })
                     })
                     .count() as i64;
                 let topic_percentage = if topic_percentages.is_empty() {
@@ -472,7 +521,7 @@ mod tests {
                     .and_then(|row| row["progressPercentage"].as_f64())
                     .unwrap_or(0.0);
                 (
-                    published_topics.len() as i64,
+                    applicable_topics.len() as i64,
                     completed_topics,
                     unit_completed,
                     topic_percentage,

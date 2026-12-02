@@ -66,6 +66,12 @@ export class BlueprintController {
     return profile.categoryAbilities;
   }
 
+  @Get('mastery/me')
+  @ApiOperation({ summary: 'Get topic mastery levels for the authenticated user' })
+  async getMyMastery(@Request() req: any) {
+    return this.analyticsService.getMastery(req.user.id);
+  }
+
   @Get('mastery/:userId')
   @UseGuards(RoleGuard)
   @Roles(Role.instructor, Role.admin)

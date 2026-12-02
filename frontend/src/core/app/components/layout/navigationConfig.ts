@@ -91,14 +91,6 @@ const navigationConfig: NavigationItem[] = [
     label: 'Progress',
     href: '/progress',
     icon: BarChart,
-    children: [
-      {
-        id: 'learning-analytics',
-        label: 'Analytics',
-        href: '/analytics',
-        icon: BarChart,
-      },
-    ],
   },
   {
     id: 'achievements',

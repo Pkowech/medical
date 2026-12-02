@@ -6,6 +6,8 @@ import { downloadJson } from '@/features/learning-management/utils/progressUtils
 const ProgressExport = ({ progressData, analytics }: { progressData?: ProgressData | null; analytics?: AnalyticsMetrics | null }) => {
   const handleExport = () => {
     const payload = {
+      schema: 'medtrack-progress-export',
+      schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       progress: progressData ?? null,
       analytics: analytics ?? null,
