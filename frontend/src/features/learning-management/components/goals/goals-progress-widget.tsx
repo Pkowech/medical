@@ -223,7 +223,9 @@ export const GoalsProgressWidget: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {goals.map(goal => {
-            const daysRemaining = daysUntilDateOnly(goal.targetDate);
+            const daysRemaining = goal.targetDate
+              ? daysUntilDateOnly(goal.targetDate)
+              : null;
             const isOverdue = daysRemaining !== null && daysRemaining < 0;
             const isDueSoon =
               daysRemaining !== null &&

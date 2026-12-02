@@ -25,10 +25,16 @@ interface LineChartProps {
     }[];
   };
   title?: string;
+  yAxisLabel?: string;
   height?: number;
 }
 
-export const LineChart: React.FC<LineChartProps> = ({ data, title, height = 400 }) => {
+export const LineChart: React.FC<LineChartProps> = ({
+  data,
+  title,
+  yAxisLabel,
+  height = 400,
+}) => {
   const options: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
@@ -44,12 +50,16 @@ export const LineChart: React.FC<LineChartProps> = ({ data, title, height = 400 
     scales: {
       y: {
         beginAtZero: true,
+        title: {
+          display: Boolean(yAxisLabel),
+          text: yAxisLabel,
+        },
       },
     },
   };
 
   return (
-    <div style={{ height: `${height}px` }}>
+    <div style={{ height: `${height}px` }} role="img" aria-label={title ?? 'Line chart'}>
       <Line options={options} data={data} />
     </div>
   );

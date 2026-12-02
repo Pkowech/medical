@@ -1,7 +1,9 @@
 import type { CardStats } from '@/features/assessment/services/flashcardApi';
 import type {
   CourseProgress,
+  Deadline,
   FlashcardStats,
+  MasteryTopic,
   PerformanceTrend,
   ProgressActivity,
   ProgressSectionState,
@@ -58,6 +60,157 @@ export const mapCanonicalActivity = (
     courseId: association('courseId'),
     unitId: association('unitId'),
     topicId: association('topicId'),
+  };
+};
+
+export const mapMasteryData = (
+  value: unknown,
+): { topics: MasteryTopic[]; state: ProgressSectionState } => {
+  if (!Array.isArray(value)) return { topics: [], state: 'unavailable' };
+  if (value.length === 0) return { topics: [], state: 'empty' };
+
+  const topics: MasteryTopic[] = [];
+  const seenTopicIds = new Set<string>();
+  let malformedRows = 0;
+  for (const candidate of value) {
+    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+      malformedRows += 1;
+      continue;
+    }
+
+    const row = candidate as Record<string, unknown>;
+    const valid =
+      typeof row.topicId === 'string' &&
+      row.topicId.length > 0 &&
+      typeof row.topicName === 'string' &&
+      (row.courseId === null || typeof row.courseId === 'string') &&
+      (row.courseName === null || typeof row.courseName === 'string') &&
+      (row.unitId === null || typeof row.unitId === 'string') &&
+      (row.unitName === null || typeof row.unitName === 'string') &&
+      isFiniteNumber(row.pKnown) &&
+      row.pKnown >= 0 &&
+      row.pKnown <= 1 &&
+      isNonNegativeInteger(row.evidenceCount) &&
+      ((row.evidenceSufficiency === 'no_evidence' && row.evidenceCount === 0) ||
+        (row.evidenceSufficiency === 'not_calibrated' && row.evidenceCount > 0)) &&
+      typeof row.lastStateUpdatedAt === 'string' &&
+      Number.isFinite(Date.parse(row.lastStateUpdatedAt)) &&
+      (row.freshness === 'current' ||
+        row.freshness === 'stale' ||
+        row.freshness === 'unknown');
+
+    if (!valid || seenTopicIds.has(row.topicId as string)) {
+      malformedRows += 1;
+      continue;
+    }
+
+    seenTopicIds.add(row.topicId as string);
+    topics.push({
+      topicId: row.topicId as string,
+      topicName: row.topicName as string,
+      courseId: row.courseId as string | null,
+      courseName: row.courseName as string | null,
+      unitId: row.unitId as string | null,
+      unitName: row.unitName as string | null,
+      pKnown: row.pKnown as number,
+      evidenceCount: row.evidenceCount as number,
+      evidenceSufficiency: row.evidenceSufficiency as MasteryTopic['evidenceSufficiency'],
+      lastStateUpdatedAt: row.lastStateUpdatedAt as string,
+      freshness: row.freshness as MasteryTopic['freshness'],
+      ...(row.dataQuality === 'partial' ? { dataQuality: 'partial' as const } : {}),
+    });
+  }
+
+  const mappedTopics =
+    malformedRows > 0
+      ? topics.map(topic => ({ ...topic, dataQuality: 'partial' as const }))
+      : topics;
+
+  return {
+    topics: mappedTopics,
+    state:
+      malformedRows === 0
+        ? 'available'
+        : topics.length > 0
+          ? 'partial'
+          : 'unavailable',
+  };
+};
+
+export const mapDeadlineData = (
+  value: unknown,
+  now = new Date(),
+): { deadlines: Deadline[]; state: ProgressSectionState } => {
+  if (!Array.isArray(value)) return { deadlines: [], state: 'unavailable' };
+  if (value.length === 0) return { deadlines: [], state: 'empty' };
+
+  const deadlines: Deadline[] = [];
+  let malformedRows = 0;
+  for (const candidate of value) {
+    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
+      malformedRows += 1;
+      continue;
+    }
+
+    const row = candidate as Record<string, unknown>;
+    const dueDate =
+      typeof row.dueDate === 'string'
+        ? row.dueDate
+        : typeof row.date === 'string'
+          ? row.date
+          : null;
+    const normalizedType = row.type === 'deadline' ? 'assignment' : row.type;
+    const type =
+      normalizedType === 'exam' ||
+      normalizedType === 'assignment' ||
+      normalizedType === 'quiz' ||
+      normalizedType === 'goal' ||
+      normalizedType === 'schedule'
+        ? normalizedType
+        : null;
+    const priority =
+      row.priority === 'high' || row.priority === 'medium' || row.priority === 'low'
+        ? row.priority
+        : null;
+
+    if (
+      typeof row.id !== 'string' ||
+      row.id.length === 0 ||
+      typeof row.title !== 'string' ||
+      row.title.length === 0 ||
+      typeof row.course !== 'string' ||
+      dueDate === null ||
+      !Number.isFinite(Date.parse(dueDate)) ||
+      type === null ||
+      priority === null ||
+      (row.courseId !== null && row.courseId !== undefined && typeof row.courseId !== 'string')
+    ) {
+      malformedRows += 1;
+      continue;
+    }
+
+    deadlines.push({
+      id: row.id,
+      title: row.title,
+      date: dueDate,
+      type,
+      priority,
+      course: row.course,
+      courseId: typeof row.courseId === 'string' ? row.courseId : undefined,
+      daysLeft: Math.ceil(
+        (Date.parse(dueDate) - now.getTime()) / (1000 * 60 * 60 * 24),
+      ),
+    });
+  }
+
+  return {
+    deadlines,
+    state:
+      malformedRows === 0
+        ? 'available'
+        : deadlines.length > 0
+          ? 'partial'
+          : 'unavailable',
   };
 };
 
@@ -221,17 +374,53 @@ export const mapCourseProgressData = (
       candidate.progressPercentage !== undefined
         ? candidate.progressPercentage
         : candidate.progress;
-    const progressPercentage =
+    const mappedPercentage =
       rawProgress === null
         ? null
         : isFiniteNumber(rawProgress) && rawProgress >= 0 && rawProgress <= 100
           ? rawProgress
           : null;
-    if (progressPercentage === null) unavailableProgress += 1;
+    const progressPercentage =
+      candidate.progressState === 'empty' ? null : mappedPercentage;
+    if (
+      progressPercentage === null &&
+      candidate.progressState !== 'empty' &&
+      candidate.courseAvailabilityState !== 'archived' &&
+      candidate.courseAvailabilityState !== 'unpublished'
+    ) {
+      unavailableProgress += 1;
+    }
     const estimatedHours =
       isFiniteNumber(candidate.estimatedHours) && candidate.estimatedHours > 0
         ? candidate.estimatedHours
         : null;
+    const rawCompletedUnits = isNonNegativeInteger(candidate.completedUnits)
+      ? candidate.completedUnits
+      : null;
+    const rawTotalUnits = isNonNegativeInteger(candidate.totalUnits)
+      ? candidate.totalUnits
+      : null;
+    const hasInconsistentUnitCounts =
+      rawCompletedUnits !== null &&
+      rawTotalUnits !== null &&
+      rawCompletedUnits > rawTotalUnits;
+    const completedUnits = hasInconsistentUnitCounts ? null : rawCompletedUnits;
+    const totalUnits = hasInconsistentUnitCounts ? null : rawTotalUnits;
+    const rawCompletedTopics = isNonNegativeInteger(candidate.completedTopics)
+      ? candidate.completedTopics
+      : null;
+    const rawTotalTopics = isNonNegativeInteger(candidate.totalTopics)
+      ? candidate.totalTopics
+      : null;
+    const hasInconsistentTopicCounts =
+      rawCompletedTopics !== null &&
+      rawTotalTopics !== null &&
+      rawCompletedTopics > rawTotalTopics;
+    const completedTopics = hasInconsistentTopicCounts ? null : rawCompletedTopics;
+    const totalTopics = hasInconsistentTopicCounts ? null : rawTotalTopics;
+    if (hasInconsistentUnitCounts || hasInconsistentTopicCounts) {
+      malformedRows += 1;
+    }
 
     courses.push({
       id,
@@ -244,10 +433,24 @@ export const mapCourseProgressData = (
       progressPercentage,
       completed: progressPercentage === null ? null : progressPercentage >= 100,
       progressState:
-        candidate.progressState === 'unavailable' || progressPercentage === null
+        candidate.progressState === 'empty'
+          ? 'empty'
+          : candidate.progressState === 'unavailable' || progressPercentage === null
           ? 'unavailable'
           : 'available',
+      courseAvailabilityState:
+        candidate.courseAvailabilityState === 'archived'
+          ? 'archived'
+          : candidate.courseAvailabilityState === 'unpublished'
+            ? 'unpublished'
+          : candidate.courseAvailabilityState === 'unavailable'
+            ? 'unavailable'
+            : 'available',
       estimatedHours,
+      completedUnits,
+      totalUnits,
+      completedTopics,
+      totalTopics,
       lastAccessedAt:
         typeof candidate.lastAccessedAt === 'string' &&
         Number.isFinite(Date.parse(candidate.lastAccessedAt))
@@ -265,16 +468,24 @@ export const mapCourseProgressData = (
     });
   }
 
+  const currentCourses = courses.filter(
+    course =>
+      course.courseAvailabilityState !== 'archived' &&
+      course.courseAvailabilityState !== 'unpublished' &&
+      course.progressState !== 'empty',
+  );
   const validForWeightedProgress =
     courses.length === value.length &&
-    courses.length > 0 &&
-    courses.every(course => course.progressPercentage !== null && course.estimatedHours !== null);
+    currentCourses.length > 0 &&
+    currentCourses.every(
+      course => course.progressPercentage !== null && course.estimatedHours !== null,
+    );
   const totalEstimatedHours = validForWeightedProgress
-    ? courses.reduce((total, course) => total + course.estimatedHours!, 0)
+    ? currentCourses.reduce((total, course) => total + course.estimatedHours!, 0)
     : 0;
   const weightedProgress = validForWeightedProgress
     ? Math.round(
-        courses.reduce(
+        currentCourses.reduce(
           (total, course) => total + course.progressPercentage! * course.estimatedHours!,
           0
         ) / totalEstimatedHours
@@ -282,7 +493,9 @@ export const mapCourseProgressData = (
     : null;
   const state =
     courses.length === 0
-      ? 'unavailable'
+      ? malformedRows > 0
+        ? 'partial'
+        : 'unavailable'
       : malformedRows > 0 || unavailableProgress > 0
         ? 'partial'
         : 'available';

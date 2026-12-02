@@ -25,10 +25,16 @@ interface BarChartProps {
     }[];
   };
   title?: string;
+  yAxisLabel?: string;
   height?: number;
 }
 
-export const BarChart: React.FC<BarChartProps> = ({ data, title, height = 400 }) => {
+export const BarChart: React.FC<BarChartProps> = ({
+  data,
+  title,
+  yAxisLabel,
+  height = 400,
+}) => {
   const options: ChartOptions<'bar'> = {
     responsive: true,
     maintainAspectRatio: false,
@@ -44,12 +50,16 @@ export const BarChart: React.FC<BarChartProps> = ({ data, title, height = 400 })
     scales: {
       y: {
         beginAtZero: true,
+        title: {
+          display: Boolean(yAxisLabel),
+          text: yAxisLabel,
+        },
       },
     },
   };
 
   return (
-    <div style={{ height: `${height}px` }}>
+    <div style={{ height: `${height}px` }} role="img" aria-label={title ?? 'Bar chart'}>
       <Bar options={options} data={data} />
     </div>
   );

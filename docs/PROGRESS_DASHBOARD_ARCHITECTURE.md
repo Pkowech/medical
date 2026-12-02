@@ -6,7 +6,10 @@
   section states, and four-tab navigation.
 - **Unit-tested:** mastery evidence mapping, partial dashboard state mapping,
   completed-attempt monthly aggregation, course/flashcard mapping,
-  study-duration filters, and export payload shape.
+  published-course eligibility and batched course aggregation, empty versus
+  unavailable course progress, deadline and mastery response validation,
+  study-duration filters, independent dashboard data options, and filtered
+  export payloads.
 - **Integration-tested:** not verified in this run; the two backend endpoint
   lifecycle cases requiring `BACKEND_URL` were skipped. PostgreSQL-backed
   dashboard aggregation was not exercised.
@@ -15,15 +18,23 @@
 
 ## Views and limitations
 
-- **Overview:** enrolled-course coverage from canonical topic progress, course
-  completion summary, valid persisted study time, and the next three deadlines.
+- **Overview:** coverage from canonical progress on currently published units,
+  topics, and materials; published-topic and unit counts; completed-assessment
+  summary; valid persisted study time; flashcard scheduling statistics; and the
+  next three deadlines.
   Goals and flashcard operations remain in their owning workspaces. The course
   selector scopes course rows, activity, mastery topics, and deadlines; weighted
-  totals, all-time study duration, and flashcard totals remain learner-wide.
+  course progress excludes archived and unpublished course enrollments. Archived
+  enrollments remain visible as historical rows with progress unavailable.
+  Flashcard statistics follow the selected course; all-time study duration and
+  the seven-day study-time series remain learner-wide. Courses with no published
+  units are shown as empty rather than as zero-percent progress.
 - **Insights:** completed persisted `quiz_attempts` grouped by UTC calendar
   month, and the previous seven UTC calendar days of valid completed
   `study_sessions`. Each completed retry counts as a separate assessment
-  observation; the monthly sample count is the number of attempts. Study
+  observation; the monthly sample count is the number of attempts. The summary
+  assessment average is attempt-weighted, not an unweighted average of monthly
+  averages. Study
   duration is attributed to the UTC end date; a session crossing midnight is
   not split across dates. The assessment selector supports 30-, 90-, and
   365-day windows. Per-month attempt counts are shown alongside scores.
@@ -37,7 +48,27 @@
   mapping has not been validated for this dashboard.
 - **Activity:** canonical `user_activities`, limited to the latest 20 records.
   Pagination, filtering, and offline synchronization status are not currently
-  exposed; the page explicitly avoids claiming complete history.
+  exposed; the page explicitly avoids claiming complete history. Activity type,
+  timestamp, and supported learning-object associations are displayed; sync
+  state is not reconstructed from metadata.
+
+The page uses separate React Query requests for the dashboard aggregate,
+`/blueprint/mastery/me`, and `/flashcards/overview/me`. A mastery or flashcard
+failure therefore does not delay or erase available dashboard sections. The
+legacy `getAllProgressData` service method continues to fetch all sources by
+default for existing consumers.
+
+Course progress batches curriculum and progress reads across published
+enrollments rather than issuing one set of reads per course. Its denominator
+contains only published units, published topics, and published materials under
+published units. The dashboard does not calculate current progress for archived
+or unpublished courses; archived enrollment rows are retained as history.
+Published courses with no eligible units return an empty progress state rather
+than a fabricated zero. The separate overall summary also scopes its course
+count and weighted progress to active/completed enrollments for published
+courses. It uses estimated course hours only when every included progress and
+weight is valid; otherwise the aggregate percentage is unavailable rather than
+an unweighted substitute.
 
 ## Metric ownership
 
@@ -84,7 +115,7 @@ integration tests were not run in this audit.
 
 | Endpoint | Owner and authorization | Data/response | Frontend consumer | Compatibility and cache |
 | --- | --- | --- | --- | --- |
-| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
+| `GET /progress/dashboard/me` | Education `ProgressController`; JWT, derives learner from principal | Aggregated section response; `topic_progress`, completed `quiz_attempts`, enrollments, `study_sessions`, `user_activities`, goals/deadlines, badges | Progress page's dashboard query; compatibility consumers use `progressService.getAllProgressData` | Current dashboard route. The overall-progress subquery may use its per-user, 1-hour cache. |
 | `GET /progress/me` | Education `ProgressController`; JWT, principal-scoped | `OverallProgressDto` | No direct consumer found | Compatibility self route; overall-progress subquery may use the per-user, 1-hour cache. |
 | `GET /progress/activities` | Education `ProgressController`; JWT, principal-scoped | Up to 20 newest `UserActivity` rows | No direct frontend consumer found; the dashboard aggregate uses the same service method | Compatibility recent-history API; no pagination; no endpoint cache. |
 | `GET /progress/learning-insights/:userId` | Education `ProgressController`; JWT plus explicit self-or-admin check | Quiz-attempt and activity summary from `AssessmentAnalyticsService` | `aiAnalyticsService.getLearningAnalytics` | Compatibility ID route; service caches under `user-learning:v2:<userId>`. |
@@ -93,8 +124,8 @@ integration tests were not run in this audit.
 | `GET /analytics/insights/me` | AI Analytics `AnalyticsController`; JWT, principal-scoped | `UserAnalyticsService.getUserInsights` response | No direct consumer found | Compatibility self route; service-level cache behavior applies. |
 | `GET /analytics/progress` | AI Analytics `AnalyticsController`; JWT, principal-scoped | Engagement and course summary; session totals and course statistics | `aiAnalyticsService.getProgressData` | Legacy learner analytics route; engagement cache is per-user with a 5-minute TTL. |
 | `GET /analytics/metrics` | AI Analytics `AnalyticsController`; JWT plus `RoleGuard` and explicit `Role.admin` | System-wide aggregate metrics | `aiAnalyticsService.getAnalyticsMetrics` | Administrator-only; not a learner Progress data source. |
-| `GET /blueprint/mastery/me` | Assessment `BlueprintController`; JWT, principal-scoped | Topic-linked BKT state, observation count, freshness | `progressService.getAllProgressData` | Current learner mastery route; Prisma read, no route cache. |
-| `GET /flashcards/overview/me` | Assessment `FlashcardsController`; JWT, principal-scoped | `UserFlashcardProgress` card counts/statistics | `flashcardApi.getCardStats` | Current self route; Prisma read, no route cache. |
+| `GET /blueprint/mastery/me` | Assessment `BlueprintController`; JWT, principal-scoped | Topic-linked BKT state, observation count, freshness | Progress page's independent mastery query via `getMyMasteryData`; compatibility consumers use `getAllProgressData` | Current learner mastery route; Prisma read, no route cache. |
+| `GET /flashcards/overview/me` | Assessment `FlashcardsController`; JWT, principal-scoped | `UserFlashcardProgress` card counts/statistics | Progress page's independent flashcard query via `getMyFlashcardStats`; compatibility consumers use `getAllProgressData` | Current self route; Prisma read, no route cache. |
 | `GET /flashcards/due/me` | Assessment `FlashcardsController`; JWT, principal-scoped | Due `UserFlashcardProgress` and flashcard rows | `flashcardApi.getDueCards` | Current self route; Prisma read, no route cache. |
 
 ID-based compatibility routes remain in place. Progress and Analytics ID routes
@@ -107,8 +138,9 @@ Flashcard `/due/me` and `/overview/me` routes are registered before their
 
 ## Validation and release limitations
 
-The source establishes the current ownership and response contracts, but this
-audit did not run PostgreSQL-backed end-to-end learner-history parity, Redis
-cross-user isolation, administrator authorization integration, offline
-synchronization integration, browser navigation, mobile layout, or accessibility
-tests. Do not treat compilation or unit tests as production verification.
+The source establishes the current ownership and response contracts. Focused
+Python/TypeScript unit coverage does not establish PostgreSQL-backed
+learner-history parity, Redis cross-user isolation, administrator authorization
+integration, offline synchronization integration, browser navigation, mobile
+layout, or end-to-end accessibility. These remain unverified; do not treat
+compilation or unit tests as production verification.

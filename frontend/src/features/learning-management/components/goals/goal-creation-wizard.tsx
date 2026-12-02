@@ -12,6 +12,7 @@ import {
   Star,
 } from 'lucide-react';
 import { apiService } from '@/features/auth/services/apiClient';
+import { learningGoalsService } from '../../services/learningGoalsService';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { GoalCreationWizardProps, SMARTSuggestions, LearningGoal } from '@/shared/types/learningGoalsInterface';
 import { formatDateOnly } from '@/shared/utils/date-only';
@@ -293,13 +294,11 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
 
   const generateSMARTSuggestions = async () => {
     try {
-      const response = await apiService.post<SMARTSuggestions>(`/learning-goals/smart-suggestions`, {
+      const suggestions = await learningGoalsService.getSmartSuggestions({
         title: goalData.title,
         category: goalData.category,
         targetCriteria: goalData.targetCriteria,
       });
-
-      const suggestions = response.data;
       setSmartSuggestions(suggestions);
       setGoalData(prev => ({
         ...prev,
@@ -318,10 +317,11 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
 
   const fetchAvailableGoals = async () => {
     try {
-      const response = await apiService.get<LearningGoal[] | { data: LearningGoal[] }>(`/learning-goals?status=active`);
-      const data = 'data' in response.data ? (Array.isArray(response.data.data) ? response.data.data : []) : (Array.isArray(response.data) ? response.data : []);
+      const data = await learningGoalsService.getGoals({ status: 'active' });
       // Filter out current goal if editing
-      setAvailableGoals(data.filter(g => g.id !== initialData?.id));
+      setAvailableGoals(
+        (data as unknown as LearningGoal[]).filter(g => g.id !== initialData?.id),
+      );
     } catch (error) {
       console.error('Error fetching available goals for dependencies:', error);
     }
@@ -424,9 +424,9 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
         if (goalData.type === initialData.type) {
           Reflect.deleteProperty(updatePayload, 'type');
         }
-        await apiService.put(`/learning-goals/${initialData.id}`, updatePayload);
+        await learningGoalsService.updateGoal(initialData.id, updatePayload);
       } else {
-        await apiService.post(`/learning-goals`, { ...payload, status: 'active' });
+        await learningGoalsService.createGoal({ ...payload, status: 'active' });
       }
 
       onGoalCreated();

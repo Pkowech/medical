@@ -5,13 +5,13 @@ export interface LearningGoal {
   id: string;
   userId: string;
   title: string;
-  description?: string;
+  description: string;
   type: 'short_term' | 'long_term' | 'exam' | 'skill_mastery' | 'certification';
   category: string;
-  priority: 'high' | 'medium' | 'low';
+  priority: 'high' | 'medium' | 'low' | 'critical';
   status: 'planned' | 'active' | 'paused' | 'completed' | 'cancelled' | 'abandoned' | 'expired' | 'blocked';
-  targetDate: string;
-  startDate?: string;
+  targetDate?: string;
+  startDate: string;
   completedAt?: string;
   targetCriteria: {
     type: 'numeric' | 'percentage' | 'boolean' | 'completion' | 'score';
@@ -26,7 +26,8 @@ export interface LearningGoal {
     certificate?: boolean;
   };
   progress?: number;
-  streakCount?: number;
+  progressPercentage: number;
+  streakCount: number;
   relatedLearningPath?: string;
   relatedCourse?: string;
 }
@@ -94,7 +95,7 @@ class LearningGoalsService {
   }
 
   // ==================== CRUD Operations ====================
-  async createGoal(goal: Partial<LearningGoal>): Promise<LearningGoal> {
+  async createGoal(goal: Record<string, unknown>): Promise<LearningGoal> {
     try {
       const response = await apiService.post<ApiResponse<LearningGoal>>(
         this.BASE_URL,
@@ -131,7 +132,7 @@ class LearningGoalsService {
     }
   }
 
-  async updateGoal(id: string, updates: Partial<LearningGoal>): Promise<LearningGoal> {
+  async updateGoal(id: string, updates: Record<string, unknown>): Promise<LearningGoal> {
     try {
       const response = await apiService.put<ApiResponse<LearningGoal>>(
         `${this.BASE_URL}/${id}`,
@@ -151,6 +152,23 @@ class LearningGoalsService {
       console.error('Error deleting learning goal:', error);
       throw error;
     }
+  }
+
+  async getSmartSuggestions(goal: Record<string, unknown>): Promise<{
+    specific: string;
+    measurable: string;
+    achievable: string;
+    relevant: string;
+    timeBound: string;
+  }> {
+    const response = await apiService.post<ApiResponse<{
+      specific: string;
+      measurable: string;
+      achievable: string;
+      relevant: string;
+      timeBound: string;
+    }>>(`${this.BASE_URL}/smart-suggestions`, goal);
+    return response.data?.data || response.data;
   }
 
   // ==================== Goal Recommendations ====================
@@ -228,6 +246,20 @@ class LearningGoalsService {
     }
   }
 
+  async resumeGoal(id: string): Promise<LearningGoal> {
+    const response = await apiService.post<ApiResponse<LearningGoal>>(
+      `${this.BASE_URL}/${id}/resume`,
+    );
+    return response.data?.data || response.data;
+  }
+
+  async cancelGoal(id: string): Promise<LearningGoal> {
+    const response = await apiService.post<ApiResponse<LearningGoal>>(
+      `${this.BASE_URL}/${id}/cancel`,
+    );
+    return response.data?.data || response.data;
+  }
+
   async completeGoal(id: string): Promise<LearningGoal> {
     try {
       const response = await apiService.post<ApiResponse<LearningGoal>>(
@@ -261,13 +293,17 @@ class LearningGoalsService {
       return response.data?.data || response.data || null;
     } catch (error) {
       console.error('Error fetching goal progress:', error);
-      return null;
+      throw error;
     }
   }
 
   async updateGoalProgress(
     id: string,
-    update: Partial<GoalProgress>
+    update: Partial<GoalProgress> & {
+      progressValue?: number;
+      notes?: string;
+      entryType?: string;
+    },
   ): Promise<GoalProgress> {
     try {
       const response = await apiService.post<ApiResponse<GoalProgress>>(

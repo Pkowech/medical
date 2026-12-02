@@ -17,8 +17,8 @@ import {
   Sparkles,
   BookOpen,
 } from 'lucide-react';
-import { apiService } from '@/features/auth/services/apiClient';
 import { LearningGoal, GoalAnalytics } from '@/shared/types/learningGoalsInterface';
+import { learningGoalsService } from '../../services/learningGoalsService';
 import progressService from '../../services/progressService';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { usePageHeader } from '@/core/providers/HeaderContext';
@@ -89,34 +89,15 @@ export const GoalsManagementInterface: React.FC = () => {
   const fetchGoals = async () => {
     try {
       setLoading(true);
-      const queryParams = new URLSearchParams();
-
-      // Add status filter based on active tab
-      if (activeTab !== 'all') {
-        queryParams.append('status', activeTab);
-      }
-
-      // Add other filters
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value) queryParams.append(key, value.toString());
+      const data = await learningGoalsService.getGoals({
+        ...(activeTab !== 'all' ? { status: activeTab } : {}),
+        category: filters.category || undefined,
+        priority: filters.priority || undefined,
+        search: filters.search || undefined,
+        dueSoon: filters.dueSoon || undefined,
+        overdue: filters.overdue || undefined,
       });
-
-      const response = await apiService.get<LearningGoal[] | { data: LearningGoal[] } | { data: { data: LearningGoal[] } }>(`/learning-goals?${queryParams}`);
-      // Handle potential different response structures
-      const responseData = response.data;
-      let data: LearningGoal[];
-      if (Array.isArray(responseData)) {
-        data = responseData;
-      } else if ('data' in responseData) {
-        data = Array.isArray(responseData.data) 
-          ? responseData.data 
-          : (typeof responseData.data === 'object' && responseData.data !== null && 'data' in responseData.data 
-              ? (responseData.data as { data: LearningGoal[] }).data 
-              : []);
-      } else {
-        data = [];
-      }
-      setGoals(data);
+      setGoals(data as unknown as LearningGoal[]);
       setGoalsLoadError(false);
     } catch (error) {
       console.error('Error fetching goals:', error);
@@ -130,18 +111,23 @@ export const GoalsManagementInterface: React.FC = () => {
   const fetchAnalytics = async () => {
     try {
       const [analyticsResponse, streakData] = await Promise.all([
-        apiService.get<GoalAnalytics | { data: GoalAnalytics }>(`/learning-goals/stats/overview`),
+        learningGoalsService.getGoalsStats(),
         user?.id ? progressService.getUserStreaks(user.id) : Promise.resolve(null),
       ]);
-
-      const responseData = analyticsResponse.data;
-      const data = 'data' in responseData ? responseData.data : responseData;
+      const data = analyticsResponse as unknown as GoalAnalytics;
       const enrichedAnalytics: GoalAnalytics = {
         ...data,
         streakData: streakData ? {
-          currentStreak: streakData.currentStreak || data?.streakData?.currentStreak || 0,
-          longestStreak: streakData.longestStreak || data?.streakData?.longestStreak || 0,
-        } : (data?.streakData || { currentStreak: 0, longestStreak: 0 }),
+          currentStreak: typeof streakData.currentStreak === 'number'
+            ? streakData.currentStreak
+            : data?.streakData?.currentStreak,
+          longestStreak: typeof streakData.longestStreak === 'number'
+            ? streakData.longestStreak
+            : data?.streakData?.longestStreak,
+        } : (data?.streakData ?? {
+          currentStreak: undefined,
+          longestStreak: undefined,
+        } as GoalAnalytics['streakData']),
       };
 
       setAnalytics(enrichedAnalytics);
@@ -155,16 +141,12 @@ export const GoalsManagementInterface: React.FC = () => {
 
   const updateGoalProgress = async (goalId: string, progressValue: number, notes?: string) => {
     try {
-      const response = await apiService.post(`/learning-goals/${goalId}/progress`, {
+      await learningGoalsService.updateGoalProgress(goalId, {
         progressValue,
         notes,
         entryType: 'manual',
       });
-
-      if (response) {
-        fetchGoals();
-        fetchAnalytics();
-      }
+      await Promise.all([fetchGoals(), fetchAnalytics()]);
     } catch (error) {
       console.error('Error updating goal progress:', error);
     }
@@ -173,7 +155,7 @@ export const GoalsManagementInterface: React.FC = () => {
   const deleteGoal = async (goal: LearningGoal) => {
     if (!window.confirm(`Delete "${goal.title}"?`)) return;
     try {
-      await apiService.delete(`/learning-goals/${goal.id}`);
+      await learningGoalsService.deleteGoal(goal.id);
       await Promise.all([fetchGoals(), fetchAnalytics()]);
     } catch (error) {
       console.error('Error deleting goal:', error);
@@ -181,13 +163,16 @@ export const GoalsManagementInterface: React.FC = () => {
   };
 
   const changeLifecycle = async (goal: LearningGoal, status: 'active' | 'paused' | 'completed' | 'cancelled') => {
-    const endpoint =
-      status === 'active' ? 'start'
-      : status === 'paused' ? 'pause'
-      : status === 'completed' ? 'complete'
-      : 'abandon';
     try {
-      await apiService.post(`/learning-goals/${goal.id}/${endpoint}`);
+      if (status === 'active') {
+        await learningGoalsService.startGoal(goal.id);
+      } else if (status === 'paused') {
+        await learningGoalsService.pauseGoal(goal.id);
+      } else if (status === 'completed') {
+        await learningGoalsService.completeGoal(goal.id);
+      } else {
+        await learningGoalsService.cancelGoal(goal.id);
+      }
       await Promise.all([fetchGoals(), fetchAnalytics()]);
     } catch (error) {
       console.error(`Error changing goal lifecycle to ${status}:`, error);
@@ -196,17 +181,7 @@ export const GoalsManagementInterface: React.FC = () => {
 
   const viewGoalAnalytics = async (goal: LearningGoal) => {
     try {
-      const response = await apiService.get<{ data: Record<string, unknown> } | Record<string, unknown>>(
-        `/learning-goals/${goal.id}/analytics`,
-      );
-      const payload = response.data as
-        | { data: Record<string, unknown> }
-        | Record<string, unknown>;
-      const data =
-        payload && typeof payload === 'object' && 'data' in payload
-          ? (payload.data as Record<string, unknown>)
-          : (payload as Record<string, unknown>);
-      setGoalAnalytics(data);
+      setGoalAnalytics(await learningGoalsService.getGoalAnalytics(goal.id));
     } catch (error) {
       console.error('Error fetching goal analytics:', error);
       setGoalAnalytics({ error: 'Goal analytics could not be loaded.' });
@@ -273,7 +248,7 @@ export const GoalsManagementInterface: React.FC = () => {
         <StatCard 
           icon={Flame} 
           title="Current Streak" 
-          value={analytics.streakData.currentStreak} 
+          value={analytics.streakData.currentStreak ?? 'Unavailable'}
           subtitle="Consecutive days"
           colorClass="bg-orange-600"
         />
@@ -289,7 +264,9 @@ export const GoalsManagementInterface: React.FC = () => {
   };
 
   const renderGoalCard = (goal: LearningGoal) => {
-    const daysRemaining = daysUntilDateOnly(goal.targetDate);
+    const daysRemaining = goal.targetDate
+      ? daysUntilDateOnly(goal.targetDate)
+      : null;
     const rawProgressPercentage = Number(goal.progressPercentage);
     const progressPercentage = Number.isFinite(rawProgressPercentage)
       ? Math.min(100, Math.max(0, rawProgressPercentage))
@@ -444,7 +421,11 @@ export const GoalsManagementInterface: React.FC = () => {
           <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
             <div className="flex items-center space-x-1">
               <Calendar className="w-4 h-4" />
-              <span>Due {formatDateOnly(goal.targetDate)}</span>
+              <span>
+                {goal.targetDate
+                  ? `Due ${formatDateOnly(goal.targetDate)}`
+                  : 'Target date unavailable'}
+              </span>
             </div>
 
             <div
@@ -454,7 +435,9 @@ export const GoalsManagementInterface: React.FC = () => {
             >
               <Clock className="w-4 h-4" />
               <span>
-                {isOverdue
+                {daysRemaining === null
+                  ? 'No deadline'
+                  : isOverdue
                   ? `${Math.abs(daysRemaining)} days overdue`
                   : `${daysRemaining} days left`}
               </span>
@@ -613,6 +596,21 @@ export const GoalsManagementInterface: React.FC = () => {
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground group-hover:text-foreground transition-colors">Overdue</span>
             </label>
           </div>
+          {(filters.search || filters.category || filters.priority || filters.dueSoon || filters.overdue) && (
+            <button
+              type="button"
+              onClick={() => setFilters({
+                category: '',
+                priority: '',
+                search: '',
+                dueSoon: false,
+                overdue: false,
+              })}
+              className="min-h-9 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -662,6 +660,62 @@ export const GoalsManagementInterface: React.FC = () => {
             Retry
           </button>
         </p>
+      )}
+
+      {goals.some(goal =>
+        goal.status === 'blocked' ||
+        (goal.status === 'active' &&
+          goal.targetDate &&
+          (daysUntilDateOnly(goal.targetDate) ?? 1) <= 7),
+      ) && (
+        <section
+          aria-labelledby="goal-attention-heading"
+          className="mb-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/20"
+        >
+          <h2 id="goal-attention-heading" className="text-sm font-semibold text-foreground">
+            Needs attention
+          </h2>
+          <div className="mt-3 grid gap-2 md:grid-cols-2">
+            {goals
+              .filter(goal =>
+                goal.status === 'blocked' ||
+                (goal.status === 'active' &&
+                  goal.targetDate &&
+                  (daysUntilDateOnly(goal.targetDate) ?? 1) <= 7),
+              )
+              .slice(0, 4)
+              .map(goal => {
+                const daysRemaining = goal.targetDate
+                  ? daysUntilDateOnly(goal.targetDate)
+                  : null;
+                const reason =
+                  goal.status === 'blocked'
+                    ? 'Blocked'
+                    : daysRemaining !== null && daysRemaining < 0
+                      ? 'Overdue'
+                      : 'Due soon';
+                return (
+                  <div key={goal.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{goal.title}</p>
+                      <p className="text-xs text-muted-foreground">{reason}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProgressGoal(goal);
+                        setProgressValue(String(goal.targetCriteria?.currentValue ?? 0));
+                        setProgressNotes('');
+                      }}
+                      className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+                    >
+                      Update
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </section>
       )}
 
       <div className="flex items-center space-x-2 bg-muted p-1.5 rounded-2xl mb-10 w-fit border border-border shadow-xs backdrop-blur-md">

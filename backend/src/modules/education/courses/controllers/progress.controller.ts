@@ -193,10 +193,11 @@ export class ProgressController {
           ? 'empty'
           : coursesResult.value.some(
                 (course) =>
-                  typeof course.progressPercentage !== 'number' ||
-                  !Number.isFinite(course.progressPercentage) ||
                   course.progressState === 'unavailable' ||
-                  course.lastAccessedAtState === 'unavailable',
+                  course.lastAccessedAtState === 'unavailable' ||
+                  (course.progressState !== 'empty' &&
+                    (typeof course.progressPercentage !== 'number' ||
+                      !Number.isFinite(course.progressPercentage))),
               )
             ? 'partial'
             : 'available';

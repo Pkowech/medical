@@ -438,6 +438,8 @@ export class CourseProgressDto {
   @ApiPropertyOptional({ nullable: true })
   @IsNumber()
   @IsOptional()
+  @IsInt()
+  @Min(0)
   completedUnits!: number | null;
 
   @ApiPropertyOptional({ nullable: true })
@@ -448,7 +450,21 @@ export class CourseProgressDto {
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsNumber()
+  @IsInt()
+  @Min(0)
   totalUnits?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  completedTopics?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  totalTopics?: number | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
@@ -470,8 +486,13 @@ export class CourseProgressDto {
   @ApiProperty({ enum: ['available', 'empty', 'unavailable'] })
   lastAccessedAtState!: 'available' | 'empty' | 'unavailable';
 
-  @ApiProperty({ enum: ['available', 'unavailable'] })
-  progressState!: 'available' | 'unavailable';
+  @ApiPropertyOptional({ enum: ['available', 'empty', 'unavailable'] })
+  @IsOptional()
+  progressState?: 'available' | 'empty' | 'unavailable';
+
+  @ApiPropertyOptional({ enum: ['available', 'archived', 'unpublished', 'unavailable'] })
+  @IsOptional()
+  courseAvailabilityState?: 'available' | 'archived' | 'unpublished' | 'unavailable';
 
   @ApiPropertyOptional()
   title?: string;
@@ -799,6 +820,9 @@ export class UserEnrollmentDto {
   @Min(0)
   @Max(100)
   progressPercentage!: number | null;
+
+  @ApiProperty({ enum: ['available', 'empty', 'unavailable'] })
+  progressState!: 'available' | 'empty' | 'unavailable';
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()

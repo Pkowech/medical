@@ -5,7 +5,6 @@ import type {
   ProgressStats,
   ProgressActivity,
   CourseProgress,
-  Deadline,
   Achievement,
   PeerComparison,
   UnknownRecord,
@@ -20,6 +19,7 @@ import type {
   ExtendedProgressStats,
   LearningStreakSummary,
   MasteryTopic,
+  FlashcardStats,
   ProgressDashboardStatus,
   ProgressSection,
   ProgressSectionState,
@@ -30,7 +30,9 @@ import {
   mapAssessmentTrendData,
   mapCanonicalActivity,
   mapCourseProgressData,
+  mapDeadlineData,
   mapFlashcardStats,
+  mapMasteryData,
 } from './progressDataMappers';
 
 /**
@@ -136,6 +138,11 @@ export interface ProgressDashboardFilters {
   courseId?: string;
 }
 
+export interface ProgressDashboardDataOptions {
+  includeMastery?: boolean;
+  includeFlashcards?: boolean;
+}
+
 const progressService = {
   async getProgressStats(userId: string): Promise<ProgressStats> {
     const response = await api.get<ProgressStats>(`/progress/overview/${userId}`);
@@ -174,32 +181,60 @@ const progressService = {
     }
   },
 
+  async getMyMasteryData(): Promise<MasteryTopic[]> {
+    const response = await api.get<MasteryTopic[]>('/blueprint/mastery/me');
+    const mapped = mapMasteryData(response.data);
+    if (mapped.state === 'unavailable') {
+      throw new Error('Mastery response was malformed.');
+    }
+    return mapped.topics;
+  },
+
+  async getMyFlashcardStats(
+    userId: string,
+    filters: { courseId?: string } = {},
+  ): Promise<FlashcardStats> {
+    const response = await flashcardApi.getCardStats(userId, filters);
+    return mapFlashcardStats({ status: 'fulfilled', value: response });
+  },
+
   async getAllProgressData(
     userId: string,
     filters: ProgressDashboardFilters = { rangeDays: 365 },
+    options: ProgressDashboardDataOptions = {},
   ): Promise<ProgressData> {
     try {
-      const [progressResult, masteryResult, flashcardResult] = await Promise.allSettled([
-        api.get<DashboardApiResponse>('/progress/dashboard/me', {
+      const includeMastery = options.includeMastery !== false;
+      const includeFlashcards = options.includeFlashcards !== false;
+      const [progressResults, masteryResults, flashcardResults] = await Promise.all([
+        Promise.allSettled([api.get<DashboardApiResponse>('/progress/dashboard/me', {
           params: {
             rangeDays: filters.rangeDays,
             ...(filters.courseId ? { courseId: filters.courseId } : {}),
           },
-        }),
-        api.get<MasteryTopic[]>('/blueprint/mastery/me'),
-        flashcardApi.getCardStats(userId),
+        })]),
+        includeMastery
+          ? Promise.allSettled([this.getMyMasteryData()])
+          : Promise.resolve([]),
+        includeFlashcards
+          ? Promise.allSettled([flashcardApi.getCardStats(userId)])
+          : Promise.resolve([]),
       ]);
 
+      const progressResult = progressResults[0];
+      const masteryResult = masteryResults[0];
+      const flashcardResult = flashcardResults[0];
       const dashboardRes = progressResult.status === 'fulfilled' ? progressResult.value : null;
-      const masteryRes = masteryResult.status === 'fulfilled' ? masteryResult.value : null;
+      const masteryData =
+        masteryResult?.status === 'fulfilled' ? masteryResult.value : null;
 
       if (progressResult.status === 'rejected') {
         console.warn('Dashboard data is currently unavailable:', formatError(progressResult.reason));
       }
-      if (masteryResult.status === 'rejected') {
+      if (masteryResult?.status === 'rejected') {
         console.warn('Mastery data is currently unavailable:', formatError(masteryResult.reason));
       }
-      if (flashcardResult.status === 'rejected') {
+      if (flashcardResult?.status === 'rejected') {
         console.warn('Flashcard statistics are currently unavailable:', formatError(flashcardResult.reason));
       }
 
@@ -239,7 +274,9 @@ const progressService = {
       const assessmentTrendMapping = mapAssessmentTrendData(
         dashboardData.assessmentTrends,
       );
-      const flashcardStats = mapFlashcardStats(flashcardResult);
+      const flashcardStats = flashcardResult
+        ? mapFlashcardStats(flashcardResult)
+        : undefined;
       const inferSectionState = (
         section: ProgressSection,
         value: unknown,
@@ -305,13 +342,13 @@ const progressService = {
       const achievements = Array.isArray(achievementsData)
         ? (achievementsData as Achievement[])
         : [];
-      const mastery = masteryResult.status === 'fulfilled'
-        ? (masteryRes?.data ?? [])
+      const mastery = masteryResult?.status === 'fulfilled'
+        ? (masteryData ?? [])
         : [];
-      const deadlines = Array.isArray(deadlinesData) ? (deadlinesData as UnknownRecord[]) : [];
+      const deadlineMapping = mapDeadlineData(deadlinesData);
       const dataWarnings = new Set(backendUnavailable);
       if (progressResult.status === 'rejected') dataWarnings.add('dashboard data');
-      if (masteryResult.status === 'rejected') dataWarnings.add('mastery');
+      if (masteryResult?.status === 'rejected') dataWarnings.add('mastery');
       for (const section of backendPartial) dataWarnings.add(section);
 
       const sectionStates: Partial<Record<ProgressSection, ProgressSectionState>> = {
@@ -338,18 +375,25 @@ const progressService = {
         achievements: inferSectionState('achievements', achievementsData),
         peerComparison: inferSectionState('peerComparison', peerRes, 'peer comparison'),
         streaks: inferSectionState('streaks', streaksRes),
-        deadlines: inferSectionState('deadlines', deadlinesData),
+        deadlines: backendUnavailable.has('deadlines')
+          ? 'unavailable'
+          : backendPartial.has('deadlines') || deadlineMapping.state === 'partial'
+            ? 'partial'
+            : deadlineMapping.state,
         dueReviews: inferSectionState('dueReviews', dueReviewsData, 'due reviews'),
-        mastery:
-          masteryResult.status === 'rejected'
-            ? 'unavailable'
-            : mastery.length === 0
-              ? 'empty'
-              : mastery.some(topic => topic.dataQuality === 'partial')
-                ? 'partial'
-                : 'available',
-        flashcards:
-          flashcardStats.status,
+        ...(masteryResult
+          ? {
+              mastery:
+                masteryResult.status === 'rejected'
+                  ? 'unavailable' as const
+                  : mastery.length === 0
+                    ? 'empty' as const
+                    : mastery.some(topic => topic.dataQuality === 'partial')
+                      ? 'partial' as const
+                      : 'available' as const,
+            }
+          : {}),
+        ...(flashcardStats ? { flashcards: flashcardStats.status } : {}),
       };
       for (const [section, state] of Object.entries(sectionStates)) {
         if (state === 'unavailable' || state === 'partial') {
@@ -383,7 +427,7 @@ const progressService = {
               : 'available';
 
       const masteryTopics =
-        masteryResult.status === 'fulfilled'
+        masteryResult?.status === 'fulfilled'
           ? mastery
           : null;
 
@@ -422,69 +466,19 @@ const progressService = {
         recentActivities: mappedActivities,
         recentActivity: [],
         achievements: Array.isArray(achievements) ? achievements : [],
-        upcomingDeadlines: Array.isArray(deadlines)
-          ? deadlines.map((d: UnknownRecord) => {
-              const courseObj = d.course as UnknownRecord | undefined;
-              let courseTitle = 'General';
-              if (courseObj && typeof courseObj === 'object' && 'title' in courseObj) {
-                const title = courseObj.title;
-                courseTitle = typeof title === 'string' ? title : 'General';
-              }
-
-              const dueDateVal = d.dueDate;
-              const dueDate = typeof dueDateVal === 'string' ? dueDateVal : '';
-
-              const priorityVal = d.priority;
-              let priorityStr: 'medium' | 'high' | 'low' = 'medium';
-              if (typeof priorityVal === 'string') {
-                const normalized = priorityVal.toLowerCase();
-                if (normalized === 'high' || normalized === 'low') {
-                  priorityStr = normalized;
-                }
-              }
-
-              const idVal = d.id;
-              const id = typeof idVal === 'string' ? idVal : '';
-
-              const courseIdVal = d.courseId;
-              const courseId = typeof courseIdVal === 'string' ? courseIdVal : undefined;
-
-              const titleVal = d.title;
-              const title = typeof titleVal === 'string' ? titleVal : '';
-
-              const typeVal = d.type;
-              let type: 'exam' | 'assignment' | 'quiz' | 'goal' | 'schedule' = 'assignment';
-              if (typeof typeVal === 'string') {
-                const normalized = typeVal.toLowerCase();
-                if (['exam', 'assignment', 'quiz', 'goal', 'schedule'].includes(normalized)) {
-                  type = normalized as 'exam' | 'assignment' | 'quiz' | 'goal' | 'schedule';
-                } else if (normalized === 'deadline') {
-                  type = 'assignment';
-                }
-              }
-
-              return {
-                id,
-                courseId,
-                title,
-                course: courseTitle,
-                date: dueDate,
-                daysLeft: dueDate
-                  ? Math.ceil((new Date(dueDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-                  : 0,
-                priority: priorityStr,
-                type,
-              } as Deadline;
-            })
-          : [],
+        upcomingDeadlines: deadlineMapping.deadlines,
         weeklyProgress,
         studyGroups: [],
-        flashcards: {
-          ...flashcardStats,
-          decks: [],
-          stats: undefined,
-          cards: [],
-        },
+        ...(flashcardStats
+          ? {
+              flashcards: {
+                ...flashcardStats,
+                decks: [],
+                stats: undefined,
+                cards: [],
+              },
+            }
+          : {}),
 
         performanceTrends,
         recommendedStudy: [],

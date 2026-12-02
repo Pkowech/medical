@@ -47,6 +47,75 @@ const service = new AcademicPlanningService(prisma);
     )
 
 
+def test_academic_planning_signature_covers_metadata_and_scope_is_exact():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { AcademicPlanningService } =
+  require('./src/modules/education/courses/services/academic-planning.service.ts');
+const item = {
+  sourceKey: 'academic-plan:user-1:unit:unit-1:session:1',
+  kind: 'unit',
+  resourceId: 'unit-1',
+  title: 'Study Unit',
+  date: '2026-12-02T09:00:00.000Z',
+  endDate: '2026-12-02T10:00:00.000Z',
+  estimatedMinutes: 60,
+  metadata: { courseId: 'course-1', phase: 'reading' },
+};
+const service = new AcademicPlanningService({
+  unit: { findUnique: async () => ({ id: 'unit-1', courseId: 'course-1' }) },
+  academicPlanApproval: { findUnique: async () => null },
+  $transaction: async operation => {
+    return operation({
+      academicPlanApproval: {
+        findUnique: async () => null,
+        create: async () => ({ id: 'approval-1' }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      scheduleEvent: { findUnique: async () => null, upsert: async () => ({}) },
+      learningGoal: { findUnique: async () => null, upsert: async () => ({}) },
+      deadline: { findUnique: async () => null, upsert: async () => ({}) },
+      scheduleEvent: { findUnique: async () => null, upsert: async () => ({}) },
+    });
+  },
+});
+const proposalId = 'academic-plan:user-1:unit:unit-1:proposal-1';
+const expiresAt = '2099-01-01T00:00:00.000Z';
+const signature = service.signProposal({
+  proposalId,
+  expiresAt,
+  scope: { kind: 'unit', id: 'unit-1' },
+  items: [item],
+});
+const tampered = { ...item, metadata: { courseId: 'course-2', phase: 'exam' } };
+const tamperedSignature = service.signProposal({
+  proposalId,
+  expiresAt,
+  scope: { kind: 'unit', id: 'unit-1' },
+  items: [tampered],
+});
+assert.notEqual(signature, tamperedSignature);
+(async () => {
+  await assert.rejects(
+    () => service.approve('user-1', {
+      proposalId,
+      unitId: 'unit-1',
+      courseId: 'course-1',
+      expiresAt,
+      proposalSignature: tamperedSignature,
+      items: [tampered],
+    }),
+    /exactly one/,
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""",
+    )
+
+
 def test_academic_planning_slot_preserves_requested_start_and_avoids_overlap():
     run_typescript(
         r"""
@@ -92,6 +161,12 @@ const tx = {
   },
 };
 const prisma = {
+  unit: {
+    findUnique: async () => ({
+      id: 'unit-1',
+      courseId: 'course-1',
+    }),
+  },
   $transaction: async (operation) => operation(tx),
 };
 const service = new AcademicPlanningService(prisma);

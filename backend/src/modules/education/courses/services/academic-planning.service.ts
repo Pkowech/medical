@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import {
   AcademicPlanningApprovalDto,
+  AcademicPlanningItemDto,
   AcademicPlanningPreviewDto,
 } from '../dto/academic-planning.dto';
 
@@ -258,16 +259,25 @@ export class AcademicPlanningService {
       throw new BadRequestException('At least one proposed study session is required.');
     }
 
-    const scopeId =
-      approval.learningPathId ??
-      approval.courseId ??
-      approval.unitId ??
-      approval.topicId;
-    if (!scopeId) {
+    const scopeFields = [
+      approval.learningPathId,
+      approval.courseId,
+      approval.unitId,
+      approval.topicId,
+    ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+    if (scopeFields.length !== 1) {
       throw new BadRequestException(
-        'The approval must include a learningPathId, courseId, unitId, or topicId.',
+        'The approval must include exactly one of learningPathId, courseId, unitId, or topicId.',
       );
     }
+    const scopeType = approval.learningPathId
+      ? 'learningPath'
+      : approval.courseId
+        ? 'course'
+        : approval.unitId
+          ? 'unit'
+          : 'topic';
+    const scopeId = scopeFields[0];
     const mismatched = approval.items.find(
       (item) =>
         !item.sourceKey.startsWith(`${approval.proposalId}:`) ||
@@ -280,13 +290,12 @@ export class AcademicPlanningService {
         'The approval items do not belong to the submitted proposal.',
       );
     }
-    const scopeType = approval.learningPathId
-      ? 'learningPath'
-      : approval.courseId
-        ? 'course'
-        : approval.unitId
-          ? 'unit'
-          : 'topic';
+    const resolvedResources = await this.resolveApprovalResources(
+      userId,
+      scopeType,
+      scopeId,
+      approval.items,
+    );
     const signature = this.signProposal({
       proposalId: approval.proposalId,
       expiresAt: approval.expiresAt,
@@ -312,17 +321,23 @@ export class AcademicPlanningService {
       proposalId: approval.proposalId,
     };
     const itemsHash = createHash('sha256')
-      .update(JSON.stringify(approval.items.map((item) => ({
-        sourceKey: item.sourceKey,
-        kind: item.kind,
-        resourceId: item.resourceId,
-        title: item.title,
-        date: item.date,
-        endDate: item.endDate,
-        estimatedMinutes: item.estimatedMinutes,
-        goalSourceKey: item.goalSourceKey,
-        deadlineSourceKey: item.deadlineSourceKey,
-      })).sort((a, b) => a.sourceKey.localeCompare(b.sourceKey))))
+      .update(this.stableStringify({
+        scope: { kind: scopeType, id: scopeId },
+        items: approval.items
+          .map((item) => ({
+            sourceKey: item.sourceKey,
+            kind: item.kind,
+            resourceId: item.resourceId,
+            title: item.title,
+            date: item.date,
+            endDate: item.endDate,
+            estimatedMinutes: item.estimatedMinutes,
+            goalSourceKey: item.goalSourceKey,
+            deadlineSourceKey: item.deadlineSourceKey,
+            metadata: item.metadata ?? null,
+          }))
+          .sort((a, b) => a.sourceKey.localeCompare(b.sourceKey)),
+      }))
       .digest('hex');
     const approvalModel = (this.prisma as any).academicPlanApproval;
     if (approvalModel?.findUnique) {
@@ -372,6 +387,26 @@ export class AcademicPlanningService {
           if (existingApproval.consumedAt) {
             return;
           }
+          const claimed = await approvalModel.updateMany({
+            where: {
+              proposalId: approval.proposalId,
+              userId,
+              itemsHash,
+              consumedAt: null,
+            },
+            data: { consumedAt: new Date() },
+          });
+          if (claimed.count !== 1) {
+            const raced = await approvalModel.findUnique({
+              where: { proposalId: approval.proposalId },
+            });
+            if (raced?.consumedAt) {
+              return;
+            }
+            throw new BadRequestException(
+              'The academic planning proposal could not be claimed.',
+            );
+          }
         } else {
           try {
             await approvalModel.create({
@@ -386,6 +421,20 @@ export class AcademicPlanningService {
                   : new Date(Date.now() + 30 * 60 * 1000),
               },
             });
+            const claimed = await approvalModel.updateMany({
+              where: {
+                proposalId: approval.proposalId,
+                userId,
+                itemsHash,
+                consumedAt: null,
+              },
+              data: { consumedAt: new Date() },
+            });
+            if (claimed.count !== 1) {
+              throw new BadRequestException(
+                'The academic planning proposal could not be claimed.',
+              );
+            }
           } catch (error: any) {
             if (error?.code !== 'P2002') throw error;
             const raced = await approvalModel.findUnique({
@@ -398,13 +447,46 @@ export class AcademicPlanningService {
             ) {
               throw new BadRequestException('Proposal replay conflicts with an existing approval.');
             }
+            if (raced.consumedAt) {
+              return;
+            }
+            const claimed = await approvalModel.updateMany({
+              where: {
+                proposalId: approval.proposalId,
+                userId,
+                itemsHash,
+                consumedAt: null,
+              },
+              data: { consumedAt: new Date() },
+            });
+            if (claimed.count !== 1) {
+              throw new BadRequestException(
+                'The academic planning proposal could not be claimed.',
+              );
+            }
           }
         }
       }
 
       for (const item of approval.items) {
-        const planningMetadata: Record<string, unknown> =
-          (item.metadata) ?? {};
+        const resolved = resolvedResources[item.resourceId];
+        const planningMetadata: Record<string, unknown> = {
+          approvalStatus: 'approved',
+          academicPlanningProposalId: planningScope.proposalId,
+          courseId:
+            planningScope.courseId ??
+            resolved?.courseId ??
+            null,
+          unitId:
+            planningScope.unitId ??
+            resolved?.unitId ??
+            null,
+          topicId:
+            planningScope.topicId ??
+            resolved?.topicId ??
+            null,
+          learningPathId: planningScope.learningPathId ?? null,
+        };
         const metadata: Record<string, unknown> = {
           ...planningMetadata,
           approvalStatus: 'approved',
@@ -612,8 +694,8 @@ export class AcademicPlanningService {
 
       if ((tx as any).academicPlanApproval) {
         await (tx as any).academicPlanApproval.updateMany({
-          where: { proposalId: approval.proposalId, userId, consumedAt: null },
-          data: { consumedAt: new Date(), result: { approvedEvents, approvedGoals, approvedDeadlines } },
+          where: { proposalId: approval.proposalId, userId },
+          data: { result: { approvedEvents, approvedGoals, approvedDeadlines } },
         });
       }
     });
@@ -626,6 +708,91 @@ export class AcademicPlanningService {
       approvedGoals,
       approvedDeadlines,
     };
+  }
+
+  private async resolveApprovalResources(
+    userId: string,
+    scopeType: string,
+    scopeId: string,
+    items: AcademicPlanningItemDto[],
+  ): Promise<Record<string, { courseId: string | null; unitId: string | null; topicId: string | null }>> {
+    const resolved: Record<
+      string,
+      { courseId: string | null; unitId: string | null; topicId: string | null }
+    > = {};
+    if (scopeType === 'learningPath') {
+      const path = await this.prisma.learningPath.findUnique({
+        where: { id: scopeId },
+        select: { id: true, status: true, createdBy: true, isTemplate: true },
+      });
+      if (
+        !path ||
+        (path.status !== 'published' &&
+          path.createdBy !== userId &&
+          !path.isTemplate)
+      ) {
+        throw new BadRequestException(
+          'The learning path is not available to the authenticated user.',
+        );
+      }
+    }
+
+    for (const item of items) {
+      if (item.kind === 'topic') {
+        const topic = await this.prisma.topic.findUnique({
+          where: { id: item.resourceId },
+          include: { unit: { select: { id: true, courseId: true } } },
+        });
+        if (!topic) {
+          throw new BadRequestException(
+            'A proposed topic does not exist.',
+          );
+        }
+        await this.assertCourseAccess(userId, topic.unit?.courseId);
+        resolved[item.resourceId] = {
+          courseId: topic.unit?.courseId ?? null,
+          unitId: topic.unit?.id ?? topic.unitId ?? null,
+          topicId: topic.id,
+        };
+      } else if (item.kind === 'unit') {
+        const unit = await this.prisma.unit.findUnique({
+          where: { id: item.resourceId },
+          select: { id: true, courseId: true },
+        });
+        if (!unit) {
+          throw new BadRequestException(
+            'A proposed unit does not exist.',
+          );
+        }
+        await this.assertCourseAccess(userId, unit.courseId);
+        resolved[item.resourceId] = {
+          courseId: unit.courseId ?? null,
+          unitId: unit.id,
+          topicId: null,
+        };
+      } else if (item.kind === 'course') {
+        const course = await this.prisma.course.findUnique({
+          where: { id: item.resourceId },
+          select: { id: true },
+        });
+        if (!course) {
+          throw new BadRequestException(
+            'A proposed course does not exist.',
+          );
+        }
+        await this.assertCourseAccess(userId, course.id);
+        resolved[item.resourceId] = {
+          courseId: course.id,
+          unitId: null,
+          topicId: null,
+        };
+      } else {
+        throw new BadRequestException(
+          'A proposed planning resource kind is invalid.',
+        );
+      }
+    }
+    return resolved;
   }
 
   private resolveScope(request: AcademicPlanningPreviewDto): {
@@ -917,7 +1084,7 @@ export class AcademicPlanningService {
     scope: { kind: string; id: string };
     items: any[];
   }): string {
-    const canonical = JSON.stringify({
+    const canonical = this.stableStringify({
       proposalId: payload.proposalId,
       expiresAt: payload.expiresAt,
       scope: payload.scope,
@@ -932,6 +1099,7 @@ export class AcademicPlanningService {
           estimatedMinutes: item.estimatedMinutes,
           goalSourceKey: item.goalSourceKey,
           deadlineSourceKey: item.deadlineSourceKey,
+          metadata: item.metadata ?? null,
         }))
         .sort((a, b) => a.sourceKey.localeCompare(b.sourceKey)),
     });
@@ -946,6 +1114,22 @@ export class AcademicPlanningService {
     const signingSecret =
       secret ?? 'medtrack-academic-plan-development-signing-key';
     return createHmac('sha256', signingSecret).update(canonical).digest('hex');
+  }
+
+  private stableStringify(value: unknown): string {
+    const normalize = (input: unknown): unknown => {
+      if (Array.isArray(input)) return input.map(normalize);
+      if (input && typeof input === 'object') {
+        return Object.keys(input as Record<string, unknown>)
+          .sort()
+          .reduce<Record<string, unknown>>((result, key) => {
+            result[key] = normalize((input as Record<string, unknown>)[key]);
+            return result;
+          }, {});
+      }
+      return input;
+    };
+    return JSON.stringify(normalize(value));
   }
 
   private safeSignatureEquals(expected: string, received: string): boolean {

@@ -14,7 +14,7 @@ export interface LearningGoal {
     measurementMethod?: string;
   };
   startDate: string;
-  targetDate: string;
+  targetDate?: string;
   completedAt?: string;
   progressPercentage: number;
   streakCount: number;
@@ -70,8 +70,8 @@ export interface GoalAnalytics {
   goalsByCategory: { [key: string]: number };
   goalsByPriority: { [key: string]: number };
   streakData: {
-    currentStreak: number;
-    longestStreak: number;
+    currentStreak?: number;
+    longestStreak?: number;
   };
   upcomingDeadlines: {
     goalId: string;

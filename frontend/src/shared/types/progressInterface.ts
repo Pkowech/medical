@@ -78,8 +78,13 @@ export interface CourseProgress {
   title: string;
   progressPercentage: number | null;
   completed: boolean | null;
-  progressState?: 'available' | 'unavailable';
+  progressState?: 'available' | 'empty' | 'unavailable';
+  courseAvailabilityState?: 'available' | 'archived' | 'unpublished' | 'unavailable';
   estimatedHours?: number | null;
+  completedUnits?: number | null;
+  totalUnits?: number | null;
+  completedTopics?: number | null;
+  totalTopics?: number | null;
   lastUpdated?: number;
   lastAccessedAt?: string | null;
   lastAccessedAtState?: 'available' | 'empty' | 'unavailable';
@@ -544,7 +549,12 @@ export interface RawCourseProgress extends UnknownRecord {
   completed?: boolean;
   status?: string;
   estimatedHours?: number | null;
-  progressState?: 'available' | 'unavailable';
+  completedUnits?: number | null;
+  totalUnits?: number | null;
+  completedTopics?: number | null;
+  totalTopics?: number | null;
+  progressState?: 'available' | 'empty' | 'unavailable';
+  courseAvailabilityState?: 'available' | 'archived' | 'unpublished' | 'unavailable';
   lastAccessedAt?: string | null;
   lastAccessedAtState?: 'available' | 'empty' | 'unavailable';
 }

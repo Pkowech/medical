@@ -1,12 +1,48 @@
 import type { ProgressData } from '@/shared/types/progressInterface';
 
+export interface ProgressExportFilters {
+  rangeDays: 30 | 90 | 365;
+  courseId?: string;
+}
+
 export const buildProgressExportPayload = (
   progressData: ProgressData | null | undefined,
   exportedAt = new Date(),
-) => ({
+  filters: ProgressExportFilters = { rangeDays: 365 },
+) => {
+  const assessmentTrends = progressData?.performanceTrends ?? [];
+  const assessmentSampleCount = assessmentTrends.reduce(
+    (total, trend) => total + (trend.scoreCount ?? 0),
+    0,
+  );
+  const assessmentAverage =
+    assessmentSampleCount > 0
+      ? assessmentTrends.reduce(
+          (total, trend) => total + trend.score * (trend.scoreCount ?? 0),
+          0,
+        ) / assessmentSampleCount
+      : null;
+
+  return ({
   schema: 'medtrack-progress-export',
   schemaVersion: 1,
   exportedAt: exportedAt.toISOString(),
+  filters: {
+    assessmentRangeDays: filters.rangeDays,
+    courseId: filters.courseId ?? null,
+  },
+  metricScopes: {
+    courseScoped: [
+      'courseProgress',
+      'recentActivities',
+      'upcomingDeadlines',
+      'masteryTopics',
+      'flashcards',
+      'performanceTrends',
+      'stats.averageScore',
+    ],
+    learnerWide: ['stats.studyHours', 'weeklyProgress', 'achievements', 'streak'],
+  },
   status:
     progressData?.status ??
     (progressData
@@ -16,21 +52,33 @@ export const buildProgressExportPayload = (
       : 'unavailable'),
   progress: progressData
     ? {
-        overallProgress: progressData.overallProgress,
+        overallProgress: filters.courseId
+          ? progressData.courseProgress?.find(course => course.id === filters.courseId)
+              ?.progressPercentage ?? null
+          : progressData.overallProgress,
         coursesCompleted: progressData.coursesCompleted,
         totalCourses: progressData.totalCourses,
         streak: progressData.streak,
         stats: {
           studyHours: progressData.stats?.studyHours,
-          averageScore: progressData.stats?.averageScore,
+          averageScore: assessmentAverage,
+          averageScoreAttemptCount: assessmentSampleCount,
         },
-        courseProgress: progressData.courseProgress,
+        courseProgress: progressData.courseProgress?.filter(
+          course => !filters.courseId || course.id === filters.courseId,
+        ),
         weeklyProgress: progressData.weeklyProgress,
         performanceTrends: progressData.performanceTrends,
-        recentActivities: progressData.recentActivities,
+        recentActivities: progressData.recentActivities?.filter(
+          activity => !filters.courseId || activity.courseId === filters.courseId,
+        ),
         achievements: progressData.achievements,
-        upcomingDeadlines: progressData.upcomingDeadlines,
-        masteryTopics: progressData.masteryTopics,
+        upcomingDeadlines: progressData.upcomingDeadlines?.filter(
+          deadline => !filters.courseId || deadline.courseId === filters.courseId,
+        ),
+        masteryTopics: progressData.masteryTopics?.filter(
+          topic => !filters.courseId || topic.courseId === filters.courseId,
+        ),
         flashcards: progressData.flashcards
           ? {
               totalCards: progressData.flashcards.totalCards,
@@ -46,4 +94,5 @@ export const buildProgressExportPayload = (
         dataWarnings: progressData.dataWarnings,
       }
     : null,
-});
+  });
+};

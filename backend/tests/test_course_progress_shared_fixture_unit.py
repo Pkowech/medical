@@ -21,12 +21,20 @@ const {{ ProgressService }} =
 const fixture = {json.dumps(fixture)};
 const service = Object.create(ProgressService.prototype);
 const unitQueries = [];
+const materialQueries = [];
 service.prisma = {{
   unit: {{
     findMany: async query => {{
       unitQueries.push(query);
-      return fixture.units.map(unit => ({{
+      return [...fixture.units, {{
+        id: 'unit-unpublished',
+        isPublished: false,
+        topics: [{{ id: 'unpublished-unit-topic', status: 'published', isMandatory: true }}],
+      }}]
+        .filter(unit => unit.isPublished !== false)
+        .map(unit => ({{
         id: unit.id,
+        isPublished: true,
         topics: unit.topics.filter(topic => topic.status === 'published'),
       }}));
     }},
@@ -38,7 +46,14 @@ service.prisma = {{
       return fixture.unitProgress;
     }},
   }},
-  material: {{ findMany: async () => [] }},
+  material: {{
+    findMany: async query => {{
+      materialQueries.push(query);
+      return query.where.status === 'published'
+        ? []
+        : [{{ id: 'archived-material', unitId: 'unit-empty-partial' }}];
+    }},
+  }},
 }};
 service.logger = {{ warn: () => {{}} }};
 
@@ -47,17 +62,26 @@ service.logger = {{ warn: () => {{}} }};
     fixture.userId,
     fixture.courseId,
   );
+  assert.deepEqual(unitQueries[0].where, {{
+    courseId: fixture.courseId,
+    isPublished: true,
+  }});
   assert.deepEqual(unitQueries[0].select.topics.where, {{ status: 'published' }});
+  assert.equal(materialQueries[0].where.status, 'published');
   assert.deepEqual(
     {{
       percentage: result.percentage,
       completedUnits: result.completedUnits,
       totalUnits: result.totalUnits,
+      completedTopics: result.completedTopics,
+      totalTopics: result.totalTopics,
     }},
     {{
       percentage: fixture.expected.percentage,
       completedUnits: fixture.expected.completedUnits,
       totalUnits: fixture.expected.totalUnits,
+      completedTopics: 3,
+      totalTopics: 4,
     }},
   );
 
@@ -78,12 +102,25 @@ service.logger = {{ warn: () => {{}} }};
     userId: fixture.userId,
     courseId: `course-${{percentage}}`,
     enrolledAt: new Date(),
-    course: {{ id: `course-${{percentage}}`, title: 'Course', name: 'Course' }},
+    course: {{
+      id: `course-${{percentage}}`,
+      title: 'Course',
+      name: 'Course',
+      status: 'published',
+    }},
     percentage,
   }}));
   service.prisma.courseEnrollment = {{
     findMany: async () => enrollments,
   }};
+  service.calculateCourseProgressBatchFromDatabase = async (_userId, courseIds) =>
+    new Map(courseIds.map(courseId => [courseId, {{
+      percentage: Number(courseId.split('-').at(-1)),
+      completedUnits: 0,
+      totalUnits: 1,
+      completedTopics: 0,
+      totalTopics: 1,
+    }}]));
   service.redisService = {{ get: async () => null, set: async () => undefined }};
   service.calculateCourseProgress = async (_userId, courseId) => ({{
     percentage: Number(courseId.split('-').at(-1)),

@@ -14,6 +14,7 @@ import {
   ProgressStatus,
   UserActivityType,
   EnrollmentStatus,
+  CourseStatus,
   MemberStatus,
   RoleName,
   StudyGroupStatus,
@@ -42,6 +43,143 @@ function getProgressStatus(percentage: number): ProgressStatus {
   if (roundedPercentage >= 100) return ProgressStatus.completed;
   if (roundedPercentage <= 0) return ProgressStatus.notStarted;
   return ProgressStatus.inProgress;
+}
+
+type CourseProgressUnitRow = {
+  id: string;
+  courseId?: string;
+  topics: Array<{ id: string; isMandatory: boolean }>;
+};
+
+type CourseProgressStateRow = {
+  courseId?: string | null;
+  topicId?: string | null;
+  unitId?: string | null;
+  materialId?: string | null;
+  progressPercentage: number;
+  isCompleted: boolean;
+  status: ProgressStatus;
+};
+
+type CourseProgressMaterialRow = {
+  id: string;
+  unitId: string | null;
+};
+
+type CourseProgressSummary = {
+  percentage: number;
+  completedUnits: number;
+  totalUnits: number;
+  completedTopics: number;
+  totalTopics: number;
+};
+
+function calculateCourseProgressFromRows(
+  units: CourseProgressUnitRow[],
+  topicProgressRows: CourseProgressStateRow[],
+  unitProgressRows: CourseProgressStateRow[],
+  materials: CourseProgressMaterialRow[],
+  materialProgressRows: CourseProgressStateRow[],
+): CourseProgressSummary {
+  const topicProgressById = new Map<string, number>();
+  for (const progress of topicProgressRows) {
+    if (!progress.topicId) continue;
+    const percentage =
+      progress.status === ProgressStatus.completed ||
+      progress.isCompleted ||
+      progress.progressPercentage >= 100
+        ? 100
+        : Math.min(100, Math.max(0, progress.progressPercentage));
+    topicProgressById.set(
+      progress.topicId,
+      Math.max(topicProgressById.get(progress.topicId) ?? 0, percentage),
+    );
+  }
+
+  const unitProgressById = new Map<
+    string,
+    { percentage: number; completed: boolean }
+  >();
+  for (const progress of unitProgressRows) {
+    if (!progress.unitId) continue;
+    const previous = unitProgressById.get(progress.unitId);
+    unitProgressById.set(progress.unitId, {
+      percentage: Math.max(
+        previous?.percentage ?? 0,
+        Math.min(100, Math.max(0, progress.progressPercentage)),
+      ),
+      completed:
+        previous?.completed === true ||
+        progress.isCompleted ||
+        progress.status === ProgressStatus.completed,
+    });
+  }
+
+  const completedMaterialIds = new Set(
+    materialProgressRows
+      .filter(
+        progress =>
+          progress.isCompleted ||
+          progress.status === ProgressStatus.completed ||
+          progress.progressPercentage >= 100,
+      )
+      .map(progress => progress.materialId)
+      .filter((materialId): materialId is string => Boolean(materialId)),
+  );
+
+  let totalUnitPercentage = 0;
+  let completedUnits = 0;
+  let totalTopics = 0;
+  let completedTopics = 0;
+  for (const unit of units) {
+    const unitProgress = unitProgressById.get(unit.id);
+    const mandatoryTopics = unit.topics.filter(topic => topic.isMandatory);
+    const topicsToAggregate =
+      mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
+    totalTopics += unit.topics.length;
+    completedTopics += unit.topics.filter(
+      topic => (topicProgressById.get(topic.id) ?? 0) >= 100,
+    ).length;
+    const topicPercentages = topicsToAggregate.map(
+      topic => topicProgressById.get(topic.id) ?? 0,
+    );
+    const topicPercentage = topicPercentages.length
+      ? topicPercentages.reduce((sum, percentage) => sum + percentage, 0) /
+        topicPercentages.length
+      : 0;
+    const unitMaterials = materials.filter(material => material.unitId === unit.id);
+    const completedMaterials = unitMaterials.filter(material =>
+      completedMaterialIds.has(material.id),
+    ).length;
+    const materialPercentage = unitMaterials.length
+      ? (completedMaterials / unitMaterials.length) * 100
+      : 0;
+    const isCompleted = topicPercentages.length
+      ? topicPercentages.every(value => value === 100)
+      : unitMaterials.length
+        ? completedMaterials === unitMaterials.length
+        : Boolean(unitProgress?.completed);
+    const unitPercentage = topicPercentages.length
+      ? topicPercentage
+      : unitMaterials.length
+        ? materialPercentage
+        : isCompleted
+          ? 100
+          : (unitProgress?.percentage ?? 0);
+
+    totalUnitPercentage += unitPercentage;
+    if (isCompleted) completedUnits += 1;
+  }
+
+  return {
+    percentage: units.length
+      ? Math.round(totalUnitPercentage / units.length)
+      : 0,
+    completedUnits,
+    totalUnits: units.length,
+    completedTopics,
+    totalTopics,
+  };
 }
 
 @Injectable()
@@ -1167,6 +1305,7 @@ export class ProgressService {
         where: {
           userId,
           status: { in: [EnrollmentStatus.active, EnrollmentStatus.completed] },
+          course: { is: { status: CourseStatus.published } },
         },
         include: {
           course: { select: { id: true, title: true, estimatedHours: true } },
@@ -1184,6 +1323,7 @@ export class ProgressService {
       );
       const progressEnrollments = enrollments.map(
         (enrollment, index): UserEnrollment & {
+          progressState: 'available' | 'empty' | 'unavailable';
           estimatedHours: number | null;
           lastAccessedAtState: 'available' | 'empty' | 'unavailable';
         } => {
@@ -1198,15 +1338,25 @@ export class ProgressService {
             progressResult.status === 'fulfilled'
               ? progressResult.value
               : undefined;
+          const progressState =
+            !progress ||
+            typeof progress.percentage !== 'number' ||
+            !Number.isFinite(progress.percentage) ||
+            !Number.isInteger(progress.totalUnits) ||
+            progress.totalUnits < 0
+              ? 'unavailable'
+              : progress.totalUnits === 0
+                ? 'empty'
+                : 'available';
           const progressPercentage =
-            typeof progress?.percentage === 'number' &&
-            Number.isFinite(progress.percentage)
+            progressState === 'available' && progress
               ? Math.round(progress.percentage)
               : null;
           return {
             courseId: enrollment.courseId,
             courseTitle: enrollment.course?.title ?? undefined,
             progressPercentage,
+            progressState,
             lastAccessedAt:
               latestAccess.timestamps.get(enrollment.courseId) ?? null,
             lastAccessedAtState: !latestAccess.available
@@ -1223,9 +1373,16 @@ export class ProgressService {
       const completedCourses = progressEnrollments.filter(
         enrollment => enrollment.isCompleted,
       ).length;
+      const measurableCourses = progressEnrollments.filter(
+        enrollment => enrollment.progressState === 'available',
+      );
+      const hasUnavailableCourseProgress = progressEnrollments.some(
+        enrollment => enrollment.progressState === 'unavailable',
+      );
       const hasWeightedCourseProgress =
-        progressEnrollments.length > 0 &&
-        progressEnrollments.every(
+        measurableCourses.length > 0 &&
+        !hasUnavailableCourseProgress &&
+        measurableCourses.every(
           (enrollment) =>
             enrollment.progressPercentage !== null &&
             enrollment.estimatedHours !== null &&
@@ -1233,14 +1390,14 @@ export class ProgressService {
             enrollment.estimatedHours > 0,
         );
       const totalEstimatedHours = hasWeightedCourseProgress
-        ? progressEnrollments.reduce(
+        ? measurableCourses.reduce(
             (total, enrollment) => total + enrollment.estimatedHours!,
             0,
           )
         : 0;
       const averageCourseProgress = hasWeightedCourseProgress
         ? Math.round(
-            progressEnrollments.reduce(
+            measurableCourses.reduce(
               (total, enrollment) =>
                 total +
                 enrollment.progressPercentage! * enrollment.estimatedHours!,
@@ -1298,37 +1455,35 @@ export class ProgressService {
               name: true,
               title: true,
               estimatedHours: true,
+              status: true,
             },
           },
         },
       });
 
-      const latestAccess = await this.getLatestCourseAccess(
-        userId,
-        enrollments.map((enrollment) => enrollment.courseId),
-      );
-      const progressResults = await Promise.allSettled(
-        enrollments.map((enrollment) =>
-          enrollment.course
-            ? this.calculateCourseProgress(userId, enrollment.courseId)
-            : Promise.resolve(undefined),
+      const currentCourseIds = enrollments
+        .filter(
+          enrollment => enrollment.course?.status === CourseStatus.published,
+        )
+        .map(enrollment => enrollment.courseId);
+      const [latestAccess, batchProgress] = await Promise.all([
+        this.getLatestCourseAccess(
+          userId,
+          enrollments.map(enrollment => enrollment.courseId),
         ),
-      );
-      const progressItems = enrollments.map((enrollment, index) => {
-          const progressResult = progressResults[index];
-          if (progressResult.status === 'rejected') {
-            this.logger.warn('Course progress calculation failed', {
-              courseId: enrollment.courseId,
-              error: getErrorMessage(progressResult.reason),
-            });
-          }
+        this.calculateCourseProgressBatchFromDatabase(userId, currentCourseIds),
+      ]);
+      const progressItems = enrollments.map(enrollment => {
           const analytics =
-            progressResult.status === 'fulfilled'
-              ? progressResult.value
+            enrollment.course?.status === CourseStatus.published
+              ? batchProgress?.get(enrollment.courseId)
               : undefined;
           const hasProgress =
             typeof analytics?.percentage === 'number' &&
-            Number.isFinite(analytics.percentage);
+            Number.isFinite(analytics.percentage) &&
+            typeof analytics.totalUnits === 'number' &&
+            analytics.totalUnits > 0;
+          const hasNoPublishedUnits = analytics?.totalUnits === 0;
           return {
             id: enrollment.courseId,
             userId: enrollment.userId,
@@ -1338,12 +1493,26 @@ export class ProgressService {
             status: hasProgress
               ? getProgressStatus(analytics.percentage)
               : undefined,
-            progressState: hasProgress ? 'available' as const : 'unavailable' as const,
+            progressState: hasProgress
+              ? 'available' as const
+              : hasNoPublishedUnits
+                ? 'empty' as const
+                : 'unavailable' as const,
+            courseAvailabilityState:
+              enrollment.course?.status === CourseStatus.archived
+                ? 'archived' as const
+                : enrollment.course?.status === CourseStatus.published
+                  ? 'available' as const
+                  : enrollment.course
+                    ? 'unpublished' as const
+                    : 'unavailable' as const,
             progressPercentage: hasProgress
               ? Math.round(analytics.percentage)
               : null,
             completedUnits:
-              hasProgress && Number.isFinite(analytics.completedUnits)
+              analytics &&
+              Number.isInteger(analytics.completedUnits) &&
+              analytics.completedUnits >= 0
                 ? analytics.completedUnits
                 : null,
             timeSpent: null,
@@ -1355,8 +1524,24 @@ export class ProgressService {
                 ? 'available' as const
                 : 'empty' as const,
             totalUnits:
-              hasProgress && Number.isFinite(analytics.totalUnits)
+              analytics &&
+              Number.isInteger(analytics.totalUnits) &&
+              analytics.totalUnits >= 0
                 ? analytics.totalUnits
+                : null,
+            completedTopics:
+              analytics &&
+              typeof analytics.completedTopics === 'number' &&
+              Number.isInteger(analytics.completedTopics) &&
+              analytics.completedTopics >= 0
+                ? analytics.completedTopics
+                : null,
+            totalTopics:
+              analytics &&
+              typeof analytics.totalTopics === 'number' &&
+              Number.isInteger(analytics.totalTopics) &&
+              analytics.totalTopics >= 0
+                ? analytics.totalTopics
                 : null,
             estimatedHours: enrollment.course?.estimatedHours ?? null,
           };
@@ -1388,13 +1573,16 @@ export class ProgressService {
       : Prisma.empty;
     const rows = await this.prisma.$queryRaw<
       Array<{
-        month: Date | string;
+        month: string;
         averagePercentage: number;
         attemptCount: number;
       }>
     >(Prisma.sql`
       SELECT
-        date_trunc('month', attempt."completed_at") AS "month",
+        to_char(
+          date_trunc('month', attempt."completed_at" AT TIME ZONE 'UTC'),
+          'YYYY-MM'
+        ) AS "month",
         AVG(attempt."percentage")::double precision AS "averagePercentage",
         COUNT(*)::integer AS "attemptCount"
       FROM "quiz_attempts" AS attempt
@@ -1408,15 +1596,12 @@ export class ProgressService {
         AND attempt."completed_at" IS NOT NULL
         AND attempt."percentage" BETWEEN 0 AND 100
         ${courseFilter}
-      GROUP BY date_trunc('month', attempt."completed_at")
+      GROUP BY date_trunc('month', attempt."completed_at" AT TIME ZONE 'UTC')
       ORDER BY "month" ASC
     `);
 
     return rows.map((row) => ({
-      month:
-        (row.month instanceof Date ? row.month : new Date(row.month))
-          .toISOString()
-          .slice(0, 7),
+      month: row.month,
       averagePercentage: Number(row.averagePercentage),
       attemptCount: Number(row.attemptCount),
     }));
@@ -1514,6 +1699,7 @@ export class ProgressService {
         .filter((id): id is string => Boolean(id));
       const units = await this.prisma.unit.findMany({
         where: {
+          isPublished: true,
           OR: [
             ...(courseIds.length ? [{ courseId: { in: courseIds } }] : []),
             ...(activeUnitIds.length ? [{ id: { in: activeUnitIds } }] : []),
@@ -1522,6 +1708,7 @@ export class ProgressService {
         include: {
           course: { select: { id: true, title: true, name: true } },
           topics: {
+            where: { status: 'published' },
             orderBy: { order: 'asc' },
             select: { id: true, name: true, order: true },
           },
@@ -1772,14 +1959,20 @@ export class ProgressService {
       'unit' | 'progress' | 'material'
     > = this.prisma,
   ): Promise<
-    | { percentage: number; completedUnits: number; totalUnits: number }
+    | {
+        percentage: number;
+        completedUnits: number;
+        totalUnits: number;
+        completedTopics?: number;
+        totalTopics?: number;
+      }
     | undefined
   > {
     try {
       const [units, topicProgressRows, unitProgressRows, materials] =
         await Promise.all([
           client.unit.findMany({
-            where: { courseId },
+            where: { courseId, isPublished: true },
             select: {
               id: true,
               topics: {
@@ -1818,7 +2011,10 @@ export class ProgressService {
             },
           }),
           client.material.findMany({
-            where: { unit: { courseId } },
+            where: {
+              status: 'published',
+              unit: { courseId, isPublished: true },
+            },
             select: { id: true, unitId: true },
           }),
         ]);
@@ -1835,102 +2031,13 @@ export class ProgressService {
           })
         : [];
 
-      const topicProgressById = new Map<string, number>();
-      for (const progress of topicProgressRows) {
-        if (!progress.topicId) continue;
-        const percentage =
-          progress.status === ProgressStatus.completed ||
-          progress.isCompleted ||
-          progress.progressPercentage >= 100
-            ? 100
-            : Math.min(100, Math.max(0, progress.progressPercentage));
-        topicProgressById.set(
-          progress.topicId,
-          Math.max(topicProgressById.get(progress.topicId) ?? 0, percentage),
-        );
-      }
-
-      const unitProgressById = new Map<
-        string,
-        { percentage: number; completed: boolean }
-      >();
-      for (const progress of unitProgressRows) {
-        if (!progress.unitId) continue;
-        const previous = unitProgressById.get(progress.unitId);
-        unitProgressById.set(progress.unitId, {
-          percentage: Math.max(
-            previous?.percentage ?? 0,
-            Math.min(100, Math.max(0, progress.progressPercentage)),
-          ),
-          completed:
-            previous?.completed === true ||
-            progress.isCompleted ||
-            progress.status === ProgressStatus.completed,
-        });
-      }
-
-      const completedMaterialIds = new Set(
-        materialProgressRows
-          .filter(
-            (progress) =>
-              progress.isCompleted ||
-              progress.status === ProgressStatus.completed ||
-              progress.progressPercentage >= 100,
-          )
-          .map((progress) => progress.materialId)
-          .filter((materialId): materialId is string => Boolean(materialId)),
+      return calculateCourseProgressFromRows(
+        units,
+        topicProgressRows,
+        unitProgressRows,
+        materials,
+        materialProgressRows,
       );
-
-      let totalUnitPercentage = 0;
-      let completedUnits = 0;
-      for (const unit of units) {
-        const unitProgress = unitProgressById.get(unit.id);
-        const mandatoryTopics = unit.topics.filter((topic) => topic.isMandatory);
-        const topicsToAggregate =
-          mandatoryTopics.length > 0 ? mandatoryTopics : unit.topics;
-        const topicPercentages = topicsToAggregate.map(
-          (topic) => topicProgressById.get(topic.id) ?? 0,
-        );
-        const topicPercentage = topicPercentages.length
-          ? topicPercentages.reduce((sum, percentage) => sum + percentage, 0) /
-            topicPercentages.length
-          : 0;
-        const unitMaterials = materials.filter(
-          (material) => material.unitId === unit.id,
-        );
-        const completedMaterials = unitMaterials.filter((material) =>
-          completedMaterialIds.has(material.id),
-        ).length;
-        const materialPercentage = unitMaterials.length
-          ? (completedMaterials / unitMaterials.length) * 100
-          : 0;
-        const isCompleted = topicPercentages.length
-          ? topicPercentages.every((value) => value === 100)
-          : unitMaterials.length
-            ? completedMaterials === unitMaterials.length
-            : Boolean(unitProgress?.completed);
-        const unitPercentage = topicPercentages.length
-          ? topicPercentage
-          : unitMaterials.length
-            ? materialPercentage
-            : isCompleted
-              ? 100
-              : (unitProgress?.percentage ?? 0);
-
-        totalUnitPercentage += unitPercentage;
-        if (isCompleted) completedUnits += 1;
-      }
-
-      const totalUnits = units.length;
-      const percentage = totalUnits
-        ? Math.round(totalUnitPercentage / totalUnits)
-        : 0;
-
-      return {
-        percentage,
-        completedUnits,
-        totalUnits,
-      };
     } catch (error) {
       if (client !== this.prisma) {
         throw error;
@@ -1943,12 +2050,133 @@ export class ProgressService {
     }
   }
 
+  private async calculateCourseProgressBatchFromDatabase(
+    userId: string,
+    courseIds: string[],
+  ): Promise<Map<string, CourseProgressSummary> | undefined> {
+    if (courseIds.length === 0) return new Map();
+
+    try {
+      const [units, topicProgressRows, unitProgressRows, materials] =
+        await Promise.all([
+          this.prisma.unit.findMany({
+            where: {
+              courseId: { in: courseIds },
+              isPublished: true,
+              course: { status: CourseStatus.published },
+            },
+            select: {
+              id: true,
+              courseId: true,
+              topics: {
+                where: { status: 'published' },
+                select: { id: true, isMandatory: true },
+              },
+            },
+          }),
+          this.prisma.progress.findMany({
+            where: {
+              userId,
+              courseId: { in: courseIds },
+              topicId: { not: null },
+              materialId: null,
+            },
+            select: {
+              courseId: true,
+              topicId: true,
+              progressPercentage: true,
+              isCompleted: true,
+              status: true,
+            },
+          }),
+          this.prisma.progress.findMany({
+            where: {
+              userId,
+              courseId: { in: courseIds },
+              unitId: { not: null },
+              topicId: null,
+              materialId: null,
+            },
+            select: {
+              courseId: true,
+              unitId: true,
+              progressPercentage: true,
+              isCompleted: true,
+              status: true,
+            },
+          }),
+          this.prisma.material.findMany({
+            where: {
+              status: 'published',
+              unit: {
+                courseId: { in: courseIds },
+                isPublished: true,
+                course: { status: CourseStatus.published },
+              },
+            },
+            select: { id: true, unitId: true },
+          }),
+        ]);
+      const materialIds = materials.map(material => material.id);
+      const materialProgressRows = materialIds.length
+        ? await this.prisma.progress.findMany({
+            where: { userId, materialId: { in: materialIds } },
+            select: {
+              materialId: true,
+              progressPercentage: true,
+              isCompleted: true,
+              status: true,
+            },
+          })
+        : [];
+      const summaries = new Map<string, CourseProgressSummary>();
+
+      for (const courseId of courseIds) {
+        const courseUnits = units.filter(unit => unit.courseId === courseId);
+        const courseUnitIds = new Set(courseUnits.map(unit => unit.id));
+        const courseMaterials = materials.filter(
+          material => material.unitId && courseUnitIds.has(material.unitId),
+        );
+        const courseMaterialIds = new Set(
+          courseMaterials.map(material => material.id),
+        );
+        summaries.set(
+          courseId,
+          calculateCourseProgressFromRows(
+            courseUnits,
+            topicProgressRows.filter(row => row.courseId === courseId),
+            unitProgressRows.filter(row => row.courseId === courseId),
+            courseMaterials,
+            materialProgressRows.filter(
+              row => row.materialId && courseMaterialIds.has(row.materialId),
+            ),
+          ),
+        );
+      }
+
+      return summaries;
+    } catch (error) {
+      this.logger.warn('Failed to batch course progress calculations', {
+        userId,
+        courseCount: courseIds.length,
+        error: getErrorMessage(error),
+      });
+      return undefined;
+    }
+  }
+
   async calculateCourseProgress(
     userId: string,
     courseId: string,
     client?: Prisma.TransactionClient,
   ): Promise<
-    | { percentage: number; completedUnits: number; totalUnits: number }
+    | {
+        percentage: number;
+        completedUnits: number;
+        totalUnits: number;
+        completedTopics?: number;
+        totalTopics?: number;
+      }
     | undefined
   > {
     if (client) {
@@ -2144,7 +2372,7 @@ export class ProgressService {
         select: {
           topics: {
             where: { status: 'published' },
-            select: { id: true },
+            select: { id: true, isMandatory: true },
           },
         },
       });
@@ -2187,7 +2415,9 @@ export class ProgressService {
       }
 
       const [materialCount, completedMaterials] = await Promise.all([
-        this.prisma.material.count({ where: { unitId } }),
+        this.prisma.material.count({
+          where: { unitId, status: 'published' },
+        }),
         this.prisma.progress.count({
           where: { userId, material: { unitId }, isCompleted: true },
         }),
