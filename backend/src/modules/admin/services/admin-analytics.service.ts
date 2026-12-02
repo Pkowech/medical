@@ -122,7 +122,4 @@ export class AdminAnalyticsService implements OnModuleInit {
     );
   }
 
-  getSystemAnalyticsFromAI() {
-    return this.getSystemAnalytics();
-  }
 }

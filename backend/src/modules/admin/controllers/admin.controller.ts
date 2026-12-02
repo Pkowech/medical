@@ -87,20 +87,6 @@ export class AdminController {
     return result;
   }
 
-  @Get('system-overview/data')
-  @ApiOperation({
-    summary: 'Deprecated compatibility alias for canonical system analytics',
-    deprecated: true,
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Returns system-wide analytics metrics',
-  })
-  async getSystemMetrics() {
-    // Compatibility alias: use the canonical merged analytics summary.
-    return this.adminAnalyticsService.getSystemAnalytics();
-  }
-
   // User Management
   @Get('users')
   @Action('read')

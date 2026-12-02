@@ -10,6 +10,7 @@ import { HttpModule } from '@nestjs/axios';
 import { UserFeaturesService } from './services/user-features.service';
 import { UserFeaturesController } from './controllers/user-features.controller';
 import { StorageModule } from '#infrastructure/storage/storage.module';
+import { RolesModule } from './roles.module';
 
 @Global()
 @Module({
@@ -20,6 +21,7 @@ import { StorageModule } from '#infrastructure/storage/storage.module';
     SharedModule,
     GrpcModule,
     StorageModule,
+    RolesModule,
   ],
   controllers: [UsersController, UserFeaturesController],
   providers: [UsersService, UserFeaturesService],

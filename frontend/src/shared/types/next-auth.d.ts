@@ -2,7 +2,7 @@ import 'next-auth';
 import { DefaultSession, DefaultUser } from 'next-auth';
 import { JWT as DefaultJWT } from 'next-auth/jwt';
 import { Role } from '@/shared/enums/role.enum';
-import type { UserProfile, UserPreferences, User } from '@/shared/types/authInterface';
+import type { UserPreferences, User } from '@/shared/types/authInterface';
 
 /**
  * Consolidated NextAuth module augmentations

@@ -225,20 +225,6 @@ export class CourseAnalyticsService implements OnModuleInit {
   }
 
   /**
-   * @deprecated No current learning flow uses analytics_events as a source.
-   */
-  async trackCourseEvent(
-    userId: string,
-    eventType: string,
-    metadata: Record<string, unknown>,
-  ): Promise<void> {
-    this.logger.warn(
-      `Ignoring deprecated analytics event "${eventType}" for user ${userId}; persist learning evidence in its domain record.`,
-    );
-    void metadata;
-  }
-
-  /**
    * Get learning patterns for a user
    * Shows time-based patterns, preferred study times, etc.
    */

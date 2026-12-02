@@ -230,9 +230,6 @@ class LearningPathService {
     return unwrapResponse(response.data) as LearningPathProgress;
   }
 
-  async deleteLearningPath(learningPathId: string): Promise<void> {
-    await apiService.delete(`${LEARNING_PATH_BASE_URL}/${learningPathId}`);
-  }
 }
 
 export const learningPathService = new LearningPathService();

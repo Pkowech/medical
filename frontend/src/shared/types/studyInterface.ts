@@ -129,8 +129,6 @@ export interface ScheduleEvent {
   attendees?: string[];
 }
 
-// StudyGroup is consolidated in progressInterface.ts - re-export for backward compatibility
-export type { StudyGroup } from './progressInterface';
 
 export interface StudyGroupSummary {
   id: string;
@@ -194,10 +192,6 @@ export interface GroupStudySessionSummary {
   outcome?: string; // Summary of what was achieved
 }
 
-/**
- * @deprecated Use GroupStudySessionSummary instead
- */
-export type StudySessionSummary = GroupStudySessionSummary;
 
 export interface StudyPattern {
   userId: string;

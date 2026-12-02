@@ -137,8 +137,6 @@ export interface PrivacySettings {
 
 // User profile types are consolidated in user-profile.types.ts
 export type { UserEducationProfile, Education, Certification, SocialLink };
-// Backward compatibility: UserProfile is now an alias for UserEducationProfile
-export type UserProfile = UserEducationProfile;
 
 // Note: AuthState is now defined locally in @/features/auth/store/useAuthStore
 // to keep store concerns separate from core auth types

@@ -1416,9 +1416,6 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     }
   }
 
-  /**
-   * @deprecated Uses the legacy generic analytics_events ingestion pipeline.
-   */
   // ==================== ASSESSMENT DOMAIN METHODS ====================
 
   /**
@@ -2301,13 +2298,6 @@ export class AssessmentAnalyticsService implements OnModuleInit {
    * Get assessment-level analytics by assessment ID
    * (merged from consolidated-analytics.service.ts - note: this overlaps with existing getAssessmentAnalytics)
    */
-  async getConsolidatedAssessmentAnalytics(assessmentId: string): Promise<any> {
-    this.logger.warn(
-      `getConsolidatedAssessmentAnalytics is deprecated; use getAssessmentAnalyticsById for assessment ${assessmentId}`,
-    );
-    return this.getAssessmentAnalyticsById(assessmentId);
-  }
-
   /**
    * Canonical assessment-level analytics implementation.
    */

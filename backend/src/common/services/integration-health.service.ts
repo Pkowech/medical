@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AiAnalyticsService } from '#modules/ai-analytics/services/ai-analytics.service';
+import { LearningAnalyticsService } from '#modules/ai-analytics/services/learning-analytics.service';
 import { getErrorMessage } from '#common/utils/error.utils';
 import { RedisService } from '#infrastructure/redis/redis.service';
 
@@ -16,7 +16,7 @@ export class IntegrationHealthService {
   private readonly logger = new Logger(IntegrationHealthService.name);
 
   constructor(
-    private readonly aiAnalyticsService: AiAnalyticsService,
+    private readonly learningAnalyticsService: LearningAnalyticsService,
     private readonly redisService: RedisService,
   ) {}
 
@@ -120,7 +120,7 @@ export class IntegrationHealthService {
 
       // Step 2: Check if collaborative recommendations work
       try {
-        const collabRecs = await this.aiAnalyticsService.getCollaborativeRecommendations(
+        const collabRecs = await this.learningAnalyticsService.getCollaborativeRecommendations(
           userId,
           5,
         );

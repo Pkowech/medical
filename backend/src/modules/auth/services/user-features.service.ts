@@ -270,53 +270,6 @@ export class UserFeaturesService implements OnModuleInit {
     }
   }
 
-  /**
-   * Generate AI-ready feature vector for user
-   * @deprecated Use getRustUserFeatureVector instead.
-   */
-  async getUserFeatureVector(userId: string): Promise<number[] | null> {
-    try {
-      const profile = await this.getUserFeatureProfile(userId);
-      if (!profile) {
-        return null;
-      }
-
-      // Convert profile to numerical feature vector
-      const features: number[] = [
-        // Learning pattern features (7 features)
-        profile.learningPattern.averageSessionDuration / 3600, // normalized to hours
-        profile.learningPattern.learningVelocity,
-        profile.learningPattern.difficultyProgression,
-        profile.learningPattern.engagementScore,
-        profile.learningPattern.preferredTimeSlots.length / 24, // normalized
-        profile.learningPattern.weakAreas.length,
-        profile.learningPattern.strongAreas.length,
-
-        // Behavior metrics (6 features)
-        Math.log(profile.behaviorMetrics.totalSessions + 1) / 10, // log-normalized
-        profile.behaviorMetrics.averageScore / 100, // normalized to 0-1
-        profile.behaviorMetrics.completionRate,
-        profile.behaviorMetrics.retentionRate,
-        Math.min(profile.behaviorMetrics.streakDays / 30, 1), // capped at 30 days
-        this.getDaysSinceLastActive(profile.behaviorMetrics.lastActiveDate) /
-          30,
-
-        // Contextual features (4 features)
-        profile.contextualFeatures.socialEngagement,
-        profile.contextualFeatures.helpSeekingBehavior,
-        this.getTopPreferenceScore(profile.preferences.contentTypes),
-        this.getPreferenceDiversity(profile.preferences.topicInterests),
-      ];
-
-      return features;
-    } catch (error) {
-      this.logger.error(
-        `Failed to generate feature vector for ${userId}:`,
-        error,
-      );
-      return null;
-    }
-  }
 
   /**
    * Get recent user activities

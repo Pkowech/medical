@@ -35,12 +35,6 @@ export class AdminAnalyticsController {
     return this.adminAnalyticsService.getSystemAnalytics();
   }
 
-  @Get('ai-summary')
-  @ApiOperation({ summary: 'Deprecated alias for summary', deprecated: true })
-  getSystemAnalyticsFromAI() {
-    return this.adminAnalyticsService.getSystemAnalyticsFromAI();
-  }
-
   @Get('progress-data')
   getProgressRecordsForPeriod(
     @Query('start') start: string,

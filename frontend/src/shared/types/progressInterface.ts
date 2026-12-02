@@ -73,10 +73,6 @@ export interface Progress {
   user?: any; // User details if joined
 }
 
-/**
- * @deprecated Progress interface replaces CourseProgress
- * Course-level progress - now use Progress with courseId populated
- */
 export interface CourseProgress {
   id: string;
   title: string;
@@ -88,10 +84,6 @@ export interface CourseProgress {
   nextTopicId?: string;
 }
 
-/**
- * @deprecated Progress interface replaces UnitProgress
- * Unit/Module-level progress - now use Progress with unitId populated
- */
 export interface UnitProgress {
   id: string;
   name: string;
@@ -99,10 +91,6 @@ export interface UnitProgress {
   progressPercentage: number;
 }
 
-/**
- * @deprecated Progress interface replaces TopicProgress
- * Topic-level progress - now use Progress with topicId populated
- */
 export interface TopicProgress {
   topicId: string;
   revision?: number;
@@ -168,21 +156,6 @@ export interface LearningStreakSummary {
 }
 
 /**
- * Study session statistics
- * DEPRECATED: Use ProgressStats instead - both define the same aggregated metrics
- * Kept for backward compatibility only
- */
-export interface StudyStats {
-  totalSessions: number;
-  totalTime: number;
-  averageScore: number | null;
-  currentStreak: number;
-  topicsStudied: string[];
-  courseProgress: CourseProgressData[];
-  unitProgress: UnitProgress[];
-}
-
-/**
  * Unit progress data for dashboard/display
  */
 export type UnitProgressData = UnitProgress;
@@ -211,8 +184,6 @@ export interface ProgressActivity {
   syncStatus?: 'pending' | 'synced' | 'error';
 }
 
-/** @deprecated Use ProgressActivity instead */
-export type Activity = ProgressActivity;
 
 /**
  * User achievement/badge

@@ -1,5 +1,4 @@
-// This file serves as the single source of truth for all common interfaces.
-// Consolidated in authInterface with backward compatibility via userInterface re-exports.
+// This file serves as a barrel for shared application interfaces.
 
 export * from './adminInterface';
 
@@ -108,11 +107,9 @@ export type {
   TopicProgress,
   DetailedCourseProgress,
   ProgressStats,
-  StudyStats,
   UnitProgressData,
   CourseProgressData,
   ProgressActivity,
-  // Activity alias is exported from the file, but we use ProgressActivity here
   Achievement,
   CourseDisplayData,
   RecentActivity,
@@ -134,5 +131,3 @@ export type {
   ProgressData,
 } from './progressInterface';
 
-// Add aliases for Activity for backward compatibility
-export type { ProgressActivity as Activity } from './progressInterface';

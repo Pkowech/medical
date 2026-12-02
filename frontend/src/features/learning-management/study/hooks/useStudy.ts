@@ -4,7 +4,7 @@ import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import progressService from '../../services/progressService';
 import apiService from '@/features/auth/services/apiClient';
 import type {
-  StudyStats,
+  ProgressStats,
   CourseProgressData,
   UnitProgressData,
 } from '@/shared/types/progressInterface';
@@ -34,14 +34,12 @@ export const useStudy = () => {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [sessions, setSessions] = useState<StudySessionInternal[]>([]);
-  const [stats, setStats] = useState<StudyStats>({
-    totalSessions: 0,
-    totalTime: 0,
-    averageScore: null,
-    currentStreak: 0,
-    topicsStudied: [],
-    courseProgress: [],
-    unitProgress: [],
+  const [stats, setStats] = useState<ProgressStats>({
+    overallProgress: 0,
+    coursesCompleted: 0,
+    totalCourses: 0,
+    streak: 0,
+    lastActivity: null,
   });
   const [isLoading, setIsLoading] = useState(false);
 
@@ -153,7 +151,7 @@ export const useStudy = () => {
     [queryClient, user?.id]
   );
 
-  const getStudyStats = useCallback(async (): Promise<StudyStats> => {
+  const getStudyStats = useCallback(async (): Promise<ProgressStats> => {
     if (!user?.id) return statsRef.current;
 
     try {
@@ -166,17 +164,15 @@ export const useStudy = () => {
 
       const currentStats = statsRef.current;
 
-      const updatedStats: StudyStats = {
+      const updatedStats: ProgressStats = {
+        ...currentStats,
         totalSessions: summaryResponse.data.totalSessions,
         totalTime: Math.round(summaryResponse.data.totalHours * 60),
         averageScore:
           typeof overviewResponse.data.averageScore === 'number'
             ? overviewResponse.data.averageScore
             : currentStats.averageScore,
-        currentStreak: streakData.currentStreak,
-        topicsStudied: currentStats.topicsStudied, // Need separate endpoint for detailed topics if not in overview
-        courseProgress: currentStats.courseProgress,
-        unitProgress: currentStats.unitProgress,
+        streak: streakData.currentStreak,
       };
 
       setStats(updatedStats);

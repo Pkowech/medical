@@ -6,15 +6,6 @@ import { UserFeaturesService } from '../services/user-features.service';
 export class UserFeaturesController {
   constructor(private readonly userFeaturesService: UserFeaturesService) {}
 
-  @Get(':userId')
-  @ApiOperation({
-    summary: 'Get legacy Redis-derived user features',
-    deprecated: true,
-  })
-  async getFeatures(@Param('userId') userId: string) {
-    return this.userFeaturesService.getUserFeatures(userId);
-  }
-
   @Get(':userId/vector')
   @ApiOperation({ summary: 'Get Rust-computed user feature vector' })
   async getFeatureVector(@Param('userId') userId: string) {

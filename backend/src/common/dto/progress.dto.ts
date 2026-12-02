@@ -596,7 +596,6 @@ export class AssessmentProgressDto {
 export type AssessmentProgress = AssessmentProgressDto;
 
 // ProgressTrend is now imported from './base' to avoid duplication
-// Re-export for backward compatibility
 export { ProgressTrend };
 
 /**

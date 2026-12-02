@@ -388,20 +388,6 @@ export class AiAnalyticsService implements OnModuleInit {
     this.logger.debug(`Caches invalidated for user ${userId}`);
   }
 
-  /**
-   * Get collaborative filtering recommendations from Rust service
-   * Uses similarity-based filtering to recommend items liked by similar users
-   * @deprecated Delegate to LearningAnalyticsService.getCollaborativeRecommendations()
-   */
-  async getCollaborativeRecommendations(
-    userId: string,
-    limit: number = 5,
-  ): Promise<Array<{ item_id: string; score: number; reason: string }>> {
-    return this.learningAnalyticsService.getCollaborativeRecommendations(
-      userId,
-      limit,
-    );
-  }
 
   async getTrendingPaths(
     limit: number = 5,

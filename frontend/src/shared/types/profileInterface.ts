@@ -341,5 +341,3 @@ export interface UserEducationProfile {
 // RE-EXPORTS FOR BACKWARD COMPATIBILITY
 // ============================================================================
 
-/** @deprecated Use UserEducationProfile instead */
-export type UserProfile = UserEducationProfile;
