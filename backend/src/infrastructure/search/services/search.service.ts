@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, Logger, InternalServerErrorException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { getErrorMessage } from '#common/utils/error.utils';
 import { SearchQueryDto, SearchResponseDto, SearchResult } from '#common/dto/search.dto';
@@ -30,9 +31,24 @@ export class SearchService {
 
   async search(searchQuery: SearchQueryDto, userId: string): Promise<SearchResponseDto & { metrics?: SearchMetrics }> {
     const startTime = performance.now();
-    const { query, page = 1, limit = this.DEFAULT_PAGE_SIZE, type, courseContextId } = searchQuery;
+    const {
+      query,
+      page = 1,
+      limit = this.DEFAULT_PAGE_SIZE,
+      type,
+      contextType,
+      courseContextId,
+    } = searchQuery;
 
-    this.validateSearchInput(query, page, limit);
+    this.validateSearchInput(
+      query,
+      page,
+      limit,
+      type,
+      contextType,
+      courseContextId,
+      userId,
+    );
     const sanitizedQuery = this.sanitizeQuery(query);
 
     const metrics: SearchMetrics = {
@@ -52,9 +68,10 @@ export class SearchService {
       const { results, total, facets } = await this.executeWithFts(
         expandedQuery,
         query,
-        type,
-        page || 1,
-        limit || 10,
+        type === 'all' ? undefined : type,
+        page,
+        limit,
+        contextType,
         courseContextId,
         userId,
       );
@@ -72,14 +89,14 @@ export class SearchService {
       );
 
       this.logger.debug(
-        `Search completed: query="${sanitizedQuery}", expanded="${expandedQuery}", results=${results.length}/${total}, time=${metrics.totalTime.toFixed(2)}ms`,
+        `Search completed: queryLength=${sanitizedQuery.length}, results=${results.length}/${total}, time=${metrics.totalTime.toFixed(2)}ms`,
       );
 
       return {
         results,
         total,
-        page: page || 1,
-        limit: limit || 10,
+        page,
+        limit,
         expandedQuery,
         synonymsMatched,
         facets,
@@ -89,11 +106,12 @@ export class SearchService {
       const msg = getErrorMessage(error);
       metrics.totalTime = performance.now() - startTime;
 
-      this.logger.error(`Search failed for query: "${sanitizedQuery}"`, {
+      this.logger.error('Search failed', {
         error: msg,
         type,
         page,
         limit,
+        queryLength: sanitizedQuery.length,
         metrics,
       });
 
@@ -117,16 +135,29 @@ export class SearchService {
     type: string | undefined,
     page: number,
     limit: number,
+    contextType?: string,
     courseContextId?: string,
     userId?: string,
   ): Promise<{ results: any[]; total: number; facets: Record<string, number> }> {
-    // Enforce search timeout using a race condition
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new InternalServerErrorException('Search operation exceeded timeout')), this.SEARCH_TIMEOUT_MS)
+    return this.prisma.$transaction(
+      async (transaction) => {
+        await transaction.$executeRawUnsafe(
+          `SET LOCAL statement_timeout = '${this.SEARCH_TIMEOUT_MS}ms'`,
+        );
+        return this.performSearch(
+          expandedQuery,
+          originalQuery,
+          type,
+          page,
+          limit,
+          contextType,
+          courseContextId,
+          userId,
+          transaction,
+        );
+      },
+      { maxWait: 1000, timeout: this.SEARCH_TIMEOUT_MS + 1000 },
     );
-
-    const searchPromise = this.performSearch(expandedQuery, originalQuery, type, page, limit, courseContextId, userId);
-    return Promise.race([searchPromise, timeoutPromise]);
   }
 
   /**
@@ -138,8 +169,10 @@ export class SearchService {
     type: string | undefined,
     page: number,
     limit: number,
-    courseContextId?: string,
-    userId?: string,
+    contextType: string | undefined,
+    courseContextId: string | undefined,
+    userId: string,
+    prisma: Prisma.TransactionClient,
   ): Promise<{ results: any[]; total: number; facets: Record<string, number> }> {
     const offset = (page - 1) * limit;
 
@@ -156,69 +189,138 @@ export class SearchService {
       typeFilterForResults = `AND entity_type = $${typeParamIdx}`;
     }
 
-    // Parameterize context filter (uses same parameter for both OR conditions)
+    // Context columns come from a fixed allowlist; only the context value is bound.
     if (courseContextId) {
       params.push(courseContextId);
       const contextParamIdx = params.length;
-      contextFilterForResults = `AND (metadata->>'courseId' = $${contextParamIdx} OR metadata->>'courseContextId' = $${contextParamIdx})`;
-      contextFilterForFacets = `AND (metadata->>'courseId' = $3 OR metadata->>'courseContextId' = $3)`;
+      const contextColumn = {
+        course: 'courseId',
+        unit: 'unitId',
+        topic: 'topicId',
+      }[contextType || 'course'];
+      contextFilterForResults = `AND metadata->>'${contextColumn}' = $${contextParamIdx}`;
+      contextFilterForFacets = `AND metadata->>'${contextColumn}' = $3`;
     }
     if (!userId) {
       throw new BadRequestException('Authenticated user is required for search.');
     }
     params.push(userId);
     const userParamIdx = params.length;
-    const materialVisibilityFilter = `
+    const visibilityFilter = `
       AND (
-        entity_type <> 'material'
-        OR EXISTS (
-          SELECT 1
-          FROM materials m
-          WHERE m.id = entity_id
+        (entity_type = 'course' AND EXISTS (
+          SELECT 1 FROM courses c
+          WHERE c.id = entity_id AND c.status = 'published'
+        ))
+        OR (entity_type = 'unit' AND EXISTS (
+          SELECT 1 FROM units u
+          JOIN courses c ON c.id = u.course_id
+          WHERE u.id = entity_id AND u.is_published = TRUE
+            AND c.status = 'published'
+            AND (
+              c.created_by_id = $${userParamIdx}
+              OR EXISTS (SELECT 1 FROM course_instructors ci
+                WHERE ci.course_id = c.id AND ci.user_id = $${userParamIdx})
+              OR EXISTS (SELECT 1 FROM course_enrollments ce
+                WHERE ce.course_id = c.id AND ce.user_id = $${userParamIdx}
+                  AND ce.status IN ('active', 'completed'))
+            )
+        ))
+        OR (entity_type = 'topic' AND EXISTS (
+          SELECT 1 FROM topics t
+          JOIN units u ON u.id = t.unit_id
+          JOIN courses c ON c.id = u.course_id
+          WHERE t.id = entity_id AND t.status = 'published'
+            AND u.is_published = TRUE AND c.status = 'published'
+            AND (
+              c.created_by_id = $${userParamIdx}
+              OR EXISTS (SELECT 1 FROM course_instructors ci
+                WHERE ci.course_id = c.id AND ci.user_id = $${userParamIdx})
+              OR EXISTS (SELECT 1 FROM course_enrollments ce
+                WHERE ce.course_id = c.id AND ce.user_id = $${userParamIdx}
+                  AND ce.status IN ('active', 'completed'))
+            )
+        ))
+        OR (entity_type = 'material' AND EXISTS (
+          SELECT 1 FROM materials m
+          WHERE m.id = entity_id AND m.status = 'published'
+            AND m.archived_at IS NULL AND m.withdrawn_at IS NULL
             AND (
               m.user_id = $${userParamIdx}
-              OR EXISTS (
-                SELECT 1 FROM material_shares ms
-                WHERE ms.material_id = m.id AND ms.user_id = $${userParamIdx}
-              )
+              OR EXISTS (SELECT 1 FROM material_shares ms
+                WHERE ms.material_id = m.id AND ms.user_id = $${userParamIdx})
               OR (
                 COALESCE(m.metadata->>'shareWithCourse', 'true') <> 'false'
-                AND EXISTS (
-                  SELECT 1
-                  FROM course_enrollments ce
+                AND EXISTS (SELECT 1 FROM course_enrollments ce
+                  JOIN courses c ON c.id = ce.course_id
                   WHERE ce.user_id = $${userParamIdx}
                     AND ce.status IN ('active', 'completed')
-                    AND ce.course_id = COALESCE(
-                      m.course_id,
-                      (SELECT u.course_id FROM units u WHERE u.id = m.unit_id)
-                    )
-                )
+                    AND ce.course_id = COALESCE(m.course_id,
+                      (SELECT u.course_id FROM units u WHERE u.id = m.unit_id))
+                    AND c.status = 'published')
               )
-              OR EXISTS (
-                SELECT 1
-                FROM courses c
+              OR EXISTS (SELECT 1 FROM courses c
                 LEFT JOIN course_instructors ci
                   ON ci.course_id = c.id AND ci.user_id = $${userParamIdx}
-                WHERE c.id = COALESCE(
-                  m.course_id,
-                  (SELECT u.course_id FROM units u WHERE u.id = m.unit_id)
-                )
-                  AND (c.created_by_id = $${userParamIdx} OR ci.id IS NOT NULL)
-              )
-              OR (
-                m.user_id IS NULL
-                AND m.course_id IS NULL
-                AND m.unit_id IS NULL
-              )
+                WHERE c.id = COALESCE(m.course_id,
+                  (SELECT u.course_id FROM units u WHERE u.id = m.unit_id))
+                  AND c.status = 'published'
+                  AND (c.created_by_id = $${userParamIdx} OR ci.id IS NOT NULL))
+              OR (m.user_id IS NULL AND m.course_id IS NULL
+                AND m.unit_id IS NULL AND m.topic_id IS NULL)
             )
-        )
+            AND (m.course_id IS NULL OR EXISTS (SELECT 1 FROM courses c
+              WHERE c.id = m.course_id AND c.status = 'published'))
+            AND (m.unit_id IS NULL OR EXISTS (SELECT 1 FROM units u
+              JOIN courses c ON c.id = u.course_id
+              WHERE u.id = m.unit_id AND u.is_published = TRUE
+                AND c.status = 'published'))
+            AND (m.topic_id IS NULL OR EXISTS (SELECT 1 FROM topics t
+              JOIN units u ON u.id = t.unit_id
+              JOIN courses c ON c.id = u.course_id
+              WHERE t.id = m.topic_id AND t.status = 'published'
+                AND u.is_published = TRUE AND c.status = 'published'))
+        ))
+        OR (entity_type = 'quiz' AND EXISTS (
+          SELECT 1 FROM quizzes q
+          LEFT JOIN exam_papers ep ON ep.quiz_id = q.id
+          WHERE q.id = entity_id AND q.is_published = TRUE
+            AND (q.available_from IS NULL OR q.available_from <= NOW())
+            AND (q.available_until IS NULL OR q.available_until >= NOW())
+            AND (q.expires_at IS NULL OR q.expires_at >= NOW())
+            AND (ep.id IS NULL OR (ep.status = 'published' AND ep.withdrawn_at IS NULL))
+            AND (
+              (q.unit_id IS NULL AND q.topic_id IS NULL
+                AND q.topic_practice_for_id IS NULL)
+              OR EXISTS (SELECT 1 FROM units u
+                JOIN courses c ON c.id = u.course_id
+                WHERE u.id = q.unit_id AND u.is_published = TRUE
+                  AND c.status = 'published'
+                  AND (c.created_by_id = $${userParamIdx}
+                    OR EXISTS (SELECT 1 FROM course_instructors ci
+                      WHERE ci.course_id = c.id AND ci.user_id = $${userParamIdx})
+                    OR EXISTS (SELECT 1 FROM course_enrollments ce
+                      WHERE ce.course_id = c.id AND ce.user_id = $${userParamIdx}
+                        AND ce.status IN ('active', 'completed'))))
+              OR EXISTS (SELECT 1 FROM topics t
+                JOIN units u ON u.id = t.unit_id
+                JOIN courses c ON c.id = u.course_id
+                WHERE t.id IN (q.topic_id, q.topic_practice_for_id)
+                  AND t.status = 'published' AND u.is_published = TRUE
+                  AND c.status = 'published'
+                  AND (c.created_by_id = $${userParamIdx}
+                    OR EXISTS (SELECT 1 FROM course_instructors ci
+                      WHERE ci.course_id = c.id AND ci.user_id = $${userParamIdx})
+                    OR EXISTS (SELECT 1 FROM course_enrollments ce
+                      WHERE ce.course_id = c.id AND ce.user_id = $${userParamIdx}
+                        AND ce.status IN ('active', 'completed'))))
+            )
+        ))
       )`;
 
     // Use websearch_to_tsquery for robust handling of arbitrary user text (handles quotes, hyphens, etc.)
     // Fallback to to_tsquery if websearch_to_tsquery unavailable in this PostgreSQL version
-    const usesWebsearch = true; // Set to false if your PG version doesn't support websearch_to_tsquery
-    const tsqueryFunc = usesWebsearch ? 'websearch_to_tsquery' : 'to_tsquery';
-    const tsqueryCall = usesWebsearch ? `${tsqueryFunc}('english', $1)` : `${tsqueryFunc}('english', $1)`;
+    const tsqueryCall = `websearch_to_tsquery('english', $1)`;
 
     // 1. Fetch results with ranking, snippets, and total count in one query (using window function)
     const resultsQuery = `
@@ -227,6 +329,7 @@ export class SearchService {
         entity_type as type, 
         title, 
         description, 
+        metadata,
         ts_rank_cd(fts, ${tsqueryCall}, 32)::float8 as fts_relevance,
         similarity(title, $2)::float8 as trgm_relevance,
         ts_headline('english', coalesce(content, description, ''), ${tsqueryCall}, 
@@ -235,13 +338,13 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
-      AND entity_type <> 'clinical_case'
-      ${typeFilterForResults} ${contextFilterForResults} ${materialVisibilityFilter}
+      AND entity_type <> 'user'
+      ${typeFilterForResults} ${contextFilterForResults} ${visibilityFilter}
       ORDER BY (fts_relevance * 0.8 + trgm_relevance * 0.2) DESC, created_at DESC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
     `;
 
-    const results = await this.prisma.$queryRawUnsafe<any[]>(
+    const results = await prisma.$queryRawUnsafe<any[]>(
       resultsQuery,
       ...params,
       limit,
@@ -258,7 +361,7 @@ export class SearchService {
     }
     facetsParams.push(userId);
     const facetsUserParamIdx = facetsParams.length;
-    const facetsMaterialVisibilityFilter = materialVisibilityFilter.replaceAll(
+    const facetsVisibilityFilter = visibilityFilter.replaceAll(
       `$${userParamIdx}`,
       `$${facetsUserParamIdx}`,
     );
@@ -268,12 +371,12 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
-      AND entity_type <> 'clinical_case'
-      ${contextFilterForFacets} ${facetsMaterialVisibilityFilter}
+      AND entity_type <> 'user'
+      ${contextFilterForFacets} ${facetsVisibilityFilter}
       GROUP BY entity_type
     `;
 
-    const facetsResult = await this.prisma.$queryRawUnsafe<Array<{ type: string; count: number }>>(
+    const facetsResult = await prisma.$queryRawUnsafe<Array<{ type: string; count: number }>>(
       facetsQuery,
       ...facetsParams,
     );
@@ -290,6 +393,7 @@ export class SearchService {
         title: r.title,
         description: r.description,
         snippet: r.snippet,
+        metadata: r.metadata,
         relevance: Math.min(1, (r.fts_relevance || 0) + (r.trgm_relevance || 0)),
         fileType: this.getFileType(r.type),
       })),
@@ -310,7 +414,7 @@ export class SearchService {
       'SYSTEM_SEARCH', // Search might be by unauthenticated user, but let's assume we have a context
       'search.performed',
       {
-        query: query.query,
+        queryLength: query.query.length,
         resultCount: results.length,
         totalFound: total,
         metrics,
@@ -321,7 +425,15 @@ export class SearchService {
     );
   }
 
-  private validateSearchInput(query: string, _page?: number, _limit?: number): void {
+  private validateSearchInput(
+    query: string,
+    page: number,
+    limit: number,
+    type: string | undefined,
+    contextType: string | undefined,
+    contextId: string | undefined,
+    userId: string,
+  ): void {
     if (!query || query.trim().length === 0) {
       throw new BadRequestException('Search query cannot be empty');
     }
@@ -330,6 +442,24 @@ export class SearchService {
     }
     if (query.length > this.MAX_QUERY_LENGTH) {
       throw new BadRequestException(`Search query cannot exceed ${this.MAX_QUERY_LENGTH} characters`);
+    }
+    if (!Number.isInteger(page) || page < 1 || page > 1000) {
+      throw new BadRequestException('Page must be an integer between 1 and 1000');
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > this.MAX_PAGE_SIZE) {
+      throw new BadRequestException(`Limit must be an integer between 1 and ${this.MAX_PAGE_SIZE}`);
+    }
+    if (type && !['all', 'course', 'material', 'unit', 'topic', 'quiz'].includes(type)) {
+      throw new BadRequestException('Unsupported search type');
+    }
+    if (contextType && !['course', 'unit', 'topic'].includes(contextType)) {
+      throw new BadRequestException('Unsupported search context');
+    }
+    if (contextType && !contextId) {
+      throw new BadRequestException('A context ID is required for the selected context type');
+    }
+    if (!userId) {
+      throw new BadRequestException('Authenticated user is required for search.');
     }
   }
 
@@ -349,9 +479,7 @@ export class SearchService {
       material: 'document',
       unit: 'module',
       topic: 'topic',
-      user: 'profile',
       quiz: 'assessment',
-      clinical_case: 'case',
     };
     return typeMap[entityType] || 'unknown';
   }

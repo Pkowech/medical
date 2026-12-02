@@ -4,6 +4,10 @@ import { PrismaService } from '#infrastructure/prisma/prisma.service';
 @Injectable()
 export class MedicalSynonymService implements OnModuleInit {
   private readonly logger = new Logger(MedicalSynonymService.name);
+  private synonymCache: {
+    expiresAt: number;
+    records: Array<{ term: string; synonyms: string[] }>;
+  } | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -23,53 +27,64 @@ export class MedicalSynonymService implements OnModuleInit {
   async expandQuery(query: string): Promise<{ expandedQuery: string; matches: string[] }> {
     const normalizedQuery = query.toLowerCase().trim();
     const matches: string[] = [];
-    let expandedQuery = query;
+    const records = await this.getSynonyms();
+    const replacements = new Map<string, string>();
 
-    // 1. Fetch all synonyms (cached in memory for performance in a real app, but DB is fine for now)
-    const allSynonyms = await this.prisma.medicalSynonym.findMany();
+    for (const record of records) {
+      const terms = [record.term, ...record.synonyms];
+      const matchingTerms = terms.filter((term) =>
+        new RegExp(`\\b${this.escapeRegExp(term)}\\b`, 'i').test(normalizedQuery),
+      );
+      if (matchingTerms.length === 0) continue;
 
-    // 2. Look for phrase matches first (longest phrases first)
-    // Sort by term length descending to ensure "Heart Attack" matches before "Heart"
-    const sortedSynonyms = [...allSynonyms].sort((a, b) => b.term.length - a.term.length);
-
-    for (const record of sortedSynonyms) {
-      const termRegex = new RegExp(`\\b${record.term}\\b`, 'gi');
-      let foundInQuery = false;
-
-      // Check main term
-      if (termRegex.test(normalizedQuery)) {
-        foundInQuery = true;
-      } else {
-        // Check synonyms
-        for (const syn of record.synonyms) {
-          const synRegex = new RegExp(`\\b${syn}\\b`, 'gi');
-          if (synRegex.test(normalizedQuery)) {
-            foundInQuery = true;
-            break;
-          }
-        }
-      }
-
-      if (foundInQuery) {
-        matches.push(record.term);
-        const allTerms = [record.term, ...record.synonyms];
-        const formattedTerms = allTerms.map(t => 
-          t.trim().split(/\s+/).join(' & ')
-        );
-        const orGroup = `(${formattedTerms.join(' | ')})`;
-        
-        // Replace the matched part in the query
-        // This is a bit tricky if multiple synonyms overlap, but regex \b helps
-        expandedQuery = expandedQuery.replace(termRegex, orGroup);
-        // Also try to replace any matched synonyms in the query
-        for (const syn of record.synonyms) {
-          const synRegex = new RegExp(`\\b${syn}\\b`, 'gi');
-          expandedQuery = expandedQuery.replace(synRegex, orGroup);
-        }
+      matches.push(record.term);
+      const alternatives = terms
+        .map((term) => this.toWebSearchPhrase(term))
+        .filter(Boolean);
+      const replacement = `(${alternatives.join(' OR ')})`;
+      for (const term of matchingTerms) {
+        replacements.set(term.toLowerCase(), replacement);
       }
     }
 
+    const termsToReplace = [...replacements.keys()].sort(
+      (left, right) => right.length - left.length,
+    );
+    if (termsToReplace.length === 0) {
+      return { expandedQuery: query, matches };
+    }
+
+    const expression = new RegExp(
+      `\\b(?:${termsToReplace.map((term) => this.escapeRegExp(term)).join('|')})\\b`,
+      'gi',
+    );
+    const expandedQuery = query.replace(
+      expression,
+      (term) => replacements.get(term.toLowerCase()) ?? term,
+    );
     return { expandedQuery, matches };
+  }
+
+  private async getSynonyms(): Promise<Array<{ term: string; synonyms: string[] }>> {
+    if (this.synonymCache && this.synonymCache.expiresAt > Date.now()) {
+      return this.synonymCache.records;
+    }
+    const records = await this.prisma.medicalSynonym.findMany({
+      select: { term: true, synonyms: true },
+      take: 500,
+    });
+    this.synonymCache = { records, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return records;
+  }
+
+  private escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  private toWebSearchPhrase(value: string): string {
+    const phrase = value.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim().replace(/\s+/g, ' ');
+    if (!phrase) return '';
+    return phrase.includes(' ') ? `"${phrase}"` : phrase;
   }
 
   private async seedInitialSynonyms() {

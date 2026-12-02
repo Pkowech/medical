@@ -1368,7 +1368,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     }>
   > {
     try {
-      const cacheKey = `focus_recommendations:${userId}:${limit}`;
+      const cacheKey = `focus_recommendations:v2:${userId}:${limit}`;
       const cached = await this.redisService.get<string>(cacheKey);
       if (typeof cached === 'string') {
         return JSON.parse(cached);
@@ -1381,11 +1381,18 @@ export class AssessmentAnalyticsService implements OnModuleInit {
         }),
       );
 
-      const recommendations = response.areas.map((a) => ({
-        topic: a.topic,
-        cardCount: a.cardCount,
-        passRate: a.passRate,
-      }));
+      const recommendations = response.areas.map((a) => {
+        const cardCount = Number(a.cardCount);
+        if (!Number.isSafeInteger(cardCount) || cardCount < 0) {
+          throw new Error(`Invalid card count for focus topic "${a.topic}"`);
+        }
+
+        return {
+          topic: a.topic,
+          cardCount,
+          passRate: a.passRate,
+        };
+      });
 
       await this.redisService.set(
         cacheKey,

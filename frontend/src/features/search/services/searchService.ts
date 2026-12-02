@@ -1,15 +1,12 @@
 import { apiService } from '@/features/auth/services/apiClient';
 import { SEARCH_CONFIG, SEARCH_ERROR_MESSAGES } from '../config/searchConfig';
 
-/**
- * Enhanced search error class
- */
 export class SearchError extends Error {
   constructor(
     message: string,
     public code: string,
     public statusCode?: number,
-    public retryable: boolean = false
+    public retryable = false,
   ) {
     super(message);
     this.name = 'SearchError';
@@ -24,7 +21,7 @@ export interface SearchResult {
   relevance: number;
   fileType?: string;
   instructor?: { name: string };
-  snippet?: string; // Highlighted snippet from backend
+  snippet?: string;
   metadata?: Record<string, string | number | boolean>;
 }
 
@@ -50,145 +47,97 @@ export interface SearchParams {
   limit?: number;
   courseContextId?: string;
   contextType?: string;
-  sortBy?: string;
-  sortOrder?: 'asc' | 'desc';
 }
 
-/**
- * Simple LRU cache for search results
- */
-class SearchCache {
-  private cache: Map<string, { data: SearchResponse; timestamp: number }> = new Map();
-  private readonly maxSize = SEARCH_CONFIG.CACHE_MAX_SIZE;
-  private readonly ttl = SEARCH_CONFIG.CACHE_TTL_MS;
-
-  set(key: string, data: SearchResponse): void {
-    // Remove oldest entry if cache is full
-    if (this.cache.size >= this.maxSize) {
-      const firstKey = this.cache.keys().next().value;
-      if (firstKey) this.cache.delete(firstKey);
-    }
-    this.cache.set(key, { data, timestamp: Date.now() });
-  }
-
-  get(key: string): SearchResponse | null {
-    const entry = this.cache.get(key);
-    if (!entry) return null;
-
-    // Check if expired
-    if (Date.now() - entry.timestamp > this.ttl) {
-      this.cache.delete(key);
-      return null;
-    }
-
-    return entry.data;
-  }
-
-  clear(): void {
-    this.cache.clear();
-  }
-
-  has(key: string): boolean {
-    return this.get(key) !== null;
-  }
+export interface SearchOptions {
+  signal?: AbortSignal;
+  skipValidation?: boolean;
 }
 
-const searchCache = new SearchCache();
-
-/**
- * Generate cache key from search parameters
- */
-function getCacheKey(params: SearchParams): string {
-  return JSON.stringify({
-    q: params.query,
-    t: params.type,
-    p: params.page,
-    l: params.limit,
-    c: params.courseContextId,
-  });
-}
-
-/**
- * Validate search query
- */
 function validateQuery(query: string): void {
   if (!query || query.trim().length === 0) {
-    throw new SearchError(
-      SEARCH_ERROR_MESSAGES.EMPTY_QUERY,
-      'EMPTY_QUERY',
-      400,
-      false
-    );
+    throw new SearchError(SEARCH_ERROR_MESSAGES.EMPTY_QUERY, 'EMPTY_QUERY', 400);
   }
-
   if (query.trim().length < SEARCH_CONFIG.MIN_QUERY_LENGTH) {
-    throw new SearchError(
-      SEARCH_ERROR_MESSAGES.MIN_LENGTH,
-      'MIN_LENGTH',
-      400,
-      false
-    );
+    throw new SearchError(SEARCH_ERROR_MESSAGES.MIN_LENGTH, 'MIN_LENGTH', 400);
   }
-
   if (query.length > SEARCH_CONFIG.MAX_QUERY_LENGTH) {
-    throw new SearchError(
-      SEARCH_ERROR_MESSAGES.MAX_LENGTH,
-      'MAX_LENGTH',
-      400,
-      false
-    );
+    throw new SearchError(SEARCH_ERROR_MESSAGES.MAX_LENGTH, 'MAX_LENGTH', 400);
   }
 }
 
-/**
- * Retry logic with exponential backoff
- */
+function isCanceled(error: unknown, signal: AbortSignal): boolean {
+  return signal.aborted ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'ERR_CANCELED' || error.code === 'ABORT_ERR'));
+}
+
+function getStatusCode(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  if ('statusCode' in error && typeof error.statusCode === 'number') {
+    return error.statusCode;
+  }
+  if ('status' in error && typeof error.status === 'number') {
+    return error.status;
+  }
+  return undefined;
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 async function retryWithBackoff<T>(
   fn: () => Promise<T>,
-  maxRetries: number = SEARCH_CONFIG.MAX_RETRIES
+  signal: AbortSignal,
+  maxRetries = SEARCH_CONFIG.MAX_RETRIES,
 ): Promise<T> {
   let lastError: unknown;
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+    if (signal.aborted) {
+      throw new SearchError('Search request canceled', 'ABORTED', undefined, false);
+    }
     try {
       return await fn();
-    } catch (error: unknown) {
+    } catch (error) {
       lastError = error;
+      if (isCanceled(error, signal)) throw error;
 
-      // Don't retry non-retryable errors
-      if (error instanceof SearchError && !error.retryable) {
-        throw error;
-      }
-
-      // Check for rate limiting (429)
-      if ((error as any)?.status === 429) {
+      const status = getStatusCode(error);
+      if (status === 429) {
         throw new SearchError(
           SEARCH_ERROR_MESSAGES.RATE_LIMITED,
           'RATE_LIMITED',
           429,
-          false
+          false,
+        );
+      }
+      if (error instanceof SearchError && !error.retryable) throw error;
+      if (status && status < 500) {
+        throw new SearchError(
+          error instanceof Error ? error.message : 'Search request failed',
+          'REQUEST_FAILED',
+          status,
+          false,
         );
       }
 
-      // Exponential backoff: 1s, 2s, 4s
       if (attempt < maxRetries - 1) {
-        const delayMs = SEARCH_CONFIG.RETRY_DELAY_MS * 
-          Math.pow(SEARCH_CONFIG.RETRY_BACKOFF_MULTIPLIER, attempt);
-        await new Promise(resolve => setTimeout(resolve, delayMs));
+        const delayMs =
+          SEARCH_CONFIG.RETRY_DELAY_MS *
+          SEARCH_CONFIG.RETRY_BACKOFF_MULTIPLIER ** attempt;
+        await wait(delayMs);
       }
     }
   }
-
   throw lastError;
 }
 
-/**
- * Search for entities (courses, materials, units, topics, users, etc.)
- * Uses caching and retry logic for production-grade reliability
- */
 export async function searchEntities(
   params: SearchParams,
-  options: { useCache: boolean; skipValidation: boolean } = { useCache: true, skipValidation: false }
+  options: SearchOptions = {},
 ): Promise<SearchResponse> {
   const {
     query,
@@ -197,153 +146,99 @@ export async function searchEntities(
     limit = SEARCH_CONFIG.DEFAULT_PAGE_SIZE,
     courseContextId,
     contextType,
-    sortBy,
-    sortOrder,
   } = params;
 
-  // Validate query
-  if (!options.skipValidation) {
-    validateQuery(query);
+  if (!options.skipValidation) validateQuery(query);
+  if (!Number.isInteger(page) || page < 1 || page > 1000) {
+    throw new SearchError('Page must be between 1 and 1000', 'INVALID_PAGE', 400);
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new SearchError('Page size must be between 1 and 100', 'INVALID_LIMIT', 400);
   }
 
-  // Check cache first
-  const cacheKey = getCacheKey({ query, type, page, limit, courseContextId });
-  if (options.useCache && searchCache.has(cacheKey)) {
-    const cached = searchCache.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-  }
+  const controller = new AbortController();
+  const abortParent = () => controller.abort();
+  options.signal?.addEventListener('abort', abortParent, { once: true });
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, SEARCH_CONFIG.REQUEST_TIMEOUT_MS);
 
-  // Execute search with retry logic
-  const searchFn = async () => {
+  const request = async (): Promise<SearchResponse> => {
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), SEARCH_CONFIG.REQUEST_TIMEOUT_MS);
-
-      const requestParams: Record<string, string | number> = {
-        query,
-        page: String(page),
-        limit: String(limit),
-      };
-
-      if (type && type !== 'all') requestParams.type = type;
-      if (courseContextId) requestParams.courseContextId = courseContextId;
-      if (contextType) requestParams.contextType = contextType;
-      if (sortBy) requestParams.sortBy = sortBy;
-      if (sortOrder) requestParams.sortOrder = sortOrder;
-
-      const response = await apiService.get<SearchResponse>('/search', {
-        params: requestParams,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      const data = response.data;
-
-      // Cache successful results
-      if (options.useCache) {
-        searchCache.set(cacheKey, data);
+      const response = await apiService.post<SearchResponse>(
+        '/search',
+        {
+          query,
+          page,
+          limit,
+          ...(type !== 'all' ? { type } : {}),
+          ...(courseContextId ? { courseContextId } : {}),
+          ...(contextType ? { contextType } : {}),
+        },
+        { signal: controller.signal },
+      );
+      return response.data;
+    } catch (error) {
+      if (timedOut) {
+        throw new SearchError(SEARCH_ERROR_MESSAGES.TIMEOUT, 'TIMEOUT', 408, true);
       }
+      if (isCanceled(error, controller.signal)) throw error;
 
-      return data;
-    } catch (error: unknown) {
-      if ((error as Record<string, unknown>)?.name === 'AbortError') {
+      const status = getStatusCode(error);
+      if (status === 500 || status === 503) {
         throw new SearchError(
-          SEARCH_ERROR_MESSAGES.TIMEOUT,
-          'TIMEOUT',
-          408,
-          true
+          SEARCH_ERROR_MESSAGES.SERVER_ERROR,
+          'SERVER_ERROR',
+          status,
+          true,
         );
       }
-
-      if ((error as any)?.code === 'ERR_NETWORK') {
+      if (!status) {
         throw new SearchError(
           SEARCH_ERROR_MESSAGES.NETWORK_ERROR,
           'NETWORK_ERROR',
           0,
-          true
+          true,
         );
       }
-
-      if ((error as any)?.response?.status === 500) {
-        throw new SearchError(
-          SEARCH_ERROR_MESSAGES.SERVER_ERROR,
-          'SERVER_ERROR',
-          500,
-          true
-        );
-      }
-
       throw error;
     }
   };
 
-  return retryWithBackoff(searchFn);
+  try {
+    return await retryWithBackoff(request, controller.signal);
+  } finally {
+    clearTimeout(timeoutId);
+    options.signal?.removeEventListener('abort', abortParent);
+  }
 }
 
-/**
- * Quick search with reduced limit for autocomplete
- */
 export async function quickSearch(
   query: string,
   type?: string,
-  contextId?: string
+  contextId?: string,
 ): Promise<SearchResult[]> {
-  try {
-    const response = await searchEntities(
-      {
-        query,
-        type: type || 'all',
-        page: 1,
-        limit: SEARCH_CONFIG.HEADER_RESULTS_LIMIT,
-        courseContextId: contextId,
-      },
-      { useCache: true, skipValidation: false }
-    );
-    return response.results;
-  } catch (error) {
-    console.error('Quick search error:', error);
-    return [];
-  }
+  const response = await searchEntities(
+    {
+      query,
+      type: type || 'all',
+      page: 1,
+      limit: SEARCH_CONFIG.HEADER_RESULTS_LIMIT,
+      courseContextId: contextId,
+    },
+  );
+  return response.results;
 }
 
-/**
- * Get search suggestions based on partial query
- * Returns unique titles from quick search results
- */
 export async function getSearchSuggestions(query: string): Promise<string[]> {
-  if (!query || query.trim().length < SEARCH_CONFIG.MIN_QUERY_LENGTH) {
-    return [];
-  }
-
-  try {
-    const results = await quickSearch(query);
-    // Extract unique titles as suggestions, limit to 5
-    const suggestions = Array.from(new Set(results.map(r => r.title)))
-      .slice(0, 5);
-    return suggestions;
-  } catch (error) {
-    console.error('Get suggestions error:', error);
-    return [];
-  }
+  if (!query || query.trim().length < SEARCH_CONFIG.MIN_QUERY_LENGTH) return [];
+  const results = await quickSearch(query);
+  return Array.from(new Set(results.map((result) => result.title))).slice(0, 5);
 }
 
-/**
- * Clear search cache (useful on logout or permission changes)
- */
-export function clearSearchCache(): void {
-  searchCache.clear();
-}
-
-/**
- * Prefetch search results (for optimization)
- */
-export async function prefetchSearch(
-  query: string,
-  type?: string
-): Promise<void> {
+export async function prefetchSearch(query: string, type?: string): Promise<void> {
   try {
     await searchEntities(
       {
@@ -352,12 +247,11 @@ export async function prefetchSearch(
         page: 1,
         limit: SEARCH_CONFIG.DEFAULT_PAGE_SIZE,
       },
-      { useCache: true, skipValidation: true }
+      { skipValidation: true },
     );
   } catch (error) {
-    // Silent prefetch failure
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Prefetch failed:', error);
+      console.warn('Search prefetch failed:', error);
     }
   }
 }

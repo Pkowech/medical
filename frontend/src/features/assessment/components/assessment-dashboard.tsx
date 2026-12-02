@@ -94,6 +94,12 @@ const getPathAssessmentIds = (path: LearningPathProgress): string[] => {
 export function AssessmentDashboard() {
   const { data: session } = useSession();
   const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'assessments' | 'analytics' | 'history'>(
+    requestedTab === 'analytics' || requestedTab === 'history'
+      ? requestedTab
+      : 'assessments',
+  );
   const {
     assessments,
     assessmentError,
@@ -280,10 +286,6 @@ export function AssessmentDashboard() {
     const remainingMinutes = minutes % 60;
     return hours > 0 ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
   };
-  const initialTab = ['assessments', 'analytics', 'history'].includes(searchParams.get('tab') ?? '')
-    ? searchParams.get('tab')!
-    : 'assessments';
-
   if (isAdaptiveActive) {
     return (
       <div className="mx-auto w-full max-w-screen-lg space-y-6 px-4 py-6 sm:px-6">
@@ -453,19 +455,42 @@ export function AssessmentDashboard() {
       </Card>
 
       {/* Main Tabs */}
-      <Tabs defaultValue={initialTab} className="min-w-0 space-y-5">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1">
-          <TabsTrigger value="assessments" className="min-h-11 gap-2">
+      <Tabs
+        value={activeTab}
+        onValueChange={value => {
+          if (value === 'assessments' || value === 'analytics' || value === 'history') {
+            setActiveTab(value);
+          }
+        }}
+        className="min-w-0 space-y-5"
+      >
+        <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-muted/60 p-1 sm:flex sm:w-fit">
+          <TabsTrigger
+            value="assessments"
+            aria-label="Curriculum Assessments"
+            className="min-h-12 min-w-0 flex-col gap-1 px-1 text-[11px] leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm"
+          >
             <BookOpen className="h-4 w-4" />
-            Curriculum Assessments
+            <span className="sm:hidden">Assessments</span>
+            <span className="hidden sm:inline">Curriculum Assessments</span>
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="min-h-11 gap-2">
+          <TabsTrigger
+            value="analytics"
+            aria-label="Academic Analytics and Weak Areas"
+            className="min-h-12 min-w-0 flex-col gap-1 px-1 text-[11px] leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm"
+          >
             <BarChart3 className="h-4 w-4" />
-            Academic Analytics & Weak Areas
+            <span className="sm:hidden">Analytics</span>
+            <span className="hidden sm:inline">Academic Analytics &amp; Weak Areas</span>
           </TabsTrigger>
-          <TabsTrigger value="history" className="min-h-11 gap-2">
+          <TabsTrigger
+            value="history"
+            aria-label="History and Retakes"
+            className="min-h-12 min-w-0 flex-col gap-1 px-1 text-[11px] leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm"
+          >
             <Clock className="h-4 w-4" />
-            History & Retakes
+            <span className="sm:hidden">History</span>
+            <span className="hidden sm:inline">History &amp; Retakes</span>
           </TabsTrigger>
         </TabsList>
 
@@ -673,9 +698,21 @@ export function AssessmentDashboard() {
           {summary ? (
             <PerformanceAnalyticsContent userId={session?.user?.id || ''} data={summary} />
           ) : (
-            <Card>
-              <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                Assessment analytics will appear here after your first completed assessment.
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
+                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <div className="space-y-1">
+                  <h3 className="font-semibold text-foreground">Your progress starts with one assessment</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Complete an assessment to see your scores, trends, and topics to focus on.
+                  </p>
+                </div>
+                <Button className="min-h-11" onClick={() => setActiveTab('assessments')}>
+                  Browse assessments
+                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
+                </Button>
               </CardContent>
             </Card>
           )}

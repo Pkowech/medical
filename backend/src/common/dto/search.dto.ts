@@ -1,37 +1,55 @@
-import { IsOptional, IsString, IsInt, Min } from 'class-validator';
+import { Type, Transform } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SearchQueryDto {
   @ApiProperty({ description: 'Search keyword', example: 'cardiology' })
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Length(2, 200)
   query!: string;
 
-  @ApiProperty({ description: 'Page number', example: 1 })
+  @ApiPropertyOptional({ description: 'Page number', example: 1, maximum: 1000 })
+  @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1000)
   @IsOptional()
   page?: number = 1;
 
-  @ApiProperty({ description: 'Items per page', example: 10 })
+  @ApiPropertyOptional({ description: 'Items per page', example: 10, maximum: 100 })
+  @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   @IsOptional()
   limit?: number = 10;
 
   @ApiPropertyOptional({
     description: 'Entity type to search',
     example: 'course',
-    enum: ['course', 'material', 'unit', 'topic', 'user', 'quiz', 'case'],
+    enum: ['course', 'material', 'unit', 'topic', 'quiz', 'all'],
   })
   @IsString()
+  @IsIn(['course', 'material', 'unit', 'topic', 'quiz', 'all'])
   @IsOptional()
-  type?: 'course' | 'material' | 'unit' | 'topic' | 'user' | 'quiz' | 'case';
+  type?: 'course' | 'material' | 'unit' | 'topic' | 'quiz' | 'all';
 
   @ApiPropertyOptional({
     description: 'Context type (e.g. current page)',
     example: 'course',
   })
   @IsString()
+  @MaxLength(64)
   @IsOptional()
   contextType?: string;
 
@@ -40,6 +58,7 @@ export class SearchQueryDto {
     example: '123',
   })
   @IsString()
+  @MaxLength(128)
   @IsOptional()
   courseContextId?: string;
 }
@@ -68,6 +87,9 @@ export class SearchResult {
     example: '...introduction to <mark>cardiology</mark> basics...',
   })
   snippet?: string;
+
+  @ApiPropertyOptional({ description: 'Context required to open the result' })
+  metadata?: Record<string, string | number | boolean>;
 
   @ApiProperty({ description: 'Relevance score', example: 0.95 })
   relevance!: number;

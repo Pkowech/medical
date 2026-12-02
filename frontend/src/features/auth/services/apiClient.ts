@@ -421,6 +421,7 @@ class ApiService {
         timeout: options?.timeout,
         withCredentials: options?.withCredentials,
         responseType: options?.responseType,
+        signal: options?.signal,
         onUploadProgress: options?.onUploadProgress
           ? (progressEvent: import('axios').AxiosProgressEvent) => {
               // Normalize and forward to the provided handler. Use a loose cast because
