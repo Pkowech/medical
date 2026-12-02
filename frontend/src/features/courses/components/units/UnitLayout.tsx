@@ -115,6 +115,15 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     closeCoursePanel,
   } = useLayoutStore();
 
+  useEffect(() => {
+    if (searchParams.get('panel') !== 'quiz' || !selectedTopicId) return;
+    if (activeCoursePanel !== 'quiz') toggleCoursePanel('quiz');
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete('panel');
+    const query = nextParams.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, [activeCoursePanel, pathname, router, searchParams, selectedTopicId, toggleCoursePanel]);
+
   // ── Page header ────────────────────────────────────────────────────────
   const { setHeader } = usePageHeader();
   const queryClient = useQueryClient();

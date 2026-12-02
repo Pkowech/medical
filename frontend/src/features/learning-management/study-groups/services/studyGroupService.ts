@@ -10,6 +10,7 @@ export interface StudyGroupRecord {
   status: string;
   createdAt: string;
   updatedAt: string;
+  nextMeeting?: string | null;
   metadata?: {
     memberCount?: number;
     tags?: string[];
@@ -57,6 +58,7 @@ class StudyGroupService {
     privacy: StudyGroupRecord['privacy'];
     maxMembers?: number;
     courseId?: string;
+    nextMeeting?: string;
   }): Promise<StudyGroupRecord> {
     const res = await apiService.post<StudyGroupRecord>('/study-groups', payload);
     return res.data;
@@ -72,7 +74,12 @@ class StudyGroupService {
 
   async updateGroup(
     id: string,
-    payload: Partial<{ name: string; description: string; courseId: string | null }>
+    payload: Partial<{
+      name: string;
+      description: string;
+      courseId: string | null;
+      nextMeeting: string | null;
+    }>
   ): Promise<StudyGroupRecord> {
     const res = await apiService.put<StudyGroupRecord>(`/study-groups/${id}`, payload);
     return res.data;

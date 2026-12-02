@@ -301,6 +301,14 @@ impl EngagementService {
                 quiz_title: attempt.quiz_title,
                 unit_id: attempt.unit_id,
                 unit_title: attempt.unit_title,
+                topic_id: attempt.topic_id,
+                topic_title: attempt.topic_title,
+                course_id: attempt.course_id,
+                course_title: attempt.course_title,
+                is_past_paper: attempt.is_past_paper,
+                paper_title: attempt.paper_title,
+                paper_year: attempt.paper_year,
+                learning_path_title: attempt.learning_path_title,
             })
             .collect();
         Ok(Response::new(QuizAttemptHistoryResponse {

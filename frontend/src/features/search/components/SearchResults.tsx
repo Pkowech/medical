@@ -84,7 +84,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
           <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Filter by type</h2>
             <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-              {['all', 'course', 'unit', 'topic', 'material', 'quiz', 'case', 'user'].map((f) => (
+              {['all', 'course', 'unit', 'topic', 'material', 'quiz', 'user'].map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -218,7 +218,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                   <SearchIcon aria-hidden="true" className="h-6 w-6" />
                 </span>
                 <h2 className="mb-1 text-lg font-semibold text-foreground">Start searching</h2>
-                <p className="text-sm text-muted-foreground">Search across courses, materials, topics, and clinical cases.</p>
+                <p className="text-sm text-muted-foreground">Search across courses, materials, topics, and assessments.</p>
               </div>
             )}
 
@@ -229,7 +229,6 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
               else if (r.type === 'unit') href = `/units/${r.id}`;
               else if (r.type === 'topic') href = `/topics/${r.id}`;
               else if (r.type === 'quiz') href = '/assessment';
-              else if (r.type === 'case' || r.type === 'clinical_case') href = `/clinical-cases/${r.id}`;
 
               const relevanceLevel = getRelevanceLevel(r.relevance);
               const relevanceColors = getRelevanceColorClasses(r.relevance);

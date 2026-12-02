@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { FtsUtils } from '#common/utils/fts.utils';
 
-export type SearchEntityType = 'course' | 'unit' | 'topic' | 'material' | 'quiz' | 'clinical_case' | 'user';
+export type SearchEntityType = 'course' | 'unit' | 'topic' | 'material' | 'quiz' | 'user';
 
 @Injectable()
 export class GlobalSearchSyncService implements OnModuleInit {
@@ -75,7 +75,7 @@ export class GlobalSearchSyncService implements OnModuleInit {
     this.logger.log('Starting full search index sync...');
     const start = Date.now();
 
-    const entities: SearchEntityType[] = ['course', 'unit', 'topic', 'material', 'quiz', 'clinical_case', 'user'];
+    const entities: SearchEntityType[] = ['course', 'unit', 'topic', 'material', 'quiz', 'user'];
     
     for (const type of entities) {
       const ids = await this.getAllIds(type);
@@ -132,11 +132,6 @@ export class GlobalSearchSyncService implements OnModuleInit {
           where: { id }, 
           select: { title: true, description: true, topicId: true } 
         }).then(q => q ? { ...q, metadata: { topicId: q.topicId } } : null);
-      case 'clinical_case':
-        return this.prisma.clinicalCase.findUnique({ 
-          where: { id }, 
-          select: { title: true, description: true } 
-        });
       case 'user':
         return this.prisma.user.findUnique({
           where: { id },
@@ -152,8 +147,7 @@ export class GlobalSearchSyncService implements OnModuleInit {
   }
 
   private async getAllIds(type: SearchEntityType): Promise<string[]> {
-    const table = type === 'clinical_case' ? 'clinicalCase' : type;
-    const records = await (this.prisma as any)[table].findMany({ select: { id: true } });
+    const records = await (this.prisma as any)[type].findMany({ select: { id: true } });
     return records.map((r: any) => r.id);
   }
 

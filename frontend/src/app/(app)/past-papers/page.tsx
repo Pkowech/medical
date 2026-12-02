@@ -51,11 +51,11 @@ export default function PastPapersPage() {
         <p className="text-muted-foreground">Verified examinations available for timed practice and revision.</p>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <select
           value={paperType}
           onChange={event => setPaperType(event.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm sm:w-auto"
           aria-label="Filter by paper type"
         >
           <option value="">All paper types</option>
@@ -68,7 +68,7 @@ export default function PastPapersPage() {
         <select
           value={examYear}
           onChange={event => setExamYear(event.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm sm:w-auto"
           aria-label="Filter by examination year"
         >
           <option value="">All years</option>
@@ -98,12 +98,12 @@ export default function PastPapersPage() {
               </div>
               <div className="text-sm">
                 {paper.quiz.questionCount} questions
-                {paper.durationMinutes ? ` · ${paper.durationMinutes} minutes` : ''}
+                {(paper.durationMinutes ?? paper.quiz.timeLimit) ? ` · ${paper.durationMinutes ?? paper.quiz.timeLimit} minutes` : ''}
                 {paper.totalMarks ? ` · ${paper.totalMarks} marks` : ''}
               </div>
               <Link
-                href={`/quiz/${paper.quiz.id}`}
-                className="inline-flex rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                href={`/assessment/${encodeURIComponent(paper.quiz.id)}?title=${encodeURIComponent(paper.title)}&returnTo=${encodeURIComponent('/past-papers')}`}
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
               >
                 Start timed simulation
               </Link>

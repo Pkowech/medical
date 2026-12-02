@@ -45,6 +45,7 @@ export default function ProgressOverview({
           isLoading={isFlashcardsPending && !progressData?.flashcards}
           isRefreshingWithError={isFlashcardsError}
           courseScoped={courseScoped}
+          courseId={selectedCourseId || undefined}
         />
         <ProgressNextAction
           nextCourse={viewModel.nextCourse}

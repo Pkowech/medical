@@ -84,9 +84,9 @@ export function SpacedRepetitionReview({
   if (error) {
     return (
       <Alert variant="destructive">
-        <AlertDescription className="flex items-center justify-between gap-3">
+        <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span>{error.message}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => void refreshCards()}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 w-full sm:w-auto" onClick={() => void refreshCards()}>
             Retry
           </Button>
         </AlertDescription>
@@ -108,13 +108,13 @@ export function SpacedRepetitionReview({
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <h3 className="text-sm font-medium text-muted-foreground">Due queue</h3>
           <div className="flex items-center space-x-2">
             <Progress
               value={(stats?.total ? (stats.due / stats.total) : 0) * 100}
-              className="w-32"
+              className="w-28 max-w-[45vw] sm:w-32"
             />
             <span className="text-sm text-muted-foreground">
               {stats?.total ? `${stats.due} due / ${stats.total}` : '0/0'}
@@ -131,7 +131,7 @@ export function SpacedRepetitionReview({
       </div>
 
       <Card
-        className="p-8 min-h-[300px] flex flex-col justify-center items-center text-center cursor-pointer hover:bg-background dark:hover:bg-card/50 transition-colors shadow-inner"
+        className="flex min-h-[260px] min-w-0 flex-col items-center justify-center p-4 text-center shadow-inner cursor-pointer hover:bg-background transition-colors dark:hover:bg-card/50 sm:min-h-[300px] sm:p-8"
         role={showAnswer ? undefined : 'button'}
         tabIndex={showAnswer ? -1 : 0}
         aria-expanded={showAnswer}
@@ -146,7 +146,7 @@ export function SpacedRepetitionReview({
       >
         <div className="space-y-6 w-full">
           <div className="space-y-4">
-            <h2 className="text-2xl font-bold text-foreground dark:text-foreground leading-relaxed">
+            <h2 className="break-words text-xl font-bold leading-relaxed text-foreground dark:text-foreground sm:text-2xl [overflow-wrap:anywhere]">
               {displayQuestion}
             </h2>
           </div>
@@ -154,15 +154,15 @@ export function SpacedRepetitionReview({
           {showAnswer ? (
             <div className="space-y-8 mt-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
               <div className="p-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800/50">
-                <p className="text-lg text-muted-foreground dark:text-muted-foreground font-medium">
+                <p className="break-words text-base font-medium text-muted-foreground dark:text-muted-foreground sm:text-lg [overflow-wrap:anywhere]">
                   {displayAnswer}
                 </p>
               </div>
 
-              <div className="flex flex-wrap justify-center gap-3">
+              <div className="grid w-full grid-cols-2 justify-center gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 <Button
                   variant="outline"
-                  className="px-8 border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:hover:bg-red-900/20"
+                  className="min-h-11 w-full px-2 border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:hover:bg-red-900/20 sm:w-auto sm:px-8"
                   disabled={isSubmitting}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -174,7 +174,7 @@ export function SpacedRepetitionReview({
                 </Button>
                 <Button
                   variant="outline"
-                  className="px-8 border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-blue-900/50 dark:hover:bg-blue-900/20"
+                  className="min-h-11 w-full px-2 border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-blue-900/50 dark:hover:bg-blue-900/20 sm:w-auto sm:px-8"
                   disabled={isSubmitting}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -186,7 +186,7 @@ export function SpacedRepetitionReview({
                 </Button>
                 <Button
                   variant="outline"
-                  className="px-8 border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-blue-900/50 dark:hover:bg-blue-900/20"
+                  className="min-h-11 w-full px-2 border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-blue-900/50 dark:hover:bg-blue-900/20 sm:w-auto sm:px-8"
                   disabled={isSubmitting}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -197,7 +197,7 @@ export function SpacedRepetitionReview({
                   Good (4)
                 </Button>
                 <Button
-                  className="px-10 bg-green-600 hover:bg-green-700 text-white shadow-lg"
+                  className="min-h-11 w-full px-2 bg-green-600 hover:bg-green-700 text-white shadow-lg sm:w-auto sm:px-10"
                   disabled={isSubmitting}
                   onClick={(e) => {
                     e.stopPropagation();

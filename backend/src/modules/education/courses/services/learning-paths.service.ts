@@ -409,11 +409,15 @@ export class LearningPathsService {
           quizId = quiz.id;
         }
 
+        if (mod.type === 'clinical_case' || mod.type === 'clinicalCase') {
+          throw new BadRequestException(
+            'Clinical-case modules are currently unavailable.',
+          );
+        }
         const validTypes = [
           'course',
           'unit',
           'assessment',
-          'clinical_case',
           'milestone',
           'resource',
         ];
@@ -710,12 +714,16 @@ export class LearningPathsService {
             'Invalid module structure: id, type, and resourceId are required',
           );
         }
+        if (module.type === 'clinical_case' || module.type === 'clinicalCase') {
+          throw new BadRequestException(
+            'Clinical-case modules are currently unavailable.',
+          );
+        }
 
         const validModuleTypes = [
           'course',
           'unit',
           'assessment',
-          'clinical_case',
           'resource',
           'milestone',
         ];

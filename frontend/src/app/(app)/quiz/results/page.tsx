@@ -177,7 +177,7 @@ export default function QuizResultsPage() {
               Quiz Results
             </h1>
             <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
-              Your recent attempts for this unit.
+              Your recent course-practice attempts for this unit.
             </p>
           </div>
           <Button variant="outline" onClick={() => router.push('/assessment?tab=history')}>

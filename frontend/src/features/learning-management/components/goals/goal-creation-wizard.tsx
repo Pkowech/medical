@@ -583,7 +583,6 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
               'skill_mastery',
               'streak_maintenance',
               'learning_path',
-              'clinical_cases',
               'personal',
               'academic',
               'professional',
@@ -599,7 +598,6 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
             <option value="skill_mastery">Skill Mastery</option>
             <option value="streak_maintenance">Streak Maintenance</option>
             <option value="learning_path">Learning Path</option>
-            <option value="clinical_cases">Clinical Cases</option>
             <option value="personal">Personal</option>
             <option value="academic">Academic</option>
             <option value="professional">Professional</option>

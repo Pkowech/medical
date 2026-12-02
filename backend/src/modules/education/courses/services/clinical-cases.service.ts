@@ -74,9 +74,6 @@ export class ClinicalCasesService {
         creatorId,
       });
 
-      // Sync to global search index
-      await this.searchSync.syncEntity('clinical_case', clinicalCase.id);
-
       return clinicalCase;
     } catch (error) {
       this.logger.error('Error creating clinical case', {

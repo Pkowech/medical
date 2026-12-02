@@ -235,6 +235,7 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
+      AND entity_type <> 'clinical_case'
       ${typeFilterForResults} ${contextFilterForResults} ${materialVisibilityFilter}
       ORDER BY (fts_relevance * 0.8 + trgm_relevance * 0.2) DESC, created_at DESC
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -267,6 +268,7 @@ export class SearchService {
       FROM "global_search_index"
       WHERE ((fts @@ ${tsqueryCall})
       OR (title % $2))
+      AND entity_type <> 'clinical_case'
       ${contextFilterForFacets} ${facetsMaterialVisibilityFilter}
       GROUP BY entity_type
     `;

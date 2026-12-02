@@ -10,11 +10,13 @@ export default function FlashcardStatsCard({
   isLoading,
   isRefreshingWithError,
   courseScoped,
+  courseId,
 }: {
   stats?: FlashcardStats;
   isLoading: boolean;
   isRefreshingWithError: boolean;
   courseScoped: boolean;
+  courseId?: string;
 }) {
   return (
     <Card>
@@ -57,7 +59,7 @@ export default function FlashcardStatsCard({
             </dl>
             {typeof stats.due === 'number' && stats.due > 0 && (
               <Link
-                href="/flashcards"
+                href={courseId ? `/flashcards?courseId=${encodeURIComponent(courseId)}` : '/flashcards'}
                 className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Review {stats.due} due card{stats.due === 1 ? '' : 's'}

@@ -1,32 +1,45 @@
 'use client';
 
 import React from 'react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { SpacedRepetitionReview } from '@/features/learning-management/study/components/SpacedRepetitionReview';
 import { Button } from '@/shared/components/ui/button';
 import { ChevronLeft } from 'lucide-react';
 
 export default function FlashcardStudyPage() {
-  const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuthStore();
-  
-  // id could be 'all' or a specific categoryId/unitId in the future
-  const _id = params.id as string;
+  const scopeLabel = [
+    searchParams.get('courseTitle') || (searchParams.has('courseId') ? 'Selected course' : null),
+    searchParams.get('unitTitle') || (searchParams.has('unitId') ? 'Selected unit' : null),
+    searchParams.get('topicTitle') || (searchParams.has('topicId') ? 'Selected topic' : null),
+  ].filter((label): label is string => Boolean(label));
+  const returnToDecks = () => {
+    const query = searchParams.toString();
+    router.push(`/flashcards${query ? `?${query}` : ''}`);
+  };
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-2xl">
-      <div className="mb-6 flex items-center">
-        <Button variant="ghost" onClick={() => router.push('/flashcards')} className="mr-4">
+    <div className="container mx-auto w-full max-w-2xl min-w-0 px-4 py-6 sm:py-8">
+      <div className="mb-6 flex min-w-0 items-center gap-2 sm:gap-4">
+        <Button variant="ghost" onClick={returnToDecks} className="min-h-11 shrink-0 px-2 sm:px-4">
           <ChevronLeft className="h-4 w-4 mr-2" />
-          Back to Decks
+          <span className="hidden sm:inline">Back to Decks</span>
+          <span className="sm:hidden">Decks</span>
         </Button>
-        <h1 className="text-2xl font-bold">Review Session</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold sm:text-2xl">Review Session</h1>
+          {scopeLabel.length > 0 && (
+            <p className="break-words text-xs text-muted-foreground sm:text-sm [overflow-wrap:anywhere]">
+              {scopeLabel.join(' · ')}
+            </p>
+          )}
+        </div>
       </div>
 
-      <div className="bg-card dark:bg-card rounded-xl shadow-lg border border-border dark:border-border p-6">
+      <div className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-lg dark:bg-card sm:p-6">
         {user?.id ? (
           <SpacedRepetitionReview 
             courseId={searchParams.get('courseId') ?? undefined}

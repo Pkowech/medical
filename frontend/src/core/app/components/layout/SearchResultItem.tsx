@@ -23,7 +23,6 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({ course, onSe
   else if (course.type === 'material') href = `/materials/${course.id}`;
   else if (course.type === 'user') href = `/profile/${course.id}`;
   else if (course.type === 'quiz') href = '/assessment';
-  else if (course.type === 'case') href = `/clinical-cases/${course.id}`;
 
   return (
     <li className="border-b last:border-b-0">

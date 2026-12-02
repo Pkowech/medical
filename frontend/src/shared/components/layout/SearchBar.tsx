@@ -79,7 +79,6 @@ export default function SearchBar() {
       case 'quiz': return '/assessment';
       case 'unit': return `/units/${result.id}`;
       case 'topic': return `/topics/${result.id}`;
-      case 'case': return `/materials/clinical-cases/${result.id}`;
       case 'user': return `/profile/${result.id}`;
       default: return '#';
     }
@@ -89,7 +88,6 @@ export default function SearchBar() {
     switch (type) {
       case 'course': return 'bg-blue-100 text-blue-700';
       case 'quiz': return 'bg-purple-100 text-purple-700';
-      case 'case': return 'bg-green-100 text-green-700';
       case 'material': return 'bg-orange-100 text-orange-700';
       default: return 'bg-muted text-muted-foreground';
     }

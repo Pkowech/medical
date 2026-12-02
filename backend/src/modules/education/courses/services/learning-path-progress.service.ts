@@ -683,26 +683,37 @@ export class LearningPathProgressService {
       ? phasesInput
       : ((phasesInput as PathStructure | null)?.phases ?? []);
     return {
-      phaseProgress: phases.map((phase: any) => ({
-        phaseId: phase.id,
-        title: phase.title,
-        status: 'notStarted',
-        progressPercentage: 0,
-        modulesCompleted: [],
-        modules: [],
-        completed: false,
-        currentModuleId: phase.modules?.[0]?.id,
-      })),
-      moduleProgress: phases.flatMap((phase: any) =>
-        (phase.modules || []).map((module: any) => ({
-          moduleId: module.id,
+      phaseProgress: phases.flatMap((phase: any) => {
+        const learnerModules = (phase.modules || []).filter(
+          (module: any) =>
+            module.type !== 'clinical_case' && module.type !== 'clinicalCase',
+        );
+        return learnerModules.length === 0 ? [] : [{
           phaseId: phase.id,
-          isRequired: module.isRequired !== false,
+          title: phase.title,
           status: 'notStarted',
           progressPercentage: 0,
-          timeSpentMinutes: 0,
-          attempts: 0,
-        })),
+          modulesCompleted: [],
+          modules: [],
+          completed: false,
+          currentModuleId: learnerModules[0]?.id,
+        }];
+      }),
+      moduleProgress: phases.flatMap((phase: any) =>
+        (phase.modules || [])
+          .filter(
+            (module: any) =>
+              module.type !== 'clinical_case' && module.type !== 'clinicalCase',
+          )
+          .map((module: any) => ({
+            moduleId: module.id,
+            phaseId: phase.id,
+            isRequired: module.isRequired !== false,
+            status: 'notStarted',
+            progressPercentage: 0,
+            timeSpentMinutes: 0,
+            attempts: 0,
+          })),
       ),
     };
   }

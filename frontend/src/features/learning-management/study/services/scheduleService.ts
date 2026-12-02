@@ -286,7 +286,7 @@ const scheduleService = {
       if (result.status !== 'fulfilled') return [];
       if (index !== 0) return result.value;
       return result.value.filter(event => {
-        if (event.goalId) return false;
+        if (event.goalId && event.type !== 'study') return false;
         const key = `goal:${event.sourceId ?? event.goalId ?? event.id}:${event.date.toISOString().slice(0, 10)}`;
         return event.type !== 'goal' || !goalEventKeys.has(key);
       });

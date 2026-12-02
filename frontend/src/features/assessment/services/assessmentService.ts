@@ -14,6 +14,9 @@ export interface Assessment {
   unitTitle?: string;
   courseId?: string;
   courseTitle?: string;
+  isPastPaper: boolean;
+  paperTitle?: string;
+  examYear?: number;
 }
 
 interface QuizListResponse {
@@ -31,6 +34,7 @@ interface QuizListResponse {
       name: string;
       course: { id: string; name: string } | null;
     } | null;
+    examPaper: { title: string; examYear: number } | null;
   }>;
 }
 
@@ -46,6 +50,14 @@ export interface AssessmentHistory {
     completedAt: string;
     unitId?: string;
     unitTitle?: string;
+    topicId?: string;
+    topicTitle?: string;
+    courseId?: string;
+    courseTitle?: string;
+    isPastPaper?: boolean;
+    paperTitle?: string;
+    examYear?: number;
+    learningPathTitle?: string;
     resultsAvailable?: boolean;
   }>;
 }
@@ -72,6 +84,9 @@ export const fetchAssessments = async (search?: string): Promise<Assessment[]> =
     unitTitle: quiz.unit?.name,
     courseId: quiz.unit?.course?.id,
     courseTitle: quiz.unit?.course?.name,
+    isPastPaper: Boolean(quiz.examPaper),
+    paperTitle: quiz.examPaper?.title,
+    examYear: quiz.examPaper?.examYear,
   }));
 };
 

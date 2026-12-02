@@ -734,6 +734,14 @@ message QuizAttemptHistoryItem {
   string unit_id = 9;
   string unit_title = 10;
   bool results_available = 11;
+  string topic_id = 12;
+  string topic_title = 13;
+  string course_id = 14;
+  string course_title = 15;
+  bool is_past_paper = 16;
+  string paper_title = 17;
+  int32 paper_year = 18;
+  string learning_path_title = 19;
 }
 
 message QuizAttemptHistoryResponse {

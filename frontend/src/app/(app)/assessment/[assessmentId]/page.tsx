@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { QuizPanel } from '@/features/courses/components/QuizPanel';
 import { DynamicPageProps, resolveRouteParams } from '@/shared/types/nextPageProps';
 
@@ -9,6 +9,13 @@ type AssessmentPageProps = DynamicPageProps<{ assessmentId: string }>;
 
 export default function AssessmentDetailPage({ params }: AssessmentPageProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const title = searchParams.get('title')?.trim() || 'Assessment';
+  const requestedReturnTo = searchParams.get('returnTo');
+  const returnTo =
+    requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
+      ? requestedReturnTo
+      : '/assessment';
   const [assessmentId, setAssessmentId] = useState('');
 
   useEffect(() => {
@@ -30,9 +37,9 @@ export default function AssessmentDetailPage({ params }: AssessmentPageProps) {
       <div className="mx-auto max-w-5xl">
         <QuizPanel
           lessonId={assessmentId}
-          lessonTitle="Learning path quiz"
+          lessonTitle={title}
           scope="assessment"
-          onReturn={() => router.back()}
+          onReturn={() => router.push(returnTo)}
         />
       </div>
     </main>

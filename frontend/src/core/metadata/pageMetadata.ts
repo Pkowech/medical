@@ -148,17 +148,6 @@ export const pageMetadata: RouteMetadata[] = [
     description: 'Ask questions and get support for your medical studies.',
   },
   {
-    path: '/clinical-cases',
-    title: 'Clinical Cases',
-    description: 'Explore clinical cases to apply your medical knowledge.',
-  },
-  {
-    path: '/clinical-cases/:caseId',
-    title: 'Clinical Case',
-    description:
-      'Review this case and work through its clinical learning material.',
-  },
-  {
     path: '/community',
     title: 'Community',
     description: 'Connect with other learners in the MedTrack Hub community.',

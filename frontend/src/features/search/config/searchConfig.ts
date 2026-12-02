@@ -72,7 +72,6 @@ export const SEARCH_RESULT_TYPES = {
   UNIT: 'unit',
   TOPIC: 'topic',
   QUIZ: 'quiz',
-  CASE: 'clinical_case',
   USER: 'user',
 } as const;
 
@@ -87,7 +86,6 @@ export const SEARCH_RESULT_ROUTES: Record<SearchResultType, string> = {
   unit: '/units',
   topic: '/topics',
   quiz: '/assessment',
-  clinical_case: '/clinical-cases',
   user: '/profile',
 };
 
@@ -100,7 +98,6 @@ export const SEARCH_RESULT_COLORS: Record<SearchResultType, { bg: string; text: 
   unit: { bg: 'bg-purple-100', text: 'text-purple-700' },
   topic: { bg: 'bg-pink-100', text: 'text-pink-700' },
   quiz: { bg: 'bg-purple-100', text: 'text-purple-700' },
-  clinical_case: { bg: 'bg-green-100', text: 'text-green-700' },
   user: { bg: 'bg-muted', text: 'text-muted-foreground' },
 };
 

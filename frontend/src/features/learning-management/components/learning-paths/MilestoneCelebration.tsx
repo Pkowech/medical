@@ -147,12 +147,6 @@ export const MilestoneCelebration: React.FC<MilestoneCelebrationProps> = ({
                 milestone.rewards.unlock_content.assessments.length > 0 && (
                   <div>• {milestone.rewards.unlock_content.assessments.length} new assessments</div>
                 )}
-              {milestone.rewards.unlock_content.clinical_cases &&
-                milestone.rewards.unlock_content.clinical_cases.length > 0 && (
-                  <div>
-                    • {milestone.rewards.unlock_content.clinical_cases.length} new clinical cases
-                  </div>
-                )}
             </div>
           </div>
         )}

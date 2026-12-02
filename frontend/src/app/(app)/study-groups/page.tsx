@@ -32,6 +32,7 @@ export default function StudyGroupsPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [nextMeeting, setNextMeeting] = useState('');
   const [type, setType] = useState<StudyGroupRecord['type']>('general');
   const [actionError, setActionError] = useState('');
 
@@ -64,10 +65,12 @@ export default function StudyGroupsPage() {
       type,
       privacy: 'public',
       maxMembers: 50,
+      nextMeeting: nextMeeting ? new Date(nextMeeting).toISOString() : undefined,
     }),
     onSuccess: async () => {
       setName('');
       setDescription('');
+      setNextMeeting('');
       setType('general');
       setShowCreateForm(false);
       setActionError('');
@@ -204,6 +207,15 @@ export default function StudyGroupsPage() {
                   value={description}
                   onChange={event => setDescription(event.target.value)}
                   maxLength={500}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+                Next meeting
+                <input
+                  type="datetime-local"
+                  className="rounded-md border border-input bg-background px-3 py-2"
+                  value={nextMeeting}
+                  onChange={event => setNextMeeting(event.target.value)}
                 />
               </label>
               <div className="flex gap-2 sm:col-span-2">

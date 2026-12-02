@@ -166,16 +166,67 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
     return (progress?.moduleProgress || []).find(mp => mp.moduleId === moduleId);
   };
 
+  const learnerPhases = (learningPath?.pathStructure?.phases || [])
+    .map(phase => ({
+      ...phase,
+      modules: phase.modules.filter(
+        module => module.type !== 'clinical_case' && module.type !== 'clinicalCase',
+      ),
+    }))
+    .filter(phase => phase.modules.length > 0);
+
   const getPhaseProgress = (phaseId: string): PhaseProgress | undefined => {
-    return (progress?.phaseProgress || []).find(pp => pp.phaseId === phaseId);
+    const phase = learnerPhases.find(item => item.id === phaseId);
+    if (!phase) return undefined;
+
+    const modules = phase.modules.filter(module => module.isRequired);
+    const progressModules = modules.length > 0 ? modules : phase.modules;
+    const moduleProgress = progressModules.map(module => getModuleProgress(module.id));
+    const progressPercentage = progressModules.length
+      ? moduleProgress.reduce((sum, item) => sum + (item?.progressPercentage || 0), 0) /
+        progressModules.length
+      : 0;
+    const status =
+      progressPercentage >= 100
+        ? 'completed'
+        : progressPercentage > 0 || moduleProgress.some(item => item?.status === 'inProgress')
+          ? 'inProgress'
+          : 'notStarted';
+    const savedProgress = (progress?.phaseProgress || []).find(pp => pp.phaseId === phaseId);
+
+    return {
+      ...(savedProgress || {
+        phaseId,
+        modulesCompleted: [],
+        currentModuleId: '',
+      }),
+      status,
+      progressPercentage,
+      modulesCompleted: modules
+        .filter(module => getModuleProgress(module.id)?.status === 'completed')
+        .map(module => module.id),
+    };
   };
 
   const activePhaseIndex = (() => {
-    const phases = progress?.phaseProgress || [];
+    const phases = learnerPhases.map(phase => getPhaseProgress(phase.id)!);
     const inProgressIndex = phases.findIndex(phase => phase.status === 'inProgress');
     return inProgressIndex >= 0
       ? inProgressIndex
       : phases.findIndex(phase => phase.status !== 'completed');
+  })();
+
+  const learnerOverallProgress = (() => {
+    const modules = learnerPhases.flatMap(phase =>
+      phase.modules.filter(module => module.isRequired),
+    );
+    if (modules.length === 0) return 0;
+    return Math.round(
+      modules.reduce(
+        (sum, module) => sum + (getModuleProgress(module.id)?.progressPercentage || 0),
+        0,
+      ) / modules.length,
+    );
   })();
 
   const isMilestoneAchieved = (milestoneId: string): boolean => {
@@ -186,10 +237,19 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
     if (!module.unlockConditions || module.unlockConditions.length === 0) {
       return true;
     }
-    return (module.unlockConditions || []).every((conditionId: string) => {
-      const moduleProgress = getModuleProgress(conditionId);
-      return moduleProgress?.status === 'completed';
-    });
+    const unavailableModuleIds = new Set(
+      (learningPath?.pathStructure?.phases || []).flatMap(phase =>
+        phase.modules
+          .filter(item => item.type === 'clinical_case' || item.type === 'clinicalCase')
+          .map(item => item.id),
+      ),
+    );
+    return (module.unlockConditions || [])
+      .filter(conditionId => !unavailableModuleIds.has(conditionId))
+      .every((conditionId: string) => {
+        const moduleProgress = getModuleProgress(conditionId);
+        return moduleProgress?.status === 'completed';
+      });
   };
 
   const getModuleIcon = (type: string) => {
@@ -197,7 +257,6 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
       case 'course': return BookOpen;
       case 'unit': return BookOpen;
       case 'assessment': return FileText;
-      case 'clinical_case': return Users;
       case 'milestone': return Award;
       default: return Circle;
     }
@@ -226,10 +285,10 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
           toast.error('This unit is not linked to its course.');
         }
         break;
-      case 'assessment': router.push(`/assessment/${module.resourceId}`); break;
-      case 'clinical_case':
-      case 'clinicalCase':
-        router.push(`/clinical-cases/${module.resourceId}`);
+      case 'assessment':
+        router.push(
+          `/assessment/${encodeURIComponent(module.resourceId)}?title=${encodeURIComponent(module.title)}&returnTo=${encodeURIComponent('/learning-paths')}`,
+        );
         break;
       default: toast.info(`Navigation for type '${module.type}' is not yet implemented.`);
     }
@@ -323,7 +382,7 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
               <button
                 type="button"
                 onClick={() => {
-                  const firstIncompletePhase = (learningPath.pathStructure?.phases || []).find(
+                  const firstIncompletePhase = learnerPhases.find(
                     (p) => getPhaseProgress(p.id)?.status !== 'completed'
                   );
                   if (firstIncompletePhase) {
@@ -368,7 +427,7 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
               {/* Vertical Timeline Line */}
               <div className="absolute left-6 top-4 bottom-4 w-0.5 bg-linear-to-b from-indigo-500 via-indigo-500 to-neutral-200 dark:to-neutral-800" />
 
-              {(learningPath.pathStructure?.phases || []).map((phase, idx) => {
+              {learnerPhases.map((phase, idx) => {
                 const phaseProgress = getPhaseProgress(phase.id);
                 const isActive = activePhaseIndex === idx;
                 const isCompleted = phaseProgress?.status === 'completed';
@@ -537,20 +596,20 @@ export const LearningPathVisualization: React.FC<LearningPathVisualizationProps>
             <div className="relative z-10">
               <div className="flex items-baseline justify-between mb-8">
                 <h3 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">Total Mastery</h3>
-                <span className="text-5xl font-black text-white italic">{Math.round(progress?.overallProgressPercentage || 0)}%</span>
+                <span className="text-5xl font-black text-white italic">{learnerOverallProgress}%</span>
               </div>
 
               <div className="h-2 w-full bg-card/10 rounded-full overflow-hidden mb-8">
                 <motion.div 
                   initial={{ width: 0 }}
-                  animate={{ width: getProgressBarWidth(progress?.overallProgressPercentage || 0) }}
+                  animate={{ width: getProgressBarWidth(learnerOverallProgress) }}
                   className="h-full bg-linear-to-r from-indigo-500 to-violet-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-1">
-                  <p className="text-3xl font-black text-white">{(progress?.phaseProgress || []).filter(p => p.status === 'completed').length}</p>
+                  <p className="text-3xl font-black text-white">{learnerPhases.filter(phase => getPhaseProgress(phase.id)?.status === 'completed').length}</p>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Phases completed</p>
                 </div>
                 <div className="space-y-1">

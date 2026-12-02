@@ -60,12 +60,6 @@ const navigationConfig: NavigationItem[] = [
         href: '/flashcards',
         icon: Brain,
       },
-      {
-        id: 'clinical-cases',
-        label: 'Clinical Cases',
-        href: '/clinical-cases',
-        icon: GraduationCap,
-      },
     ],
   },
   {

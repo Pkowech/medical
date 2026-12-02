@@ -158,7 +158,7 @@ export const QuizPanel = ({
       let data: Question[];
       let startedAttempt: Awaited<ReturnType<typeof quizService.startQuizAttempt>> | null = null;
       if (scope === 'topic') {
-        const storageKey = `quiz-attempt:${scope}:${lessonId}`;
+        const storageKey = `quiz-attempt:${userId}:${scope}:${lessonId}`;
         let currentAttemptId = window.localStorage.getItem(storageKey);
         if (!currentAttemptId) {
           currentAttemptId = uuidv4();
@@ -183,7 +183,7 @@ export const QuizPanel = ({
         setExpiresAt(null);
         setResultsAvailable(startedAttempt.showResults);
       } else {
-        const storageKey = `quiz-attempt:${scope}:${lessonId}`;
+        const storageKey = `quiz-attempt:${userId}:${scope}:${lessonId}`;
         let currentAttemptId = window.localStorage.getItem(storageKey);
         if (!currentAttemptId) {
           currentAttemptId = uuidv4();
@@ -215,7 +215,7 @@ export const QuizPanel = ({
       const savedAnswers: Record<string, string[]> = {};
       const draftKey =
         scope === 'topic'
-          ? `topic-quiz-draft:${lessonId}`
+          ? `topic-quiz-draft:${userId}:${lessonId}`
           : `quiz-attempt-draft:${startedAttempt.attemptId}`;
       const availableOptions = new Map(
         questionsToShow.map(question => [
@@ -317,14 +317,14 @@ export const QuizPanel = ({
           if (completedResult.resultsAvailable !== false) {
             void loadQuestionFeedback(questionsToShow, savedAnswers);
           }
-          window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
+          window.localStorage.removeItem(`quiz-attempt:${userId}:${scope}:${lessonId}`);
           window.localStorage.removeItem(`quiz-attempt-draft:${startedAttempt.attemptId}`);
       }
     } catch (error) {
       if (isQuizAttemptConflict(error) && lessonId) {
         try {
-          window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
-          window.localStorage.removeItem(`topic-quiz-draft:${lessonId}`);
+          window.localStorage.removeItem(`quiz-attempt:${userId}:${scope}:${lessonId}`);
+          window.localStorage.removeItem(`topic-quiz-draft:${userId}:${lessonId}`);
           if (attemptId) {
             window.localStorage.removeItem(`quiz-attempt-draft:${attemptId}`);
           }
@@ -342,7 +342,7 @@ export const QuizPanel = ({
     } finally {
       setIsLoading(false);
     }
-  }, [lessonId, loadQuestionFeedback, scope]);
+  }, [lessonId, loadQuestionFeedback, scope, userId]);
 
   useEffect(() => {
     void fetchQuestions();
@@ -408,7 +408,7 @@ export const QuizPanel = ({
       };
       if (scope === 'topic') {
         window.localStorage.setItem(
-          `topic-quiz-draft:${lessonId}`,
+          `topic-quiz-draft:${userId}:${lessonId}`,
           JSON.stringify(updatedAnswers)
         );
       }
@@ -504,12 +504,12 @@ export const QuizPanel = ({
         void loadQuestionFeedback(questions, answers);
       }
       try {
-        window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
+        window.localStorage.removeItem(`quiz-attempt:${userId}:${scope}:${lessonId}`);
         if (attemptId) {
           window.localStorage.removeItem(`quiz-attempt-draft:${attemptId}`);
         }
         if (scope === 'topic' && lessonId) {
-          window.localStorage.removeItem(`topic-quiz-draft:${lessonId}`);
+          window.localStorage.removeItem(`topic-quiz-draft:${userId}:${lessonId}`);
         }
       } catch (error) {
         console.warn('Quiz was submitted, but its local draft could not be cleared:', error);
@@ -543,7 +543,7 @@ export const QuizPanel = ({
           id: `${URLS.BASE}/quizzes/${lessonId || 'general'}`,
           definition: {
             name: {
-              'en-US': `${scope === 'topic' ? 'Topic Mastery Quiz' : scope === 'assessment' ? 'Learning Path Quiz' : 'Unit Quiz'}: ${lessonTitle || (scope === 'topic' ? 'Topic' : scope === 'assessment' ? 'Quiz' : 'Unit')}`,
+              'en-US': `${scope === 'topic' ? 'Topic Mastery Quiz'               : scope === 'assessment' ? 'Assessment Quiz' : 'Unit Quiz'}: ${lessonTitle || (scope === 'topic' ? 'Topic' : scope === 'assessment' ? 'Assessment' : 'Unit')}`,
             },
             type: 'http://adlnet.gov/expapi/activities/assessment',
           },
@@ -563,8 +563,8 @@ export const QuizPanel = ({
     } catch (error) {
       if (isQuizAttemptConflict(error) && lessonId) {
         try {
-          window.localStorage.removeItem(`quiz-attempt:${scope}:${lessonId}`);
-          window.localStorage.removeItem(`topic-quiz-draft:${lessonId}`);
+          window.localStorage.removeItem(`quiz-attempt:${userId}:${scope}:${lessonId}`);
+          window.localStorage.removeItem(`topic-quiz-draft:${userId}:${lessonId}`);
           if (attemptId) {
             window.localStorage.removeItem(`quiz-attempt-draft:${attemptId}`);
           }
@@ -724,7 +724,7 @@ export const QuizPanel = ({
               {scope === 'topic'
                 ? "Congratulations! You've mastered this topic."
                 : scope === 'assessment'
-                  ? 'You passed the learning-path quiz.'
+                  ? 'You passed this assessment.'
                   : 'You passed the unit quiz.'}
             </p>
           </div>
@@ -882,7 +882,7 @@ export const QuizPanel = ({
         >
           {finalResult?.nextTopicId && onNextTopic
             ? 'Next Topic'
-            : `Return to ${scope === 'topic' ? 'Topic' : scope === 'assessment' ? 'Quiz' : 'Unit'}`}
+            : `Return to ${scope === 'topic' ? 'Topic' : scope === 'assessment' ? 'Assessment' : 'Unit'}`}
         </button>
       </div>
     );
@@ -903,7 +903,7 @@ export const QuizPanel = ({
           {scope === 'topic'
             ? 'Topic Mastery Quiz'
             : scope === 'assessment'
-              ? 'Learning Path Quiz'
+              ? (lessonTitle || 'Assessment')
               : 'Unit Quiz'}
         </h3>
         <span className="text-sm font-medium text-muted-foreground bg-muted dark:bg-secondary px-3 py-1 rounded-full">

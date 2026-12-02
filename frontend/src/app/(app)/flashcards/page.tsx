@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/shared/c
 import { Button } from '@/shared/components/ui/button';
 import { Brain, Clock, CheckCircle2, RefreshCw, BookOpen } from 'lucide-react';
 import { Progress } from '@/shared/components/ui/progress';
+import { topicService } from '@/features/courses/services/topicService';
 
 interface UnitDeck {
   unitId: string;
@@ -32,6 +33,20 @@ export default function FlashcardsPage() {
     unitId,
     topicId,
   };
+  const {
+    data: selectedTopic,
+    isError: isTopicError,
+    refetch: refetchTopic,
+  } = useQuery({
+    queryKey: ['flashcard-topic-scope', courseId, unitId, topicId],
+    enabled: Boolean(courseId && unitId && topicId),
+    queryFn: () => {
+      if (!courseId || !unitId || !topicId) {
+        throw new Error('Course, unit, and topic are required to load the selected topic.');
+      }
+      return topicService.getTopicById(courseId, unitId, topicId);
+    },
+  });
   const {
     stats,
     isLoading,
@@ -65,7 +80,7 @@ export default function FlashcardsPage() {
         }
         if (courseId && unit.courseId !== courseId) continue;
         if (unitId && unit.unitId !== unitId) continue;
-        enrolledUnits.set(unit.unitId, {
+        enrolledUnits.set(`${unit.courseId}:${unit.unitId}`, {
           unitId: unit.unitId,
           unitTitle: unit.unitTitle,
           courseId: unit.courseId,
@@ -86,6 +101,19 @@ export default function FlashcardsPage() {
       return topicId ? decks.filter(deck => deck.stats.totalCards > 0) : decks;
     },
   });
+  const reviewScopeQuery = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    const selectedDeck = unitDecks[0];
+    if (selectedDeck && courseId) {
+      params.set('courseTitle', selectedDeck.courseTitle);
+    }
+    if (selectedDeck && unitId) {
+      params.set('unitTitle', selectedDeck.unitTitle);
+    }
+    if (selectedTopic?.title) params.set('topicTitle', selectedTopic.title);
+    const query = params.toString();
+    router.push(`/flashcards/all${query ? `?${query}` : ''}`);
+  };
 
   if (isLoading) {
     return (
@@ -96,14 +124,21 @@ export default function FlashcardsPage() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="flex justify-between items-center mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground dark:text-foreground">Flashcard Decks</h1>
-          <p className="text-muted-foreground dark:text-muted-foreground">Master medical concepts with spaced repetition.</p>
+    <div className="container mx-auto min-w-0 px-3 py-6 sm:px-4 sm:py-8">
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-foreground dark:text-foreground sm:text-3xl">Flashcard Decks</h1>
+          <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
+            {unitId && unitDecks[0]
+            ? `Scope: ${unitDecks[0].courseTitle} · ${unitDecks[0].unitTitle}${topicId ? ` · ${selectedTopic?.title || 'Selected topic'}` : ''}`
+              : courseId
+              ? `Scope: ${unitDecks[0]?.courseTitle || 'Selected course'}${topicId ? ` · ${selectedTopic?.title || 'Selected topic'}` : ''}`
+                : 'Master medical concepts with spaced repetition.'}
+          </p>
         </div>
         <Button
           variant="outline"
+          className="min-h-11 w-full sm:w-auto"
           onClick={() => {
             void refreshCards();
             void refreshUnitDecks();
@@ -115,9 +150,17 @@ export default function FlashcardsPage() {
       </div>
 
       {statsError && (
-        <div role="alert" className="mb-6 rounded-lg border border-destructive/40 p-4 text-sm text-destructive">
+        <div role="alert" className="mb-6 flex flex-col gap-3 rounded-lg border border-destructive/40 p-4 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
           <span>{statsError.message}</span>
-          <Button className="ml-3" variant="outline" size="sm" onClick={() => void refreshCards()}>
+          <Button className="min-h-11 w-full sm:w-auto" variant="outline" size="sm" onClick={() => void refreshCards()}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {isTopicError && (
+        <div role="alert" className="mb-6 flex flex-col gap-3 rounded-lg border border-destructive/40 p-4 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
+          <span>The selected topic name could not be loaded. Your review queue remains filtered to that topic.</span>
+          <Button variant="outline" size="sm" className="min-h-11 w-full sm:w-auto" onClick={() => void refetchTopic()}>
             Try again
           </Button>
         </div>
@@ -163,10 +206,10 @@ export default function FlashcardsPage() {
       {/* Deck Selection */}
       <h2 className="text-xl font-semibold mb-4">Your Collections</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <Card className="hover:shadow-md transition-shadow cursor-pointer border-blue-100 bg-blue-50/30">
+        <Card className="border-blue-100 bg-blue-50/30 transition-shadow hover:shadow-md">
           <CardHeader>
             <CardTitle className="flex justify-between items-center">
-              <span>All Medical Cards</span>
+              <span>{courseId || unitId || topicId ? 'Cards in selected scope' : 'All Medical Cards'}</span>
               <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
                 {stats?.totalCards ?? '—'} cards
               </span>
@@ -174,7 +217,9 @@ export default function FlashcardsPage() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground dark:text-muted-foreground mb-4">
-              Review cards from your courses and saved questions in one queue.
+              {courseId || unitId || topicId
+                ? 'Review due cards from the selected course, unit, or topic.'
+                : 'Review cards from your courses and saved questions in one queue.'}
             </p>
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground mb-1">
@@ -197,12 +242,9 @@ export default function FlashcardsPage() {
           </CardContent>
           <CardFooter>
             <Button
-              className="w-full"
+              className="min-h-11 w-full"
               disabled={!user || stats?.due === null || stats?.due === undefined || stats.due === 0}
-              onClick={() => {
-                const query = searchParams.toString();
-                router.push(`/flashcards/all${query ? `?${query}` : ''}`);
-              }}
+              onClick={reviewScopeQuery}
             >
               {!user
                 ? 'Sign in to review'
@@ -233,13 +275,17 @@ export default function FlashcardsPage() {
             const reviewUrl =
               `/flashcards/all?courseId=${encodeURIComponent(deck.courseId)}` +
               `&unitId=${encodeURIComponent(deck.unitId)}` +
-              (topicId ? `&topicId=${encodeURIComponent(topicId)}` : '');
+              (topicId ? `&topicId=${encodeURIComponent(topicId)}` : '') +
+              `&courseTitle=${encodeURIComponent(deck.courseTitle)}` +
+              `&unitTitle=${encodeURIComponent(deck.unitTitle)}` +
+              (selectedTopic?.title ? `&topicTitle=${encodeURIComponent(selectedTopic.title)}` : '');
             const unitUrl =
               `/courses/${encodeURIComponent(deck.courseId)}` +
-              `/units/${encodeURIComponent(deck.unitId)}`;
+              `/units/${encodeURIComponent(deck.unitId)}` +
+              (topicId ? `?topicId=${encodeURIComponent(topicId)}` : '');
 
             return (
-              <Card key={deck.unitId} className="flex flex-col">
+              <Card key={`${deck.courseId}:${deck.unitId}`} className="flex flex-col">
                 <CardHeader>
                   <CardTitle className="flex items-start justify-between gap-3 text-base">
                     <span>{deck.unitTitle}</span>
@@ -274,16 +320,16 @@ export default function FlashcardsPage() {
                 </CardContent>
                 <CardFooter>
                   {deck.stats.dueToday > 0 ? (
-                    <Button className="w-full" onClick={() => router.push(reviewUrl)}>
+                    <Button className="min-h-11 w-full" onClick={() => router.push(reviewUrl)}>
                       <BookOpen className="mr-2 h-4 w-4" />
                       Review {deck.stats.dueToday} due
                     </Button>
                   ) : deck.stats.totalCards > 0 ? (
-                    <Button className="w-full" variant="outline" disabled>
+                    <Button className="min-h-11 w-full" variant="outline" disabled>
                       All caught up
                     </Button>
                   ) : (
-                    <Button className="w-full" variant="outline" onClick={() => router.push(unitUrl)}>
+                    <Button className="min-h-11 w-full" variant="outline" onClick={() => router.push(unitUrl)}>
                       Open unit
                     </Button>
                   )}

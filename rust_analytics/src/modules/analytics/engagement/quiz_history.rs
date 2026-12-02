@@ -14,6 +14,14 @@ pub struct QuizAttemptHistoryItem {
     pub quiz_title: String,
     pub unit_id: String,
     pub unit_title: String,
+    pub topic_id: String,
+    pub topic_title: String,
+    pub course_id: String,
+    pub course_title: String,
+    pub is_past_paper: bool,
+    pub paper_title: String,
+    pub paper_year: i32,
+    pub learning_path_title: String,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -44,11 +52,32 @@ pub async fn get_quiz_attempt_history(
                 qa.correct_answers,
                 COALESCE(qa.time_taken, 0) AS time_taken_seconds,
                 q.title AS quiz_title,
-                COALESCE(u.id, '') AS unit_id,
-                COALESCE(u.title, u.name, '') AS unit_title
+                COALESCE(u.id, practice_topic.unit_id, '') AS unit_id,
+                COALESCE(u.title, u.name, '') AS unit_title,
+                COALESCE(q.topic_practice_for_id, q.topic_id, '') AS topic_id,
+                COALESCE(practice_topic.name, assessment_topic.name, '') AS topic_title,
+                COALESCE(c.id, '') AS course_id,
+                COALESCE(c.title, c.name, '') AS course_title,
+                (ep.id IS NOT NULL) AS is_past_paper,
+                COALESCE(ep.title, '') AS paper_title,
+                COALESCE(ep.exam_year, 0) AS paper_year,
+                COALESCE((
+                    SELECT lp.title
+                    FROM learning_path_modules lpm
+                    JOIN learning_path_phases lpp ON lpp.id = lpm.phase_id
+                    JOIN learning_paths lp ON lp.id = lpp.learning_path_id
+                    WHERE lpm.type = 'assessment'
+                      AND (lpm.quiz_id = q.id OR lpm.resource_id = q.id)
+                    ORDER BY lpm.created_at ASC
+                    LIMIT 1
+                ), '') AS learning_path_title
          FROM quiz_attempts qa
          JOIN quizzes q ON q.id = qa.quiz_id
-         LEFT JOIN units u ON u.id = q.unit_id
+         LEFT JOIN topics practice_topic ON practice_topic.id = q.topic_practice_for_id
+         LEFT JOIN topics assessment_topic ON assessment_topic.id = q.topic_id
+         LEFT JOIN units u ON u.id = COALESCE(q.unit_id, practice_topic.unit_id)
+         LEFT JOIN courses c ON c.id = u.course_id
+         LEFT JOIN exam_papers ep ON ep.quiz_id = q.id
          WHERE qa.user_id = $1
            AND ($3 = false OR qa.completed_at IS NOT NULL)
          ORDER BY qa.completed_at DESC, qa.id DESC",

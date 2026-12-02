@@ -201,24 +201,31 @@ export function AssessmentDashboard() {
   ];
 
   const getRelevanceLabel = (assessment: Assessment): string | null => {
-    if (isExplicitSearch && assessment.courseTitle) {
-      return `Course · ${assessment.courseTitle}`;
+    if (assessment.isPastPaper) {
+      return `Past paper · ${assessment.examYear ?? ''}`.trim();
     }
-    const enrolledCourse = activeCourses.find(course => course.id === assessment.courseId);
-    if (enrolledCourse) return 'Active course';
-
     const matchingPath = activePaths.find(path =>
-      getPathCourseIds(path).includes(assessment.courseId ?? '') ||
       getPathAssessmentIds(path).includes(assessment.id),
     );
-    if (matchingPath) return `Learning path · ${matchingPath.learningPath.title}`;
+    if (matchingPath) return `Learning path assessment · ${matchingPath.learningPath.title}`;
+
+    const enrolledCourse = activeCourses.find(course => course.id === assessment.courseId);
+    if (assessment.unitId) {
+      const courseTitle = enrolledCourse?.title ?? assessment.courseTitle ?? 'Course';
+      return `Course practice · ${courseTitle} · ${assessment.unitTitle ?? 'Unit'}`;
+    }
+    if (pathCourseIds.has(assessment.courseId ?? '')) {
+      const coursePath = activePaths.find(path =>
+        getPathCourseIds(path).includes(assessment.courseId ?? ''),
+      );
+      if (coursePath) return `Learning path course · ${coursePath.learningPath.title}`;
+    }
 
     const searchableText = getAssessmentSearchText(assessment);
     if (fieldKeywords.some(keyword => searchableText.includes(keyword))) {
       return `Matches ${specialization || fieldLabel || 'your field'}`;
     }
-
-    return null;
+    return 'Independent quiz';
   };
 
   const relevantAssessments = assessments.filter(assessment => {
@@ -608,8 +615,10 @@ export function AssessmentDashboard() {
                         asChild
                         className="w-full gap-2"
                       >
-                        <Link href={`/assessment/${assessment.id}`}>
-                          <span>Start Assessment</span>
+                        <Link
+                          href={`/assessment/${encodeURIComponent(assessment.id)}?title=${encodeURIComponent(assessment.title)}&returnTo=${encodeURIComponent(assessment.isPastPaper ? '/past-papers' : '/assessment')}`}
+                        >
+                            <span>{assessment.isPastPaper ? 'Start past-paper simulation' : 'Start quiz'}</span>
                           <ArrowRight className="h-4 w-4" />
                         </Link>
                       </Button>
@@ -683,7 +692,15 @@ export function AssessmentDashboard() {
                         <Badge variant="secondary" className="text-xs">Quiz</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {item.unitTitle || 'Independent quiz'}
+                        {item.topicId
+                          ? `Topic practice · ${item.topicTitle || item.topicId}`
+                          : item.isPastPaper
+                            ? `Past paper · ${item.paperTitle || item.quizTitle}${item.examYear ? ` · ${item.examYear}` : ''}`
+                            : item.learningPathTitle
+                              ? `Learning path assessment · ${item.learningPathTitle}`
+                              : item.unitTitle
+                                ? `Course practice · ${item.courseTitle || 'Course'} · ${item.unitTitle}`
+                                : 'Independent quiz'}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1">
@@ -711,23 +728,39 @@ export function AssessmentDashboard() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {item.unitId && item.resultsAvailable !== false && (
+                        {item.topicId && item.courseId && item.unitId && (
                           <Button variant="outline" size="sm" asChild>
-                            <Link href={`/quiz/results?unitId=${encodeURIComponent(item.unitId)}`}>
-                              View results
+                            <Link
+                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}`}
+                            >
+                              View topic
                             </Link>
                           </Button>
                         )}
-                        {item.unitId ? (
+                        {!item.topicId && item.unitId && !item.isPastPaper && item.resultsAvailable !== false && (
                           <Button size="sm" asChild>
-                            <Link href={`/quiz/unit/${encodeURIComponent(item.unitId)}`}>
+                            <Link href={`/quiz/results?unitId=${encodeURIComponent(item.unitId)}`}>
+                              Unit results
+                            </Link>
+                          </Button>
+                        )}
+                        {item.topicId && item.courseId && item.unitId ? (
+                          <Button size="sm" asChild>
+                            <Link
+                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}&panel=quiz`}
+                            >
                               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                              Retake quiz
+                              Practice topic again
                             </Link>
                           </Button>
                         ) : (
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/assessment/${encodeURIComponent(item.quizId)}`}>Open quiz</Link>
+                          <Button size="sm" asChild>
+                            <Link
+                              href={`/assessment/${encodeURIComponent(item.quizId)}?title=${encodeURIComponent(item.paperTitle || item.quizTitle)}&returnTo=${encodeURIComponent('/assessment?tab=history')}`}
+                            >
+                              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                              {item.isPastPaper ? 'Retake paper' : 'Open assessment'}
+                            </Link>
                           </Button>
                         )}
                       </div>

@@ -403,7 +403,7 @@ export class QuizManagementService {
   ) {
     const { page = 1, limit = 10 } = pagination;
     const normalizedPagination = { page, limit };
-    const cacheKey = `quizzes:${JSON.stringify({
+    const cacheKey = `quizzes:v2:${JSON.stringify({
       pagination: normalizedPagination,
       filters,
     })}`;
@@ -510,6 +510,11 @@ export class QuizManagementService {
     }
     const where: Prisma.QuizWhereInput = {
       AND: whereConditions,
+      topicPracticeForId: null,
+      OR: [
+        { examPaper: null },
+        { examPaper: { is: { status: 'published' } } },
+      ],
       ...(filters?.unitId ? { unitId: filters.unitId } : {}),
       ...(filters?.topicId ? { topicId: filters.topicId } : {}),
       ...(filters?.isPublished !== undefined
@@ -541,6 +546,7 @@ export class QuizManagementService {
               course: { select: { id: true, name: true } },
             },
           },
+          examPaper: { select: { title: true, examYear: true } },
           _count: {
             select: { attempts: true },
           },
