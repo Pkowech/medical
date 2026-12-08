@@ -47,30 +47,3 @@ pub async fn calculate_performance_metrics(
         average_score,
     })
 }
-use burn::{
-    module::Module,
-    tensor::{backend::Backend, Tensor},
-};
-
-#[allow(dead_code)]
-#[derive(Module, Debug, Clone, Default)]
-pub struct MyModule {}
-
-#[allow(dead_code)]
-impl MyModule {
-    pub fn new() -> Self {
-        Self {}
-    }
-
-    pub fn forward<B: Backend>(&self, input: Tensor<B, 2>) -> Tensor<B, 2> {
-        input.mul_scalar(2.0)
-    }
-}
-
-#[allow(dead_code)]
-pub fn calculate_metrics<B: Backend>(input_data: Tensor<B, 2>) -> Tensor<B, 2> {
-    println!("Calculating metrics with Burn...");
-
-    let module = MyModule::new();
-    module.forward(input_data)
-}

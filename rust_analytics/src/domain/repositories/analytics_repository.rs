@@ -55,7 +55,8 @@ pub trait SkillStateRepository: Send + Sync {
             p_known_prev,
             is_correct,
             &crate::modules::analytics::performance::bkt::BKTParams::default(),
-        );
+        )
+        .map_err(AnalyticsError::ValidationError)?;
         let _ = event_id;
         self.update_user_skill_state(user_id, skill_id, p_known)
             .await?;

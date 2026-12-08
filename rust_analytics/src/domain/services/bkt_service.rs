@@ -46,10 +46,9 @@ pub async fn predict_bkt(
         return Err("Stored BKT knowledge probability is not finite".to_string());
     }
 
-    let p_known = p_known.clamp(0.0, 1.0);
     let params = crate::modules::analytics::performance::bkt::BKTParams::default();
     let p_next_correct =
-        crate::modules::analytics::performance::bkt::predict_next_correct(p_known, &params);
+        crate::modules::analytics::performance::bkt::predict_next_correct(p_known, &params)?;
 
     Ok((p_known, p_next_correct))
 }

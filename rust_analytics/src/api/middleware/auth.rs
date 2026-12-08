@@ -48,7 +48,11 @@ pub fn validate_token(token: &str) -> AnalyticsResult<Claims> {
         })
 }
 
-/// Actix-web authentication middleware (JWT + optional API key fallback)
+/// Actix-web service authentication middleware.
+///
+/// HTTP handlers accept user IDs in request data, so a user JWT alone cannot
+/// safely authorize these service-to-service routes. Require the shared API
+/// key; user authorization belongs in the backend before it calls analytics.
 pub struct Auth;
 
 impl<S, B> Transform<S, ServiceRequest> for Auth
@@ -100,36 +104,13 @@ where
 
         let headers = req.headers();
 
-        // API Key fallback
+        // The API key authenticates the trusted backend caller.
         if let Some(api_key_header) = headers.get("x-api-key") {
             if let Ok(api_key) = api_key_header.to_str() {
                 let expected_api_key = env::var("RUST_ANALYTICS_API_KEY").unwrap_or_default();
                 if !expected_api_key.is_empty() && api_key == expected_api_key {
                     let fut = self.service.call(req);
                     return Box::pin(async move { fut.await.map(|res| res.map_into_left_body()) });
-                }
-            }
-        }
-
-        // JWT
-        if let Some(auth_header) = headers.get("Authorization") {
-            if let Ok(auth_str) = auth_header.to_str() {
-                if auth_str.starts_with("Bearer ") {
-                    let token = auth_str.trim_start_matches("Bearer ");
-                    match validate_token(token) {
-                        Ok(_claims) => {
-                            let fut = self.service.call(req);
-                            return Box::pin(async move {
-                                fut.await.map(|res| res.map_into_left_body())
-                            });
-                        }
-                        Err(e) => {
-                            eprintln!("Token validation error: {}", e);
-                            let err = AnalyticsError::AuthenticationFailed(e.to_string());
-                            let res = req.into_response(err.error_response());
-                            return Box::pin(async { Ok(res.map_into_right_body()) });
-                        }
-                    }
                 }
             }
         }

@@ -1,37 +1,16 @@
 #![allow(clippy::redundant_field_names)]
 
-use burn::{
-    config::Config,
-    module::Module,
-    nn::{Linear, LinearConfig},
-    tensor::{backend::Backend, Tensor},
-};
+use serde::{Deserialize, Serialize};
 
-// Define the configuration for our simple linear model
-#[derive(Config, Debug)]
-pub struct LinearModelConfig {
-    pub input_size: usize,
-    pub output_size: usize,
-}
+pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v1";
 
-// Define the linear model itself
-#[derive(Module, Debug)]
-pub struct LinearModel<B: Backend> {
-    linear: Linear<B>,
-}
-
-impl<B: Backend> LinearModel<B> {
-    // Constructor to create a new model from its configuration
-    pub fn new(config: &LinearModelConfig, device: &B::Device) -> Self {
-        Self {
-            linear: LinearConfig::new(config.input_size, config.output_size).init(device),
-        }
-    }
-
-    // Forward pass: takes an input tensor and returns an output tensor
-    pub fn forward(&self, input: Tensor<B, 2>) -> Tensor<B, 2> {
-        self.linear.forward(input)
-    }
+/// Versioned artifact format so inference can reject incompatible model files.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SavedLogisticModel {
+    pub model_version: String,
+    pub feature_count: usize,
+    pub weights: Vec<f32>,
+    pub bias: f32,
 }
 
 /// Train a simple linear model (weights + bias) using batch gradient descent.
@@ -95,7 +74,7 @@ pub fn train_linear_model(
     Some((weights, bias))
 }
 
-/// Save weights and bias to a simple text file: one line bias, next line space-separated weights
+/// Save a versioned logistic-regression artifact as JSON.
 pub fn save_model(path: &str, weights: &[f32], bias: f32) -> std::io::Result<()> {
     use std::fs;
     if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
@@ -104,16 +83,34 @@ pub fn save_model(path: &str, weights: &[f32], bias: f32) -> std::io::Result<()>
             "Model parameters must be finite and include at least one weight",
         ));
     }
-    let mut contents = format!("{}\n", bias);
-    let w_strs: Vec<String> = weights.iter().map(|w| w.to_string()).collect();
-    contents.push_str(&w_strs.join(" "));
+    let artifact = SavedLogisticModel {
+        model_version: LOGISTIC_MODEL_VERSION.to_string(),
+        feature_count: weights.len(),
+        weights: weights.to_vec(),
+        bias,
+    };
+    let contents = serde_json::to_vec_pretty(&artifact)
+        .map_err(|error| std::io::Error::other(format!("Failed to encode model: {error}")))?;
     fs::write(path, contents)
 }
 
-/// Load weights and bias from the simple text format used in `save_model`.
-pub fn load_model(path: &str) -> Option<(Vec<f32>, f32)> {
+/// Load a versioned JSON artifact, with read support for existing two-line files.
+pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     use std::fs;
     let data = fs::read_to_string(path).ok()?;
+    if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
+        if artifact.model_version != LOGISTIC_MODEL_VERSION
+            || artifact.feature_count != artifact.weights.len()
+            || artifact.feature_count == 0
+            || !artifact.bias.is_finite()
+            || artifact.weights.iter().any(|weight| !weight.is_finite())
+        {
+            return None;
+        }
+        return Some(artifact);
+    }
+
+    // Backward compatibility for models saved before artifacts were versioned.
     let mut lines = data.lines();
     let bias: f32 = lines.next()?.trim().parse().ok()?;
     let weights_line = lines.next()?;
@@ -128,7 +125,18 @@ pub fn load_model(path: &str) -> Option<(Vec<f32>, f32)> {
     if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
         return None;
     }
-    Some((weights, bias))
+    Some(SavedLogisticModel {
+        model_version: "legacy-logistic-regression".to_string(),
+        feature_count: weights.len(),
+        weights,
+        bias,
+    })
+}
+
+/// Compatibility helper for callers that only need parameters.
+pub fn load_model(path: &str) -> Option<(Vec<f32>, f32)> {
+    let artifact = load_model_artifact(path)?;
+    Some((artifact.weights, artifact.bias))
 }
 
 /// Train and persist a model to `path` using gradient descent. Returns true on success.
@@ -153,19 +161,21 @@ pub fn predict_with_saved_model(input_data: Vec<f32>, path: &str) -> Result<Vec<
         return Err("Prediction features must be non-empty and finite".to_string());
     }
 
-    let (weights, bias) =
-        load_model(path).ok_or_else(|| format!("No trained model is available at {path}"))?;
-    if weights.len() != input_data.len() {
+    let artifact = load_model_artifact(path)
+        .ok_or_else(|| format!("No compatible trained model is available at {path}"))?;
+    if artifact.feature_count != input_data.len() {
         return Err(format!(
             "Model expects {} features but received {}",
-            weights.len(),
+            artifact.feature_count,
             input_data.len()
         ));
     }
     let logit = input_data
         .iter()
-        .zip(weights.iter())
-        .fold(bias, |sum, (feature, weight)| sum + feature * weight);
+        .zip(artifact.weights.iter())
+        .fold(artifact.bias, |sum, (feature, weight)| {
+            sum + feature * weight
+        });
     Ok(vec![1.0 / (1.0 + (-logit).exp())])
 }
 

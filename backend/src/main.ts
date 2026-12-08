@@ -12,7 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { API_PREFIX } from './config/api.config';
+import { API_PREFIX, API_PREFIX_EXCLUDED_ROUTES } from './config/api.config';
 import { getPublicApiOrigin } from './config/public-api-url';
 import { setupSwagger } from '#infrastructure/swagger/swagger.setup';
 import { AllExceptionsFilter } from '#common/filters/all-exceptions.filter';
@@ -29,7 +29,7 @@ function configureBodyParsing(app: INestApplication): void {
 
 function configureGlobalApi(app: INestApplication, environment: string): void {
   app.setGlobalPrefix(API_PREFIX, {
-    exclude: ['/health', '/metrics', '/api/docs', '/api/docs-json'],
+    exclude: [...API_PREFIX_EXCLUDED_ROUTES],
   });
 
   app.useGlobalPipes(

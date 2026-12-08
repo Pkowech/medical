@@ -1,1 +1,1 @@
-pub mod burn_model;
+pub mod logistic_model;

@@ -28,6 +28,27 @@ impl Default for BKTParams {
     }
 }
 
+impl BKTParams {
+    /// Ensure probabilities are meaningful and the correct/incorrect evidence is
+    /// identifiable (a learner who knows the skill should outperform guessing).
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, value) in [
+            ("p_init", self.p_init),
+            ("p_slip", self.p_slip),
+            ("p_guess", self.p_guess),
+            ("p_transit", self.p_transit),
+        ] {
+            if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                return Err(format!("{name} must be a finite probability in [0, 1]"));
+            }
+        }
+        if self.p_slip + self.p_guess >= 1.0 {
+            return Err("p_slip + p_guess must be less than 1".to_string());
+        }
+        Ok(())
+    }
+}
+
 /// Updates the probability of a student knowing a skill based on their answer.
 ///
 /// # Arguments
@@ -39,26 +60,49 @@ impl Default for BKTParams {
 /// # Returns
 ///
 /// The updated probability of the student knowing the skill.
-pub fn update_p_known(p_known_prev: f64, is_correct: bool, params: &BKTParams) -> f64 {
+pub fn update_p_known(
+    p_known_prev: f64,
+    is_correct: bool,
+    params: &BKTParams,
+) -> Result<f64, String> {
+    params.validate()?;
+    if !p_known_prev.is_finite() || !(0.0..=1.0).contains(&p_known_prev) {
+        return Err("p_known_prev must be a finite probability in [0, 1]".to_string());
+    }
     let p_slip = params.p_slip;
     let p_guess = params.p_guess;
     let p_transit = params.p_transit;
 
     let p_known_cond = if is_correct {
         // If the answer is correct, update based on slip.
-        p_known_prev * (1.0 - p_slip)
-            / (p_known_prev * (1.0 - p_slip) + (1.0 - p_known_prev) * p_guess)
+        let numerator = p_known_prev * (1.0 - p_slip);
+        let evidence = numerator + (1.0 - p_known_prev) * p_guess;
+        if evidence == 0.0 {
+            p_known_prev
+        } else {
+            numerator / evidence
+        }
     } else {
         // If the answer is incorrect, update based on guess.
-        p_known_prev * p_slip / (p_known_prev * p_slip + (1.0 - p_known_prev) * (1.0 - p_guess))
+        let numerator = p_known_prev * p_slip;
+        let evidence = numerator + (1.0 - p_known_prev) * (1.0 - p_guess);
+        if evidence == 0.0 {
+            p_known_prev
+        } else {
+            numerator / evidence
+        }
     };
 
     // Apply the transit probability (learning).
-    p_known_cond + (1.0 - p_known_cond) * p_transit
+    Ok(p_known_cond + (1.0 - p_known_cond) * p_transit)
 }
 
-pub fn predict_next_correct(p_known: f64, params: &BKTParams) -> f64 {
-    p_known * (1.0 - params.p_slip) + (1.0 - p_known) * params.p_guess
+pub fn predict_next_correct(p_known: f64, params: &BKTParams) -> Result<f64, String> {
+    params.validate()?;
+    if !p_known.is_finite() || !(0.0..=1.0).contains(&p_known) {
+        return Err("p_known must be a finite probability in [0, 1]".to_string());
+    }
+    Ok(p_known * (1.0 - params.p_slip) + (1.0 - p_known) * params.p_guess)
 }
 
 #[cfg(test)]
@@ -69,8 +113,8 @@ mod tests {
     #[test]
     fn next_answer_probability_depends_on_estimated_knowledge() {
         let params = BKTParams::default();
-        let low_knowledge = predict_next_correct(0.0, &params);
-        let high_knowledge = predict_next_correct(1.0, &params);
+        let low_knowledge = predict_next_correct(0.0, &params).unwrap();
+        let high_knowledge = predict_next_correct(1.0, &params).unwrap();
 
         assert!((low_knowledge - params.p_guess).abs() < f64::EPSILON);
         assert!((high_knowledge - (1.0 - params.p_slip)).abs() < f64::EPSILON);
@@ -86,7 +130,8 @@ mod tests {
         let mastery = &fixture["mastery"];
         let mut p_known = mastery["initialPKnown"].as_f64().unwrap();
         for evidence in mastery["evidence"].as_array().unwrap() {
-            p_known = update_p_known(p_known, evidence.as_bool().unwrap(), &BKTParams::default());
+            p_known = update_p_known(p_known, evidence.as_bool().unwrap(), &BKTParams::default())
+                .unwrap();
         }
         let expected = mastery["expectedPKnown"].as_f64().unwrap();
         assert!((p_known - expected).abs() < 1e-12);

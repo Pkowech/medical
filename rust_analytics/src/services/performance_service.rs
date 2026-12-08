@@ -789,7 +789,15 @@ impl PerformanceService {
 
         let user_id = uuid::Uuid::parse_str(&r.user_id)
             .map_err(|_| Status::invalid_argument("user_id must be a UUID"))?;
-        let model_path = format!("models/burn/{user_id}.mdl");
+        let model_path = sqlx::query_scalar::<_, String>(
+            r#"SELECT path FROM ml_models WHERE id = $1 AND is_active = TRUE AND "type" = $2"#,
+        )
+        .bind(user_id.to_string())
+        .bind("logistic_regression")
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| Status::internal(format!("Failed to resolve active model: {error}")))?
+        .ok_or_else(|| Status::failed_precondition("No active trained model is registered"))?;
         let features_f32: Vec<f32> = r.features.iter().map(|v| *v as f32).collect();
         let (score, version) =
             crate::domain::services::burn_model_service::predict_with_saved_model(

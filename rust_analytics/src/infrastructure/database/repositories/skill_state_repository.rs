@@ -196,7 +196,8 @@ impl SkillStateRepository for PostgresSkillStateRepository {
             p_known_prev,
             is_correct,
             &crate::modules::analytics::performance::bkt::BKTParams::default(),
-        );
+        )
+        .map_err(AnalyticsError::ValidationError)?;
 
         sqlx::query(
             r#"

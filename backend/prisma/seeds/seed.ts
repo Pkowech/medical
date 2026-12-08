@@ -19,7 +19,7 @@ import {
 // `'LOGIN'` or `'study_session'`. Using the enum ensures runtime validation
 // succeeds and avoids PrismaClientValidationError: "Invalid value for argument `type`. Expected UserActivityType."
 import * as argon2 from 'argon2';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { createSeedPrisma } from './seed-db';
 
 if (process.env.NODE_ENV === 'production') {
@@ -1663,10 +1663,11 @@ async function main() {
     await prisma.securityEvent.createMany({ data: securityEvents, skipDuplicates: true });
 
     // Create User Sessions for kerichomogul
+    const sessionToken = `session-token-kericho-${Date.now()}`;
     const userSessions = [
       {
         userId: kerichomogulUser.id,
-        token: `session-token-kericho-${Date.now()}`,
+        tokenHash: createHash('sha256').update(sessionToken).digest('hex'),
         deviceId: 'desktop-chrome-001',
         ipAddress: '192.168.1.100',
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',

@@ -3,7 +3,10 @@ import { INestApplication, Logger } from '@nestjs/common';
 import { SwaggerModule } from '@nestjs/swagger';
 import { swaggerConfig } from '../../config/swagger.config';
 import { ConfigService } from '@nestjs/config';
-import { API_PREFIX } from '../../config/api.config';
+import {
+  API_PREFIX,
+  API_PREFIX_EXCLUDED_ROUTES,
+} from '../../config/api.config';
 import { getPublicApiOrigin } from '../../config/public-api-url';
 
 export function setupSwagger(app: INestApplication): void {
@@ -40,6 +43,20 @@ export function setupSwagger(app: INestApplication): void {
         ignoreGlobalPrefix: true,
       },
     );
+    if (serverOrigin) {
+      for (const route of API_PREFIX_EXCLUDED_ROUTES) {
+        const pathItem = document.paths[route];
+        if (pathItem) {
+          pathItem.servers = [
+            {
+              url: serverOrigin,
+              description: 'Root-level endpoint',
+            },
+          ];
+        }
+      }
+    }
+
     SwaggerModule.setup('api/docs', app, document, {
       customCss: `
         .swagger-ui .topbar { display: none; }

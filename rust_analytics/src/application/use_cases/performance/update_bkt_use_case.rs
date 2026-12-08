@@ -73,7 +73,8 @@ impl<R: SkillStateRepository> UpdateBktUseCase<R> {
                 .await?
                 .unwrap_or(BKTParams::default().p_init);
             let p_known_new =
-                update_p_known(p_known_prev, request.is_correct, &BKTParams::default());
+                update_p_known(p_known_prev, request.is_correct, &BKTParams::default())
+                    .map_err(AnalyticsError::ValidationError)?;
             self.skill_state_repo
                 .update_user_skill_state(&request.user_id, &request.skill_id, p_known_new)
                 .await?;
@@ -158,7 +159,7 @@ mod tests {
             if event_id == "already-processed" {
                 return Ok((previous, false, false));
             }
-            let next = update_p_known(previous, is_correct, &BKTParams::default());
+            let next = update_p_known(previous, is_correct, &BKTParams::default()).unwrap();
             Ok((next, true, next > previous))
         }
     }

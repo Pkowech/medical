@@ -11,6 +11,15 @@ pub struct Recommendation {
     pub description: String,
     pub score: f64,
     pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score_breakdown: Option<RecommendationScoreBreakdown>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct RecommendationScoreBreakdown {
+    pub difficulty_match: f64,
+    pub topic_relevance: f64,
+    pub ability_match: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,8 +63,7 @@ struct LearningPathScore {
     ability_match: f64,
 }
 
-/// Get AI-based personalized recommendations for a user
-/// Production implementation with database queries and scoring algorithm
+/// Get personalized recommendations using transparent, deterministic scoring.
 pub async fn get_recommendations_ai(
     user_id: &str,
     pool: &Pool<Postgres>,
@@ -95,6 +103,11 @@ pub async fn get_recommendations_ai(
                 description: path.description,
                 score: final_score,
                 reason,
+                score_breakdown: Some(RecommendationScoreBreakdown {
+                    difficulty_match: path.difficulty_match,
+                    topic_relevance: path.topic_relevance,
+                    ability_match: path.ability_match,
+                }),
             }
         })
         .collect();
@@ -490,6 +503,7 @@ pub async fn get_recommendations_for_gaps(
                 description: String::new(),
                 score,
                 reason: format!("Directly addresses your gap in: {}", gap),
+                score_breakdown: None,
             });
         }
     }

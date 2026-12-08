@@ -87,16 +87,8 @@ pub struct UserIdsRequest {
     pub user_ids: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct TrainingDataRequest {
-    #[serde(rename = "userId")]
-    pub user_id: Option<String>,
-    pub inputs: Vec<Vec<f64>>,
-    pub labels: Vec<f64>,
-}
-
 #[cfg(feature = "ml")]
-const BURN_MODEL_FEATURE_NAMES: [&str; 8] = [
+const LOGISTIC_MODEL_FEATURE_NAMES: [&str; 8] = [
     "completed_materials",
     "average_score",
     "study_time",
@@ -108,6 +100,7 @@ const BURN_MODEL_FEATURE_NAMES: [&str; 8] = [
 ];
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 const UCI_STUDENT_FEATURE_NAMES: [&str; 8] = [
     "first_period_grade",
     "second_period_grade",
@@ -120,9 +113,7 @@ const UCI_STUDENT_FEATURE_NAMES: [&str; 8] = [
 ];
 
 #[cfg(feature = "ml")]
-const UCI_STUDENT_DATA_URL: &str = "https://archive.ics.uci.edu/static/public/320/data.csv";
-
-#[cfg(feature = "ml")]
+#[cfg(test)]
 const UCI_DROPOUT_FEATURE_NAMES: [&str; 5] = [
     "first_semester_units_enrolled",
     "first_semester_evaluations",
@@ -130,9 +121,6 @@ const UCI_DROPOUT_FEATURE_NAMES: [&str; 5] = [
     "first_semester_average_grade",
     "first_semester_units_without_evaluation",
 ];
-
-#[cfg(feature = "ml")]
-const UCI_DROPOUT_DATA_URL: &str = "https://archive.ics.uci.edu/static/public/697/data.csv";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct KnowledgeGapsRequest {
@@ -171,6 +159,7 @@ pub struct PredictionRequest {
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 fn parse_uci_student_performance(
     data: &[u8],
 ) -> std::result::Result<(Vec<Vec<f32>>, Vec<f32>), String> {
@@ -265,6 +254,7 @@ fn parse_uci_student_performance(
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 fn parse_uci_student_dropout(
     data: &[u8],
 ) -> std::result::Result<(Vec<Vec<f32>>, Vec<f32>), String> {
@@ -335,13 +325,14 @@ fn parse_uci_student_dropout(
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 struct UciStudentBenchmarkModel {
     weights: Vec<f32>,
-    bias: f32,
     metrics: serde_json::Value,
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 fn train_uci_student_benchmark(
     features: &[Vec<f32>],
     labels: &[f32],
@@ -363,6 +354,7 @@ fn train_uci_student_benchmark(
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 fn train_uci_student_dropout_benchmark(
     features: &[Vec<f32>],
     labels: &[f32],
@@ -386,6 +378,7 @@ fn train_uci_student_dropout_benchmark(
 }
 
 #[cfg(feature = "ml")]
+#[cfg(test)]
 fn train_binary_benchmark(
     features: &[Vec<f32>],
     labels: &[f32],
@@ -433,7 +426,7 @@ fn train_binary_benchmark(
         .iter()
         .map(|&index| labels[index])
         .collect();
-    let (weights, bias) = crate::modules::analytics::models::burn_model::train_linear_model(
+    let (weights, bias) = crate::modules::analytics::models::logistic_model::train_linear_model(
         training_features,
         training_labels,
         2000,
@@ -507,6 +500,8 @@ fn train_binary_benchmark(
         "validationSamples": validation_indexes.len(),
         "accuracy": (true_positive + true_negative) as f64 / validation_count,
         "majorityClassBaselineAccuracy": positives.max(negatives) / validation_count,
+        "beatsMajorityClassBaseline":
+            (true_positive + true_negative) as f64 / validation_count >= positives.max(negatives) / validation_count,
         "balancedAccuracy": (
             true_positive as f64 / positives
             + true_negative as f64 / negatives
@@ -532,11 +527,7 @@ fn train_binary_benchmark(
         }
     }
 
-    Ok(UciStudentBenchmarkModel {
-        weights,
-        bias,
-        metrics,
-    })
+    Ok(UciStudentBenchmarkModel { weights, metrics })
 }
 
 // --- Handlers for NestJS calls (Actix-web) ---
@@ -554,9 +545,9 @@ async fn predict_success_rate_handler(
                 .json(serde_json::json!({"error": "userId must be a UUID"}))
         }
     };
-    if req.features.len() != BURN_MODEL_FEATURE_NAMES.len() {
+    if req.features.len() != LOGISTIC_MODEL_FEATURE_NAMES.len() {
         return HttpResponse::BadRequest().json(serde_json::json!({
-            "error": format!("Exactly {} model features are required", BURN_MODEL_FEATURE_NAMES.len())
+            "error": format!("Exactly {} model features are required", LOGISTIC_MODEL_FEATURE_NAMES.len())
         }));
     }
 
@@ -593,16 +584,17 @@ async fn predict_success_rate_handler(
                 }));
             }
         };
-    match crate::modules::analytics::models::burn_model::predict_with_saved_model(
+    match crate::domain::services::burn_model_service::predict_with_saved_model(
+        &user_id.to_string(),
         input,
         &model_path,
     ) {
-        Ok(prediction) => HttpResponse::Ok().json(serde_json::json!({
+        Ok((probability, model_version)) => HttpResponse::Ok().json(serde_json::json!({
             "userId": user_id.to_string(),
             "modelId": model_id.to_string(),
             "predictionType": "trained_logistic_regression",
-            "probability": prediction[0],
-            "modelVersion": "saved-model"
+            "probability": probability,
+            "modelVersion": model_version
         })),
         Err(error) => {
             eprintln!("Success-rate prediction unavailable: {error}");
@@ -632,394 +624,10 @@ async fn get_recommendations_ai_handler(
 }
 
 #[cfg(feature = "ml")]
-async fn train_model_handler(
-    pool: web::Data<Pool<Postgres>>,
-    req: web::Json<TrainingDataRequest>,
-) -> impl Responder {
-    if req.inputs.len() < 2
-        || req.inputs.len() != req.labels.len()
-        || req
-            .inputs
-            .iter()
-            .any(|features| features.len() != BURN_MODEL_FEATURE_NAMES.len())
-    {
-        return HttpResponse::BadRequest().json(serde_json::json!({
-            "code": "invalid_payload",
-            "message": format!(
-                "Training requires at least two labeled examples with exactly {} features",
-                BURN_MODEL_FEATURE_NAMES.len()
-            ),
-        }));
-    }
-
-    let user_id = match req.user_id.as_deref() {
-        Some(value) => match uuid::Uuid::parse_str(value) {
-            Ok(user_id) => Some(user_id),
-            Err(_) => {
-                return HttpResponse::BadRequest()
-                    .json(serde_json::json!({"error": "userId must be a UUID"}))
-            }
-        },
-        None => None,
-    };
-    let inputs: Vec<Vec<f32>> = req
-        .inputs
-        .iter()
-        .map(|features| features.iter().map(|value| *value as f32).collect())
-        .collect();
-    let labels: Vec<f32> = req.labels.iter().map(|label| *label as f32).collect();
-    let (weights, bias) =
-        match crate::modules::analytics::models::burn_model::train_linear_model(
-            inputs,
-            labels,
-            1000,
-            0.001,
-        ) {
-            Some(model) => model,
-            None => {
-                return HttpResponse::BadRequest().json(serde_json::json!({
-                    "code": "invalid_training_data",
-                    "message": "Features and labels must be finite and labels must be probabilities from 0 to 1",
-                }))
-            }
-        };
-
-    let model_id = user_id.unwrap_or_else(uuid::Uuid::new_v4);
-    let model_path = format!("models/burn/{model_id}.mdl");
-    if let Err(error) = std::fs::create_dir_all("models/burn") {
-        eprintln!("Failed to create model directory: {error}");
-        return HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": "Failed to prepare model storage"
-        }));
-    }
-    if let Err(error) =
-        crate::modules::analytics::models::burn_model::save_model(&model_path, &weights, bias)
-    {
-        eprintln!("Failed to save trained model: {error}");
-        return HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": "Failed to save trained model"
-        }));
-    }
-
-    let id = model_id.to_string();
-    let name = format!("trained_model_{model_id}");
-    let insert = sqlx::query(
-        r#"
-        INSERT INTO ml_models (id, name, version, "type", path, training_data_path, metrics, trained_at, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, NOW(), NOW())
-        ON CONFLICT (id) DO UPDATE SET
-            name = EXCLUDED.name,
-            version = EXCLUDED.version,
-            "type" = EXCLUDED."type",
-            path = EXCLUDED.path,
-            training_data_path = EXCLUDED.training_data_path,
-            metrics = EXCLUDED.metrics,
-            trained_at = NOW(),
-            is_active = EXCLUDED.is_active,
-            updated_at = NOW()
-        "#,
-    )
-    .bind(&id)
-    .bind(&name)
-    .bind("1")
-    .bind("logistic_regression")
-    .bind(&model_path)
-    .bind(Option::<String>::None)
-    .bind(Option::<serde_json::Value>::None)
-    .bind(true)
-    .execute(pool.get_ref())
-    .await;
-
-    match insert {
-        Ok(_) => HttpResponse::Created().json(serde_json::json!({
-            "message": "Model trained and saved",
-            "modelId": id,
-            "userId": user_id.map(|id| id.to_string()),
-            "featureNames": BURN_MODEL_FEATURE_NAMES
-        })),
-        Err(e) => {
-            eprintln!("Failed to register trained model: {e}");
-            HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Failed to register trained model"
-            }))
-        }
-    }
-}
-
-#[cfg(feature = "ml")]
-async fn train_uci_student_benchmark_handler(
-    pool: web::Data<Pool<Postgres>>,
-    request: actix_web::HttpRequest,
-) -> impl Responder {
-    let expected_api_key = env::var("RUST_ANALYTICS_API_KEY").unwrap_or_default();
-    let supplied_api_key = request
-        .headers()
-        .get("x-api-key")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    if expected_api_key.is_empty() || supplied_api_key != expected_api_key {
-        return HttpResponse::Unauthorized().json(serde_json::json!({
-            "error": "A valid x-api-key is required to train public benchmark models"
-        }));
-    }
-
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-    {
-        Ok(client) => client,
-        Err(error) => {
-            eprintln!("Failed to initialize dataset client: {error}");
-            return HttpResponse::InternalServerError()
-                .json(serde_json::json!({"error": "Failed to initialize dataset client"}));
-        }
-    };
-    let response = match client.get(UCI_STUDENT_DATA_URL).send().await {
-        Ok(response) if response.status().is_success() => response,
-        Ok(response) => {
-            eprintln!("UCI dataset request returned {}", response.status());
-            return HttpResponse::BadGateway()
-                .json(serde_json::json!({"error": "UCI dataset source is unavailable"}));
-        }
-        Err(error) => {
-            eprintln!("Failed to download UCI dataset: {error}");
-            return HttpResponse::BadGateway()
-                .json(serde_json::json!({"error": "Failed to download UCI dataset"}));
-        }
-    };
-    if response
-        .content_length()
-        .is_some_and(|length| length > 2_000_000)
-    {
-        return HttpResponse::BadGateway()
-            .json(serde_json::json!({"error": "UCI dataset exceeds the 2 MB size limit"}));
-    }
-    use futures_util::StreamExt;
-    let mut response_stream = response.bytes_stream();
-    let mut data = Vec::new();
-    while let Some(chunk) = response_stream.next().await {
-        match chunk {
-            Ok(chunk) if data.len() + chunk.len() <= 2_000_000 => data.extend_from_slice(&chunk),
-            Ok(_) => {
-                return HttpResponse::BadGateway()
-                    .json(serde_json::json!({"error": "UCI dataset exceeds the 2 MB size limit"}))
-            }
-            Err(error) => {
-                eprintln!("Failed to read UCI dataset response: {error}");
-                return HttpResponse::BadGateway()
-                    .json(serde_json::json!({"error": "Failed to read UCI dataset"}));
-            }
-        }
-    }
-    let (features, labels) = match parse_uci_student_performance(&data) {
-        Ok(dataset) => dataset,
-        Err(error) => {
-            eprintln!("UCI dataset validation failed: {error}");
-            return HttpResponse::BadGateway().json(
-                serde_json::json!({"error": "UCI dataset did not match the expected schema"}),
-            );
-        }
-    };
-    let trained_model = match train_uci_student_benchmark(&features, &labels) {
-        Ok(model) => model,
-        Err(error) => {
-            eprintln!("UCI benchmark training failed: {error}");
-            return HttpResponse::UnprocessableEntity()
-                .json(serde_json::json!({"error": "UCI benchmark could not train a valid model"}));
-        }
-    };
-
-    let model_id = uuid::Uuid::new_v4();
-    let model_path = format!("models/benchmarks/{model_id}.mdl");
-    if let Err(error) = std::fs::create_dir_all("models/benchmarks") {
-        eprintln!("Failed to create benchmark model directory: {error}");
-        return HttpResponse::InternalServerError()
-            .json(serde_json::json!({"error": "Failed to prepare model storage"}));
-    }
-    if let Err(error) = crate::modules::analytics::models::burn_model::save_model(
-        &model_path,
-        &trained_model.weights,
-        trained_model.bias,
-    ) {
-        eprintln!("Failed to save benchmark model: {error}");
-        return HttpResponse::InternalServerError()
-            .json(serde_json::json!({"error": "Failed to save trained model"}));
-    }
-
-    let insert = sqlx::query(
-        r#"
-        INSERT INTO ml_models (id, name, version, "type", path, training_data_path, metrics, trained_at, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), FALSE, NOW(), NOW())
-        "#,
-    )
-    .bind(model_id.to_string())
-    .bind("UCI Student Performance benchmark")
-    .bind("1")
-    .bind("uci_student_performance_logistic")
-    .bind(&model_path)
-    .bind(UCI_STUDENT_DATA_URL)
-    .bind(trained_model.metrics.clone())
-    .execute(pool.get_ref())
-    .await;
-    if let Err(error) = insert {
-        eprintln!("Failed to register benchmark model: {error}");
-        if let Err(cleanup_error) = std::fs::remove_file(&model_path) {
-            eprintln!("Failed to remove unregistered benchmark model: {cleanup_error}");
-        }
-        return HttpResponse::InternalServerError()
-            .json(serde_json::json!({"error": "Failed to register trained model"}));
-    }
-
-    HttpResponse::Created().json(serde_json::json!({
-        "modelId": model_id.to_string(),
-        "modelType": "uci_student_performance_logistic",
-        "isActiveForStudentPredictions": false,
-        "metrics": trained_model.metrics
-    }))
-}
-
-#[cfg(feature = "ml")]
-async fn train_uci_student_dropout_benchmark_handler(
-    pool: web::Data<Pool<Postgres>>,
-    request: actix_web::HttpRequest,
-) -> impl Responder {
-    let expected_api_key = env::var("RUST_ANALYTICS_API_KEY").unwrap_or_default();
-    let supplied_api_key = request
-        .headers()
-        .get("x-api-key")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    if expected_api_key.is_empty() || supplied_api_key != expected_api_key {
-        return HttpResponse::Unauthorized().json(serde_json::json!(
-            {"error": "A valid x-api-key is required to train public benchmark models"}
-        ));
-    }
-
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-    {
-        Ok(client) => client,
-        Err(error) => {
-            eprintln!("Failed to initialize dropout dataset client: {error}");
-            return HttpResponse::InternalServerError().json(serde_json::json!({
-                "error": "Failed to initialize dataset client"
-            }));
-        }
-    };
-    let response = match client.get(UCI_DROPOUT_DATA_URL).send().await {
-        Ok(response) if response.status().is_success() => response,
-        Ok(response) => {
-            eprintln!("UCI dropout dataset request returned {}", response.status());
-            return HttpResponse::BadGateway().json(serde_json::json!({
-                "error": "UCI dropout dataset source is unavailable"
-            }));
-        }
-        Err(error) => {
-            eprintln!("Failed to download UCI dropout dataset: {error}");
-            return HttpResponse::BadGateway().json(serde_json::json!({
-                "error": "Failed to download UCI dropout dataset"
-            }));
-        }
-    };
-    if response
-        .content_length()
-        .is_some_and(|length| length > 2_000_000)
-    {
-        return HttpResponse::BadGateway().json(serde_json::json!({
-            "error": "UCI dropout dataset exceeds the 2 MB size limit"
-        }));
-    }
-
-    use futures_util::StreamExt;
-    let mut response_stream = response.bytes_stream();
-    let mut data = Vec::new();
-    while let Some(chunk) = response_stream.next().await {
-        match chunk {
-            Ok(chunk) if data.len() + chunk.len() <= 2_000_000 => data.extend_from_slice(&chunk),
-            Ok(_) => {
-                return HttpResponse::BadGateway().json(serde_json::json!({
-                    "error": "UCI dropout dataset exceeds the 2 MB size limit"
-                }))
-            }
-            Err(error) => {
-                eprintln!("Failed to read UCI dropout dataset response: {error}");
-                return HttpResponse::BadGateway().json(serde_json::json!({
-                    "error": "Failed to read UCI dropout dataset"
-                }));
-            }
-        }
-    }
-
-    let (features, labels) = match parse_uci_student_dropout(&data) {
-        Ok(dataset) => dataset,
-        Err(error) => {
-            eprintln!("UCI dropout dataset validation failed: {error}");
-            return HttpResponse::BadGateway().json(serde_json::json!({
-                "error": "UCI dropout dataset did not match the expected schema"
-            }));
-        }
-    };
-    let trained_model = match train_uci_student_dropout_benchmark(&features, &labels) {
-        Ok(model) => model,
-        Err(error) => {
-            eprintln!("UCI dropout benchmark training failed: {error}");
-            return HttpResponse::UnprocessableEntity().json(serde_json::json!({
-                "error": "UCI dropout benchmark could not train a valid model"
-            }));
-        }
-    };
-
-    let model_id = uuid::Uuid::new_v4();
-    let model_path = format!("models/benchmarks/{model_id}.mdl");
-    if let Err(error) = std::fs::create_dir_all("models/benchmarks") {
-        eprintln!("Failed to create dropout benchmark model directory: {error}");
-        return HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": "Failed to prepare model storage"
-        }));
-    }
-    if let Err(error) = crate::modules::analytics::models::burn_model::save_model(
-        &model_path,
-        &trained_model.weights,
-        trained_model.bias,
-    ) {
-        eprintln!("Failed to save dropout benchmark model: {error}");
-        return HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": "Failed to save trained model"
-        }));
-    }
-
-    let insert = sqlx::query(
-        r#"
-        INSERT INTO ml_models (id, name, version, "type", path, training_data_path, metrics, trained_at, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), FALSE, NOW(), NOW())
-        "#,
-    )
-    .bind(model_id.to_string())
-    .bind("UCI Student Dropout benchmark")
-    .bind("1")
-    .bind("uci_student_dropout_logistic")
-    .bind(&model_path)
-    .bind(UCI_DROPOUT_DATA_URL)
-    .bind(trained_model.metrics.clone())
-    .execute(pool.get_ref())
-    .await;
-    if let Err(error) = insert {
-        eprintln!("Failed to register dropout benchmark model: {error}");
-        if let Err(cleanup_error) = std::fs::remove_file(&model_path) {
-            eprintln!("Failed to remove unregistered dropout benchmark model: {cleanup_error}");
-        }
-        return HttpResponse::InternalServerError().json(serde_json::json!({
-            "error": "Failed to register trained model"
-        }));
-    }
-
-    HttpResponse::Created().json(serde_json::json!({
-        "modelId": model_id.to_string(),
-        "modelType": "uci_student_dropout_logistic",
-        "isActiveForStudentPredictions": false,
-        "moduleFit": ["education.courses.progress", "education.engagement", "ai-analytics.learning"],
-        "metrics": trained_model.metrics
+async fn offline_training_required_handler() -> impl Responder {
+    HttpResponse::Gone().json(serde_json::json!({
+        "code": "offline_training_required",
+        "message": "Model training runs through the versioned offline pipeline. See rust_analytics/MODEL_TRAINING.md."
     }))
 }
 
@@ -1544,19 +1152,40 @@ async fn predict_with_burn_handler(
         features.quiz_performance as f32,
         features.material_interaction as f32,
     ];
-    let model_path = format!("models/burn/{user_id}.mdl");
-    match crate::modules::analytics::models::burn_model::predict_with_saved_model(
+    let model_path = match sqlx::query_scalar::<_, String>(
+        r#"SELECT path FROM ml_models WHERE id = $1 AND is_active = TRUE AND "type" = $2"#,
+    )
+    .bind(user_id.to_string())
+    .bind("logistic_regression")
+    .fetch_optional(pool.get_ref())
+    .await
+    {
+        Ok(Some(path)) => path,
+        Ok(None) => {
+            return HttpResponse::ServiceUnavailable().json(serde_json::json!({
+                "error": "No active trained prediction model is registered for this user"
+            }))
+        }
+        Err(error) => {
+            eprintln!("Failed to resolve prediction model: {error}");
+            return HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Failed to resolve prediction model"
+            }));
+        }
+    };
+    match crate::domain::services::burn_model_service::predict_with_saved_model(
+        &user_id.to_string(),
         input,
         &model_path,
     ) {
-        Ok(prediction) => HttpResponse::Ok().json(serde_json::json!({
+        Ok((probability, model_version)) => HttpResponse::Ok().json(serde_json::json!({
             "userId": user_id.to_string(),
             "predictionType": "trained_logistic_regression",
-            "predictedSuccessRate": prediction[0],
-            "modelVersion": "saved-model"
+            "predictedSuccessRate": probability,
+            "modelVersion": model_version
         })),
         Err(error) => {
-            eprintln!("Burn model prediction unavailable: {error}");
+            eprintln!("Logistic-regression prediction unavailable: {error}");
             HttpResponse::ServiceUnavailable().json(serde_json::json!({
                 "error": "No compatible trained prediction model is available"
             }))
@@ -1671,17 +1300,20 @@ pub async fn run() -> std::io::Result<()> {
                 )
                 .service(
                     web::resource("/models/train-uci-student-benchmark")
-                        .route(web::post().to(train_uci_student_benchmark_handler)),
+                        .route(web::post().to(offline_training_required_handler)),
                 )
                 .service(
                     web::resource("/models/train-uci-student-dropout-benchmark")
-                        .route(web::post().to(train_uci_student_dropout_benchmark_handler)),
+                        .route(web::post().to(offline_training_required_handler)),
                 )
                 .service(
                     web::resource("/predict-success-rate")
                         .route(web::post().to(predict_success_rate_handler)),
                 )
-                .service(web::resource("/train_model").route(web::post().to(train_model_handler)))
+                .service(
+                    web::resource("/train_model")
+                        .route(web::post().to(offline_training_required_handler)),
+                )
                 .service(
                     web::resource("/predictions/generate_predictions")
                         .route(web::post().to(generate_predictions_handler)),
