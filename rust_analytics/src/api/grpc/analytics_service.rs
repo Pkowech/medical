@@ -266,7 +266,13 @@ mod inner {
                     &request.user_ids,
                 )
                 .await
-                .map_err(|error| Status::internal(format!("Batch analytics failed: {error}")))?;
+                .map_err(|error| {
+                    if error.contains("UUID") || error.contains("limited to") {
+                        Status::invalid_argument(error)
+                    } else {
+                        Status::internal(format!("Batch analytics failed: {error}"))
+                    }
+                })?;
 
             crate::modules::analytics::core::batch_processing::update_bkt_skill_avg_metrics(
                 &self.pool,
@@ -278,6 +284,18 @@ mod inner {
                 success: result.success,
                 message: result.message,
                 processed_users: result.processed_users as i32,
+                user_summaries: result
+                    .user_summaries
+                    .into_iter()
+                    .map(|summary| crate::analytics_proto::UserAnalyticsBatchSummary {
+                        user_id: summary.user_id,
+                        average_quiz_score: summary.average_quiz_score,
+                        total_study_minutes: summary.total_study_minutes,
+                        progress_records: summary.progress_records,
+                        quiz_records: summary.quiz_records,
+                        study_days: summary.study_days,
+                    })
+                    .collect(),
             }))
         }
 
@@ -619,6 +637,37 @@ pub use inner::*;
 use crate::analytics_proto::*;
 #[cfg(not(feature = "ml"))]
 use tonic::{Request, Response, Status};
+
+#[cfg(test)]
+mod contract_tests {
+    use prost::Message;
+
+    #[test]
+    fn batch_summary_fields_round_trip_through_grpc_protobuf() {
+        let response = crate::analytics_proto::ProcessAnalyticsForUsersResponse {
+            success: true,
+            message: "Processed 1 users.".to_string(),
+            processed_users: 1,
+            user_summaries: vec![crate::analytics_proto::UserAnalyticsBatchSummary {
+                user_id: "00000000-0000-0000-0000-000000000001".to_string(),
+                average_quiz_score: 87.5,
+                total_study_minutes: 42.0,
+                progress_records: 3.0,
+                quiz_records: 2.0,
+                study_days: 1.0,
+            }],
+        };
+
+        let bytes = response.encode_to_vec();
+        let decoded = crate::analytics_proto::ProcessAnalyticsForUsersResponse::decode(
+            bytes.as_slice(),
+        )
+        .expect("response follows generated protobuf schema");
+        assert_eq!(decoded.processed_users, 1);
+        assert_eq!(decoded.user_summaries[0].average_quiz_score, 87.5);
+        assert_eq!(decoded.user_summaries[0].total_study_minutes, 42.0);
+    }
+}
 
 #[cfg(not(feature = "ml"))]
 pub struct MyAnalyticsService {

@@ -35,6 +35,35 @@ export function ServiceWorkerRegister() {
     };
     const onWindowFocus = () => checkForUpdates();
 
+    // App Router soft navigations need an RSC response. When the device is
+    // offline, use a document navigation instead so the service worker can
+    // return the offline shell for the destination URL.
+    const navigateThroughOfflineShell = (event: MouseEvent) => {
+      if (navigator.onLine || event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+
+      const link = event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+
+      let destination: URL;
+      try {
+        destination = new URL(link.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (destination.origin !== window.location.origin) return;
+      if (
+        destination.pathname === window.location.pathname &&
+        destination.search === window.location.search
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      window.location.assign(destination.href);
+    };
+
     const register = async () => {
       try {
         registration = await navigator.serviceWorker.register('/sw.js');
@@ -52,6 +81,7 @@ export function ServiceWorkerRegister() {
 
         document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('focus', onWindowFocus);
+        window.addEventListener('click', navigateThroughOfflineShell, true);
 
         // Best-effort persist without a gesture; InstallAppButton also requests on click.
         void requestPersistentStorage().catch(error => {
@@ -87,6 +117,7 @@ export function ServiceWorkerRegister() {
       disposed = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('click', navigateThroughOfflineShell, true);
       if (reloadFallbackTimer.current !== null) {
         window.clearTimeout(reloadFallbackTimer.current);
       }

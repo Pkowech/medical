@@ -518,6 +518,16 @@ message ProcessAnalyticsForUsersResponse {
   bool success = 1;
   string message = 2;
   int32 processed_users = 3;
+  repeated UserAnalyticsBatchSummary user_summaries = 4;
+}
+
+message UserAnalyticsBatchSummary {
+  string user_id = 1;
+  double average_quiz_score = 2;
+  double total_study_minutes = 3;
+  double progress_records = 4;
+  double quiz_records = 5;
+  double study_days = 6;
 }
 
 message LearningPathProgress {

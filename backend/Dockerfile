@@ -18,7 +18,8 @@ RUN --mount=type=cache,target=/app/target/ \
     --mount=type=cache,target=/usr/local/cargo/git/db \
     --mount=type=cache,target=/usr/local/cargo/registry/ \
     cargo build --features ml --locked --release && \
-    cp target/release/rust_analytics /usr/local/bin/rust_analytics
+    cp target/release/rust_analytics /usr/local/bin/rust_analytics && \
+    cp target/release/train_model /usr/local/bin/train_model
 
 ################################################################
 # Stage 1: base — node + pnpm
@@ -265,7 +266,9 @@ ENV NODE_ENV=production \
 WORKDIR /usr/src/app
 
 # Non-root user — created BEFORE COPY so --chown works without a separate RUN layer
-RUN addgroup -g 1001 -S nodejs && adduser -S nestjs -u 1001
+RUN addgroup -g 1001 -S nodejs && adduser -S nestjs -u 1001 && \
+    mkdir -p /var/lib/rust_analytics/models && \
+    chown -R nestjs:nodejs /var/lib/rust_analytics
 
 # ── The esbuild bundle replaces all bundled JS node_modules ──────────────────
 COPY --chown=nestjs:nodejs --from=build /usr/src/app/dist/bundle.js ./dist/main.js
@@ -286,6 +289,7 @@ COPY --chown=nestjs:nodejs --from=build /usr/src/app/package.json ./
 # ── Proto files — the gRPC module resolves these at runtime, not bundle-time ──
 COPY --chown=nestjs:nodejs --from=build /usr/src/protos /usr/src/protos
 COPY --from=analytics-build /usr/local/bin/rust_analytics /usr/local/bin/rust_analytics
+COPY --from=analytics-build /usr/local/bin/train_model /usr/local/bin/train_model
 COPY --chmod=755 start-services.sh /usr/local/bin/start-services.sh
 
 USER nestjs

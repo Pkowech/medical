@@ -79,8 +79,9 @@ export async function persistPersistentQueryCache(
 
   try {
     const state = dehydrate(queryClient, {
+      // Persist cached data for authenticated pages by default; queries can opt out.
       shouldDehydrateQuery: query =>
-        query.meta?.persist === true &&
+        query.meta?.persist !== false &&
         query.state.data !== undefined &&
         Date.now() - query.state.dataUpdatedAt <= CACHE_MAX_AGE_MS,
       shouldDehydrateMutation: () => false,

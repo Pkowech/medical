@@ -31,8 +31,7 @@ pub async fn get_learning_history(
     )
     .bind(user_id)
     .fetch_all(pool)
-    .await
-    .unwrap_or_default();
+    .await?;
 
     for (quiz_id, course_id, score, time_taken, timestamp) in quiz_attempts {
         history.push(LearningHistoryItem {
@@ -64,8 +63,7 @@ pub async fn get_learning_history(
         )
         .bind(user_id)
         .fetch_all(pool)
-        .await
-        .unwrap_or_default();
+        .await?;
 
     for (material_id, completion, category, timestamp) in material_progress {
         history.push(LearningHistoryItem {
@@ -87,8 +85,7 @@ pub async fn get_learning_history(
     )
     .bind(user_id)
     .fetch_all(pool)
-    .await
-    .unwrap_or_default();
+    .await?;
     for row in material_event_rows {
         let material_id: String = row.try_get("material_id").unwrap_or_default();
         let event_type: String = row.try_get("event_type").unwrap_or_default();
@@ -116,8 +113,7 @@ pub async fn get_learning_history(
     let xapi_rows = sqlx::query("SELECT id, verb, raw, occurred_at FROM xapi_statements WHERE user_id = $1 ORDER BY occurred_at DESC LIMIT 100")
         .bind(user_id)
         .fetch_all(pool)
-        .await
-        .unwrap_or_default();
+        .await?;
     for row in xapi_rows {
         let verb: String = row
             .try_get("verb")

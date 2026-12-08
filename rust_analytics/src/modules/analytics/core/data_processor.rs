@@ -1,116 +1,161 @@
-use polars::lazy::dsl::col;
 use polars::prelude::*;
-use sqlx::{Error, Pool, Postgres};
+use sqlx::{Pool, Postgres};
 
-// Define the data structures for the query results
 #[derive(sqlx::FromRow, Debug)]
 pub struct UserProgress {
-    pub course_id: i32,
-    pub module_id: i32,
-    pub progress: f32,
+    pub course_id: String,
+    pub unit_id: String,
+    pub progress: f64,
 }
 
 #[derive(sqlx::FromRow, Debug)]
 pub struct UserQuiz {
-    pub quiz_id: i32,
-    pub score: f32,
-    pub attempts: i32,
+    pub quiz_id: String,
+    pub score: f64,
+    pub attempts: i64,
 }
 
 #[derive(sqlx::FromRow, Debug)]
 pub struct UserStudyTime {
     pub date: chrono::NaiveDate,
-    pub minutes: i32,
+    pub minutes: f64,
 }
 
 pub async fn get_user_data(
     pool: &Pool<Postgres>,
     user_id: &str,
-) -> Result<(DataFrame, DataFrame, DataFrame), Error> {
-    let progress_query = sqlx::query_as::<_, UserProgress>(
-        "SELECT course_id, module_id, progress FROM user_progress WHERE user_id = $1",
-    );
-    let quizzes_query = sqlx::query_as::<_, UserQuiz>(
-        "SELECT quiz_id, score, attempts FROM user_quizzes WHERE user_id = $1",
-    );
-    let study_time_query = sqlx::query_as::<_, UserStudyTime>(
-        "SELECT date, minutes FROM user_study_time WHERE user_id = $1",
-    );
-
-    let progress_data = progress_query.bind(user_id).fetch_all(pool).await?;
-    let quizzes_data = quizzes_query.bind(user_id).fetch_all(pool).await?;
-    let study_time_data = study_time_query.bind(user_id).fetch_all(pool).await?;
+) -> Result<(DataFrame, DataFrame, DataFrame), String> {
+    let progress_data = sqlx::query_as::<_, UserProgress>(
+        "SELECT COALESCE(course_id, '') AS course_id,
+                COALESCE(unit_id, '') AS unit_id,
+                progress_percentage::double precision AS progress
+         FROM topic_progress
+         WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| format!("Failed to load progress rows: {error}"))?;
+    let quizzes_data = sqlx::query_as::<_, UserQuiz>(
+        "SELECT quiz_id,
+                AVG(percentage)::double precision AS score,
+                COUNT(*)::bigint AS attempts
+         FROM quiz_attempts
+         WHERE user_id = $1 AND completed_at IS NOT NULL
+         GROUP BY quiz_id",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| format!("Failed to load quiz rows: {error}"))?;
+    let study_time_data = sqlx::query_as::<_, UserStudyTime>(
+        "SELECT start_time::date AS date,
+                COALESCE(SUM(duration), 0)::double precision AS minutes
+         FROM study_sessions
+         WHERE user_id = $1
+           AND is_valid = TRUE
+           AND end_time IS NOT NULL
+           AND duration >= 0
+         GROUP BY start_time::date",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| format!("Failed to load study-time rows: {error}"))?;
 
     let progress_df = df!(
-        "course_id" => progress_data.iter().map(|p| p.course_id).collect::<Vec<_>>(),
-        "module_id" => progress_data.iter().map(|p| p.module_id).collect::<Vec<_>>(),
-        "progress" => progress_data.iter().map(|p| p.progress).collect::<Vec<_>>(),
+        "course_id" => progress_data.iter().map(|row| row.course_id.as_str()).collect::<Vec<_>>(),
+        "unit_id" => progress_data.iter().map(|row| row.unit_id.as_str()).collect::<Vec<_>>(),
+        "progress" => progress_data.iter().map(|row| row.progress).collect::<Vec<_>>(),
     )
-    .unwrap();
-
+    .map_err(|error| format!("Failed to build progress frame: {error}"))?;
     let quizzes_df = df!(
-        "quiz_id" => quizzes_data.iter().map(|q| q.quiz_id).collect::<Vec<_>>(),
-        "score" => quizzes_data.iter().map(|q| q.score).collect::<Vec<_>>(),
-        "attempts" => quizzes_data.iter().map(|q| q.attempts).collect::<Vec<_>>(),
+        "quiz_id" => quizzes_data.iter().map(|row| row.quiz_id.as_str()).collect::<Vec<_>>(),
+        "score" => quizzes_data.iter().map(|row| row.score).collect::<Vec<_>>(),
+        "attempts" => quizzes_data.iter().map(|row| row.attempts).collect::<Vec<_>>(),
     )
-    .unwrap();
-
+    .map_err(|error| format!("Failed to build quiz frame: {error}"))?;
     let study_time_df = df!(
-        "date" => study_time_data.iter().map(|s| s.date).collect::<Vec<_>>(),
-        "minutes" => study_time_data.iter().map(|s| s.minutes).collect::<Vec<_>>(),
+        "date" => study_time_data.iter().map(|row| row.date).collect::<Vec<_>>(),
+        "minutes" => study_time_data.iter().map(|row| row.minutes).collect::<Vec<_>>(),
     )
-    .unwrap();
+    .map_err(|error| format!("Failed to build study-time frame: {error}"))?;
 
     Ok((progress_df, quizzes_df, study_time_df))
 }
 
+/// Summarize independent data sources. Progress and quiz rows have no shared
+/// key in this data model, so they must not be joined on a guessed column.
 pub fn process_user_data(
     progress_df: &DataFrame,
     quizzes_df: &DataFrame,
     study_time_df: &DataFrame,
 ) -> Result<DataFrame, PolarsError> {
-    println!("Processing user data with Polars...");
-
-    // Example 1: Calculate average quiz score
-    let avg_quiz_score: f64 = quizzes_df
+    let avg_quiz_score = quizzes_df
         .column("score")?
-        .as_series()
-        .unwrap()
+        .as_materialized_series()
         .mean()
         .unwrap_or(0.0);
-    println!("Average Quiz Score: {}", avg_quiz_score);
-
-    // Example 2: Calculate total study minutes
-    let total_study_minutes: f64 = study_time_df
+    let total_study_minutes = study_time_df
         .column("minutes")?
-        .as_series()
-        .unwrap()
-        .sum()
-        .unwrap_or(0) as f64;
-    println!("Total Study Minutes: {}", total_study_minutes);
+        .as_materialized_series()
+        .sum::<f64>()?;
 
-    // Example 3: Join progress and quizzes (dummy join for demonstration)
-    let joined_df = progress_df
-        .clone()
-        .lazy()
-        .join(
-            quizzes_df.clone().lazy(),
-            [col("quiz_id")], // Assuming a common 'quiz_id' for joining, adjust as needed
-            [col("quiz_id")],
-            JoinArgs::new(JoinType::Left),
-        )
-        .collect()?;
-
-    println!("Joined DataFrame:\n{:?}", joined_df);
-
-    // For demonstration, let's return a simple DataFrame with aggregated metrics
-    let processed_metrics = df!(
+    df!(
         "avg_quiz_score" => &[avg_quiz_score],
         "total_study_minutes" => &[total_study_minutes],
         "num_progress_records" => &[progress_df.height() as f64],
         "num_quiz_records" => &[quizzes_df.height() as f64],
         "num_study_time_records" => &[study_time_df.height() as f64],
-    )?;
+    )
+}
 
-    Ok(processed_metrics)
+/// Compare two score windows using Polars so the gRPC learning analytics path
+/// and batch analytics share dataframe-based aggregation behavior.
+pub fn calculate_improvement_rate(
+    recent_scores: &[f64],
+    previous_scores: &[f64],
+) -> Result<f32, PolarsError> {
+    if previous_scores.is_empty() {
+        return Ok(0.0);
+    }
+    let recent = df!("score" => recent_scores)?;
+    let previous = df!("score" => previous_scores)?;
+    let recent_mean = recent
+        .column("score")?
+        .as_materialized_series()
+        .mean()
+        .unwrap_or(0.0);
+    let previous_mean = previous
+        .column("score")?
+        .as_materialized_series()
+        .mean()
+        .unwrap_or(0.0);
+    Ok((recent_mean - previous_mean) as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summarizes_independent_frames_without_a_join_key() {
+        let progress = df!("course_id" => &["course-a"], "unit_id" => &["unit-a"], "progress" => &[75.0])
+            .expect("valid progress frame");
+        let quizzes = df!("quiz_id" => &["quiz-a", "quiz-b"], "score" => &[80.0, 100.0], "attempts" => &[1_i64, 2_i64])
+            .expect("valid quiz frame");
+        let study = df!("date" => &[chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()], "minutes" => &[30.0_f64])
+            .expect("valid study frame");
+
+        let metrics = process_user_data(&progress, &quizzes, &study).expect("valid summary");
+        assert_eq!(metrics.column("avg_quiz_score").unwrap().f64().unwrap().get(0), Some(90.0));
+        assert_eq!(metrics.column("total_study_minutes").unwrap().f64().unwrap().get(0), Some(30.0));
+        assert_eq!(metrics.column("num_progress_records").unwrap().f64().unwrap().get(0), Some(1.0));
+    }
+
+    #[test]
+    fn improvement_rate_uses_polars_window_means() {
+        assert_eq!(calculate_improvement_rate(&[80.0, 100.0], &[40.0, 60.0]).unwrap(), 40.0);
+        assert_eq!(calculate_improvement_rate(&[50.0], &[]).unwrap(), 0.0);
+    }
 }

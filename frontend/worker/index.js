@@ -302,7 +302,11 @@ self.addEventListener('sync', event => {
   event.waitUntil(
     (async () => {
       const reachable = await canReachBackend(fetch, self.location.origin);
-      if (!reachable) return;
+      // Reject this Background Sync event when offline so the browser can retry
+      // it after connectivity returns. Resolving here marks the tag complete.
+      if (!reachable) {
+        throw new Error('Background sync deferred because the backend is unavailable.');
+      }
 
       const db = await openOfflineDatabase();
       if (!db.objectStoreNames.contains(SYNC_QUEUE_STORE)) {

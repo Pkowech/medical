@@ -39,6 +39,10 @@ services:
       RUST_ANALYTICS_GRPC_PORT: "50051"
       RUST_ANALYTICS_HOST: 0.0.0.0
       RUST_ANALYTICS_PORT: "8000"
+      RUST_ANALYTICS_MODEL_DIR: /var/lib/rust_analytics/models
+      LINFA_ENABLED: ${LINFA_ENABLED:-true}
+      LINFA_WEIGHT: ${LINFA_WEIGHT:-0.4}
+      LINFA_MODEL_PATH: /var/lib/rust_analytics/models/linfa/performance.json
 
       # File Storage
       MATERIAL_FILE_STORAGE_PROVIDER: ${MATERIAL_FILE_STORAGE_PROVIDER:-r2}
@@ -66,6 +70,8 @@ services:
 
     networks:
       - medtrack_net
+    volumes:
+      - analytics_models:/var/lib/rust_analytics/models
 
 
   # ===================== Local Development Only =====================
@@ -117,6 +123,7 @@ volumes:
   redis_data:
   prometheus_data:
   grafana_data:
+  analytics_models:
 
 networks:
   medtrack_net:

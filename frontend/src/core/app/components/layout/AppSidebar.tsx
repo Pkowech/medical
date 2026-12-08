@@ -69,6 +69,7 @@ export function Sidebar({
   const visibleNavigationItems = isDesktop
     ? navigationItems
     : navigationItems.flatMap(item =>
+        item.href === '/profile' ||
         mobilePrimaryNavigation.some(tab => tab.href === item.href)
           ? item.children ?? []
           : [item],

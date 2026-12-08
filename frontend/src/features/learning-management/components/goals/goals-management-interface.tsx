@@ -718,7 +718,7 @@ export const GoalsManagementInterface: React.FC = () => {
         </section>
       )}
 
-      <div className="flex items-center space-x-2 bg-muted p-1.5 rounded-2xl mb-10 w-fit border border-border shadow-xs backdrop-blur-md">
+      <div className="mb-10 grid w-full max-w-sm grid-cols-2 gap-1.5 rounded-2xl border border-border bg-muted p-1.5 shadow-xs backdrop-blur-md sm:flex sm:w-fit sm:max-w-none sm:items-center">
         {( [
           { id: 'active', label: 'Active', count: analytics?.activeGoals },
           { id: 'planned', label: 'Planned', count: analytics?.plannedGoals },
@@ -729,7 +729,7 @@ export const GoalsManagementInterface: React.FC = () => {
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`
-              px-6 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all
+              min-w-0 flex flex-col items-center justify-center gap-0.5 px-2 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all sm:flex-row sm:gap-0 sm:px-6
               ${
                 activeTab === tab.id
                   ? 'bg-card text-indigo-600 shadow-sm ring-1 ring-border'
@@ -737,9 +737,9 @@ export const GoalsManagementInterface: React.FC = () => {
               }
             `}
           >
-            {tab.label}
+            <span className="whitespace-nowrap">{tab.label}</span>
             {tab.count !== undefined && (
-              <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] ${
+              <span className={`ml-0 px-1.5 py-0.5 rounded text-[10px] sm:ml-2 ${
                 activeTab === tab.id ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-secondary text-muted-foreground'
               }`}>
                 {tab.count}

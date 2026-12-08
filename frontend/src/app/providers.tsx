@@ -191,7 +191,11 @@ function PersistentQueryCache() {
         if (!active) return;
 
         unsubscribe = client.getQueryCache().subscribe(event => {
-          if (!cacheKey || event.type !== 'updated' || event.query.meta?.persist !== true) {
+          if (
+            !cacheKey ||
+            (event.type !== 'updated' && event.type !== 'removed') ||
+            (event.type === 'updated' && event.query.meta?.persist === false)
+          ) {
             return;
           }
 

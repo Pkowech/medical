@@ -739,9 +739,104 @@ impl PerformanceService {
             .await
             .map_err(|e| Status::internal(format!("Prediction failed: {}", e)))?;
 
+        let mut score = result.score;
+        if let Some((linfa_score, weight)) = self.linfa_prediction_for_user(&user_id).await {
+            score = (score * (1.0 - weight) + linfa_score * weight).clamp(0.0, 1.0);
+        }
+
         Ok(Response::new(PredictPerformanceResponse {
-            score: result.score,
+            score,
         }))
+    }
+
+    /// Use a pre-trained, offline Linfa artifact when one is explicitly
+    /// configured. The established BKT/history estimate remains available if
+    /// no artifact is deployed or the optional model cannot be used.
+    async fn linfa_prediction_for_user(&self, user_id: &str) -> Option<(f32, f32)> {
+        let enabled = std::env::var("LINFA_ENABLED")
+            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+            .unwrap_or(true);
+        if !enabled {
+            crate::observability::metrics::inc_linfa_fallback();
+            return None;
+        }
+        let path = crate::config::model_paths::linfa_model_path();
+        let Some(path) = path.to_str() else {
+            crate::observability::metrics::inc_linfa_failure();
+            crate::observability::metrics::inc_linfa_fallback();
+            return None;
+        };
+        if !std::path::Path::new(&path).is_file() {
+            crate::observability::metrics::inc_linfa_fallback();
+            return None;
+        }
+
+        let model = match crate::modules::analytics::performance::prediction::load_performance_model(&path) {
+            Ok(model) => model,
+            Err(error) => {
+                tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
+        let features = match crate::modules::analytics::core::feature_extraction::extract_user_features(
+            user_id.to_string(),
+            &self.pool,
+        )
+        .await
+        {
+            Ok(features) => features,
+            Err(error) => {
+                tracing::warn!(%error, "Linfa features unavailable; using BKT/history prediction");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
+        let values = vec![
+            features.completed_materials as f64,
+            features.average_score,
+            features.study_time as f64,
+            features.difficulty_preference,
+            features.learning_style,
+            features.engagement_level,
+            features.quiz_performance,
+            features.material_interaction,
+        ];
+        let input = match ndarray::Array2::from_shape_vec((1, values.len()), values) {
+            Ok(input) => input,
+            Err(error) => {
+                tracing::warn!(%error, "Could not shape Linfa features");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
+        let predicted = match crate::modules::analytics::performance::prediction::predict_with_performance_model(
+            &model,
+            &input,
+        ) {
+            Ok(predicted) => predicted,
+            Err(error) => {
+                tracing::warn!(%error, "Linfa prediction failed; using BKT/history prediction");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
+        let Some(score) = predicted.first().copied().filter(|score| score.is_finite()) else {
+            crate::observability::metrics::inc_linfa_failure();
+            crate::observability::metrics::inc_linfa_fallback();
+            return None;
+        };
+        let weight = std::env::var("LINFA_WEIGHT")
+            .ok()
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.4)
+            .clamp(0.0, 1.0);
+        Some((score.clamp(0.0, 1.0) as f32, weight))
     }
 
     pub async fn update_bkt(
@@ -785,6 +880,19 @@ impl PerformanceService {
         &self,
         request: Request<crate::analytics_proto::PredictBurnRequest>,
     ) -> Result<Response<crate::analytics_proto::PredictBurnResponse>, Status> {
+        let result = self.predict_burn_model_inner(request).await;
+        if result.is_ok() {
+            crate::observability::metrics::inc_burn_prediction();
+        } else {
+            crate::observability::metrics::inc_burn_failure();
+        }
+        result
+    }
+
+    async fn predict_burn_model_inner(
+        &self,
+        request: Request<crate::analytics_proto::PredictBurnRequest>,
+    ) -> Result<Response<crate::analytics_proto::PredictBurnResponse>, Status> {
         let r = request.into_inner();
 
         let user_id = uuid::Uuid::parse_str(&r.user_id)
@@ -798,7 +906,33 @@ impl PerformanceService {
         .await
         .map_err(|error| Status::internal(format!("Failed to resolve active model: {error}")))?
         .ok_or_else(|| Status::failed_precondition("No active trained model is registered"))?;
-        let features_f32: Vec<f32> = r.features.iter().map(|v| *v as f32).collect();
+        let features_f32: Vec<f32> = if r.features.is_empty() {
+            let features = crate::modules::analytics::core::feature_extraction::extract_user_features(
+                user_id.to_string(),
+                &self.pool,
+            )
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Failed to extract model features: {error}"))
+            })?;
+            vec![
+                features.completed_materials as f32,
+                features.average_score as f32,
+                features.study_time as f32,
+                features.difficulty_preference as f32,
+                features.learning_style as f32,
+                features.engagement_level as f32,
+                features.quiz_performance as f32,
+                features.material_interaction as f32,
+            ]
+        } else {
+            r.features.iter().map(|value| *value as f32).collect()
+        };
+        if features_f32.iter().any(|value| !value.is_finite()) {
+            return Err(Status::invalid_argument(
+                "Model features must be finite and representable as f32",
+            ));
+        }
         let (score, version) =
             crate::domain::services::burn_model_service::predict_with_saved_model(
                 &r.user_id,

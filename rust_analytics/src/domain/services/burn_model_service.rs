@@ -6,9 +6,8 @@ pub fn predict_with_saved_model(
 ) -> Result<(f32, String), String> {
     let artifact = crate::modules::analytics::models::logistic_model::load_model_artifact(path)
         .ok_or_else(|| format!("No compatible trained model is available at {path}"))?;
-    let predictions = crate::modules::analytics::models::logistic_model::predict_with_saved_model(
-        features, path,
-    )?;
+    let predictions =
+        crate::modules::analytics::models::logistic_model::predict_with_artifact(features, &artifact)?;
     let score = predictions
         .first()
         .copied()

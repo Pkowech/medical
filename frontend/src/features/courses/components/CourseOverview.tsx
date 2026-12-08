@@ -639,8 +639,8 @@ export function CourseOverview() {
               className="rounded-xl border border-border bg-card p-5 shadow-sm"
               aria-labelledby="course-schedule-heading"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <h2
                     id="course-schedule-heading"
                     className="text-lg font-semibold text-foreground"
@@ -651,7 +651,7 @@ export function CourseOverview() {
                     The next 30 days for this course
                   </p>
                 </div>
-                <Button type="button" variant="outline" onClick={openScheduleDialog}>
+                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={openScheduleDialog}>
                   <CalendarClock aria-hidden="true" className="mr-2 h-4 w-4" />
                   Schedule study
                 </Button>
@@ -719,8 +719,8 @@ export function CourseOverview() {
               className="rounded-xl border border-border bg-card p-5 shadow-sm"
               aria-labelledby="course-goals-heading"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <h2 id="course-goals-heading" className="text-lg font-semibold text-foreground">
                     Course goals
                   </h2>
@@ -728,7 +728,7 @@ export function CourseOverview() {
                     Track outcomes linked to this course
                   </p>
                 </div>
-                <Button type="button" variant="outline" onClick={() => setShowGoalWizard(true)}>
+                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setShowGoalWizard(true)}>
                   <Target aria-hidden="true" className="mr-2 h-4 w-4" />
                   Set goal
                 </Button>

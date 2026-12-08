@@ -67,6 +67,46 @@ static LINFA_FAILURE_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     c
 });
 
+static LINFA_FALLBACK_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
+    let c = IntCounter::with_opts(Opts::new(
+        "linfa_fallback_total",
+        "Performance predictions that used BKT/history because Linfa was unavailable",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(c.clone())).unwrap();
+    c
+});
+
+static BURN_PREDICTION_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
+    let c = IntCounter::with_opts(Opts::new(
+        "burn_prediction_total",
+        "Successful logistic model inferences executed by the Burn backend",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(c.clone())).unwrap();
+    c
+});
+
+static BURN_FAILURE_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
+    let c = IntCounter::with_opts(Opts::new(
+        "burn_prediction_failure_total",
+        "Burn model inference requests that failed",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(c.clone())).unwrap();
+    c
+});
+
+static POLARS_BATCH_USERS_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
+    let c = IntCounter::with_opts(Opts::new(
+        "polars_batch_users_total",
+        "User records successfully processed by the Polars batch path",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(c.clone())).unwrap();
+    c
+});
+
 /// Increment counters and return current metrics text for scrape exposure.
 pub fn inc_bkt_gaps_derived() {
     BKT_GAPS_DERIVED.inc();
@@ -89,6 +129,22 @@ pub fn inc_linfa_prediction() {
 
 pub fn inc_linfa_failure() {
     LINFA_FAILURE_TOTAL.inc();
+}
+
+pub fn inc_linfa_fallback() {
+    LINFA_FALLBACK_TOTAL.inc();
+}
+
+pub fn inc_burn_prediction() {
+    BURN_PREDICTION_TOTAL.inc();
+}
+
+pub fn inc_burn_failure() {
+    BURN_FAILURE_TOTAL.inc();
+}
+
+pub fn inc_polars_batch_users(count: u64) {
+    POLARS_BATCH_USERS_TOTAL.inc_by(count);
 }
 
 // GaugeVec to track aggregated BKT skill average p_known values per skill
@@ -126,9 +182,19 @@ mod tests {
         inc_bkt_gaps_derived();
         inc_bkt_update(true);
         inc_adaptive_question_selected("anatomy");
+        inc_linfa_prediction();
+        inc_linfa_failure();
+        inc_linfa_fallback();
+        inc_burn_prediction();
+        inc_burn_failure();
+        inc_polars_batch_users(2);
         let out = gather_metrics();
         assert!(out.contains("bkt_gaps_derived_total"));
         assert!(out.contains("bkt_update_total"));
         assert!(out.contains("adaptive_question_selected_total"));
+        assert!(out.contains("linfa_prediction_total"));
+        assert!(out.contains("linfa_fallback_total"));
+        assert!(out.contains("burn_prediction_total"));
+        assert!(out.contains("polars_batch_users_total"));
     }
 }

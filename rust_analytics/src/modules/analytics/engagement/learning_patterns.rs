@@ -1,61 +1,44 @@
 use polars::prelude::*;
 
-use rand::Rng;
-
 #[derive(Debug, serde::Serialize)]
 pub struct LearningPatterns {
     pub average_study_time: f64,
     pub study_consistency: f64,
     pub preferred_study_days: Vec<String>,
     pub quiz_accuracy: f64,
+    /// This service has no validated learning-style instrument; unknown is
+    /// more accurate than assigning a random style.
     pub learning_style: String,
     pub topic_preferences: Vec<String>,
 }
 
-pub fn analyze_learning_patterns(study_df: &DataFrame, quizzes_df: &DataFrame) -> LearningPatterns {
-    let avg_study_time = study_df
-        .column("minutes")
-        .unwrap()
-        .as_series()
-        .unwrap()
-        .mean()
-        .unwrap_or(0.0);
-
-    let consistency = if study_df.height() > 1 {
-        // polars std() requires ddof (degrees of freedom) param of type u8
-        study_df
-            .column("minutes")
-            .unwrap()
-            .f64()
-            .unwrap()
-            .std(0)
-            .unwrap_or(0.0)
+pub fn analyze_learning_patterns(
+    study_df: &DataFrame,
+    quizzes_df: &DataFrame,
+) -> Result<LearningPatterns, PolarsError> {
+    let minutes = study_df
+        .column("minutes")?
+        .cast(&DataType::Float64)?;
+    let minutes = minutes.f64()?;
+    let avg_study_time = minutes.mean().unwrap_or(0.0);
+    let consistency = if minutes.len() > 1 {
+        minutes.std(0).unwrap_or(0.0)
     } else {
         0.0
     };
 
-    let accuracy = quizzes_df
-        .column("score")
-        .unwrap()
-        .as_series()
-        .unwrap()
-        .mean()
-        .unwrap_or(0.0);
+    let quiz_scores = quizzes_df
+        .column("score")?
+        .cast(&DataType::Float64)?;
+    let quiz_accuracy = quiz_scores.f64()?.mean().unwrap_or(0.0);
 
-    // Placeholder logic from the Python version
-    let learning_styles = ["visual", "auditory", "kinesthetic", "reading/writing"];
-    let mut rng = rand::thread_rng();
-    let idx = rng.gen_range(0..learning_styles.len());
-    let style = learning_styles[idx];
-
-    let topic_preferences = ["Anatomy", "Pharmacology"]; // Hardcoded as in Python
-
-    LearningPatterns {
+    Ok(LearningPatterns {
         average_study_time: avg_study_time,
         study_consistency: consistency,
-        preferred_study_days: vec![], // Placeholder, as in Python
-        quiz_accuracy: accuracy,
-        learning_style: style.to_string(),
-        topic_preferences: topic_preferences.iter().map(|s| s.to_string()).collect(),
-    }
+        // The current caller does not provide dated study records or topic IDs.
+        preferred_study_days: Vec::new(),
+        quiz_accuracy,
+        learning_style: "unknown".to_string(),
+        topic_preferences: Vec::new(),
+    })
 }

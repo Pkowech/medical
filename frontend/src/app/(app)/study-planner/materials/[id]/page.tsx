@@ -5,11 +5,12 @@ import Image from 'next/image';
 import { useRouter, useParams } from 'next/navigation';
 import { Card, CardContent } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
-import { ArrowLeft, Bookmark, File, Share, Trash, Maximize2, Minimize2, Eye, Download, NotebookPen } from 'lucide-react';
+import { ArrowLeft, Bookmark, File, Share, Trash, Maximize2, Minimize2, Eye, Download, NotebookPen, Sparkles } from 'lucide-react';
 import materialService from '@/features/courses/services/materialService';
 import useMaterialProgressTracker from '@/features/learning-management/hooks/useMaterialProgressTracker';
 import { useCourseProgressStore } from '@/features/courses/hooks/useCourseProgressStore';
 import { NotesPanel, type NoteItem } from '@/features/courses/components/NotesPanel';
+import MaterialAiStudyDialog from '@/features/courses/components/MaterialAiStudyDialog';
 import PDFViewer from '@/shared/components/pdf/PDFViewer';
 import offlineSync from '@/features/learning-management/services/offlineProgressSync';
 import { isOfflineQueuedError } from '@/lib/core/offline/offlineQueuedError';
@@ -59,6 +60,7 @@ export default function MaterialViewPage() {
   const [pdfNumPages, setPdfNumPages] = useState<number | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [showAiStudy, setShowAiStudy] = useState(false);
   const [materialNotes, setMaterialNotes] = useState<NoteItem[]>([]);
   const [isLoadingNotes, setIsLoadingNotes] = useState(false);
   const [notesLoadError, setNotesLoadError] = useState('');
@@ -464,6 +466,19 @@ export default function MaterialViewPage() {
                   <NotebookPen className="h-4 w-4 sm:mr-2" />
                   <span className="sr-only sm:not-sr-only">Notes</span>
                 </Button>
+                {(pdfContent || localFile) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowAiStudy(true)}
+                    aria-label="Study this PDF with AI"
+                    className="h-8 w-8 shrink-0 rounded-lg p-0 sm:h-9 sm:w-auto sm:px-3"
+                  >
+                    <Sparkles className="h-4 w-4 sm:mr-2" />
+                    <span className="sr-only sm:not-sr-only">Study AI</span>
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={handleShare} aria-label="Share material" title="Share material" className="h-8 w-8 shrink-0 rounded-lg p-0 sm:h-9 sm:w-auto sm:px-3">
                   <Share className="h-4 w-4 sm:mr-2" />
                   <span className="sr-only sm:not-sr-only">Share</span>
@@ -577,6 +592,17 @@ export default function MaterialViewPage() {
             onSaveNoteApi={material.topicId ? saveMaterialNote : undefined}
           />
         </div>
+      )}
+
+      {material && (
+        <MaterialAiStudyDialog
+          open={showAiStudy}
+          onOpenChange={setShowAiStudy}
+          materialId={material.id}
+          title={material.title}
+          pdfBytes={pdfContent}
+          localFile={localFile}
+        />
       )}
 
       <Dialog open={showDeleteConfirm} onOpenChange={open => !isDeleting && setShowDeleteConfirm(open)}>

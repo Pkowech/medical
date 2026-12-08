@@ -21,6 +21,7 @@ import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MaterialsService } from '../services/materials.service';
+import { MaterialStudyAiService } from '../services/material-study-ai.service';
 import { MaterialType, User as PrismaUser, File } from '@prisma/client';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RequireRole } from '#modules/auth/decorators/require-role.decorator';
@@ -47,6 +48,7 @@ export class MaterialsController {
   constructor(
     private readonly materialsService: MaterialsService,
     private readonly configService: ConfigService,
+    private readonly materialStudyAi: MaterialStudyAiService,
   ) {}
 
   @Post('upload')
@@ -775,6 +777,46 @@ export class MaterialsController {
   @ApiOperation({ summary: 'Get material by ID' })
   async findOne(@Param('id') id: string, @GetUser() user: PrismaUser) {
     return this.materialsService.findOne(id, user.id);
+  }
+
+  @Post(':id/study/index')
+  @ApiOperation({ summary: 'Index extracted PDF pages for study tools' })
+  async indexStudyPdf(
+    @Param('id') id: string,
+    @GetUser() user: PrismaUser,
+    @Body('pages') pages: string[],
+  ) {
+    return this.materialStudyAi.indexPdf(id, user.id, pages);
+  }
+
+  @Get(':id/study/search')
+  @ApiOperation({ summary: 'Search indexed PDF study notes' })
+  async searchStudyPdf(
+    @Param('id') id: string,
+    @GetUser() user: PrismaUser,
+    @Query('q') query: string,
+  ) {
+    return this.materialStudyAi.search(id, user.id, query);
+  }
+
+  @Post(':id/study/ask')
+  @ApiOperation({ summary: 'Ask a cited question about an indexed PDF' })
+  async askStudyPdf(
+    @Param('id') id: string,
+    @GetUser() user: PrismaUser,
+    @Body('question') question: string,
+  ) {
+    return this.materialStudyAi.ask(id, user.id, question);
+  }
+
+  @Post(':id/study/quiz')
+  @ApiOperation({ summary: 'Generate a practice quiz from an indexed PDF' })
+  async generateStudyQuiz(
+    @Param('id') id: string,
+    @GetUser() user: PrismaUser,
+    @Body('count') count?: number,
+  ) {
+    return this.materialStudyAi.generateQuiz(id, user.id, count ?? 5);
   }
 
   @Get(':id/download')

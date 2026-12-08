@@ -225,8 +225,8 @@ export const StudyPreferencesPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="text-xs text-muted-foreground">These preferences help tailor recommendations.</p>
+          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 text-xs text-muted-foreground">These preferences help tailor recommendations.</p>
             <Button
               type="button"
               onClick={handleSave}

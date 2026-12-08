@@ -964,12 +964,18 @@ async fn analyze_study_patterns_handler(
         }
     };
 
-    let patterns =
-        crate::modules::analytics::engagement::learning_patterns::analyze_learning_patterns(
-            &study_df,
-            &quizzes_df,
-        );
-    HttpResponse::Ok().json(patterns)
+    match crate::modules::analytics::engagement::learning_patterns::analyze_learning_patterns(
+        &study_df,
+        &quizzes_df,
+    ) {
+        Ok(patterns) => HttpResponse::Ok().json(patterns),
+        Err(error) => {
+            eprintln!("Failed to analyze learning patterns: {error}");
+            HttpResponse::InternalServerError().json(serde_json::json!({
+                "error": "Failed to analyze learning patterns"
+            }))
+        }
+    }
 }
 
 #[cfg(feature = "ml")]

@@ -46,21 +46,8 @@ const navigationConfig: NavigationItem[] = [
   {
     id: 'practice',
     label: 'Practice',
+    href: '/assessment',
     icon: Brain,
-    children: [
-      {
-        id: 'quizzes',
-        label: 'Quizzes & Assessments',
-        href: '/assessment',
-        icon: Target,
-      },
-      {
-        id: 'flashcards',
-        label: 'Flashcards',
-        href: '/flashcards',
-        icon: Brain,
-      },
-    ],
   },
   {
     id: 'search',

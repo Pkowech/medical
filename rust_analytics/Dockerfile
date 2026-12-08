@@ -42,9 +42,10 @@ RUN --mount=type=bind,from=proto_context,source=/protos,target=/protos \
     --mount=type=cache,target=/usr/local/cargo/registry/ \
     SQLX_OFFLINE=true cargo build --features ml --locked --release || SQLX_OFFLINE=true cargo build --features ml --release && \
     # Strip the binary to reduce final image size
-    if command -v strip >/dev/null 2>&1; then strip ./target/release/$APP_NAME || true; fi && \
+    if command -v strip >/dev/null 2>&1; then strip ./target/release/$APP_NAME || true; strip ./target/release/train_model || true; fi && \
     # Copy to standard Linux binary directory
-    cp ./target/release/$APP_NAME /usr/local/bin/rust_analytics
+    cp ./target/release/$APP_NAME /usr/local/bin/rust_analytics && \
+    cp ./target/release/train_model /usr/local/bin/train_model
 
 ################################################################################
 # Stage 3: Runtime stage
@@ -74,8 +75,12 @@ RUN adduser \
     --uid "${UID}" \
     appuser
 
+RUN mkdir -p /var/lib/rust_analytics/models && \
+    chown -R appuser:appuser /var/lib/rust_analytics
+
 # 2. Copy binary to standard path AND create a symlink for legacy /bin/server fallbacks
 COPY --from=build /usr/local/bin/rust_analytics /usr/local/bin/rust_analytics
+COPY --from=build /usr/local/bin/train_model /usr/local/bin/train_model
 RUN ln -s /usr/local/bin/rust_analytics /bin/server
 
 USER appuser

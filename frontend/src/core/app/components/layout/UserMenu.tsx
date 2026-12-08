@@ -3,7 +3,7 @@
 import React, { useRef, useEffect } from 'react';
 import type { User as SharedUser } from '@/shared/types/authInterface';
 import Link from 'next/link';
-import { User, Settings, LogOut } from 'lucide-react';
+import { Settings, LogOut } from 'lucide-react';
 import { healthcareProfileLabel } from '@/shared/utils/healthcareProfile';
 
 interface UserMenuProps {
@@ -64,15 +64,6 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             </div>
 
             <div className="py-1">
-                <Link
-                    href="/profile"
-                    className="flex items-center px-4 py-2 text-sm text-muted-foreground dark:text-muted-foreground hover:bg-background dark:hover:bg-secondary transition-colors"
-                    onClick={() => setIsOpen(false)}
-                    role="menuitem"
-                >
-                    <User className="mr-3 h-4 w-4 text-muted-foreground" />
-                    Profile
-                </Link>
                 <Link
                     href="/settings"
                     className="flex items-center px-4 py-2 text-sm text-muted-foreground dark:text-muted-foreground hover:bg-background dark:hover:bg-secondary transition-colors"

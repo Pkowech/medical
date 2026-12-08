@@ -4,13 +4,25 @@ use linfa_linear::LinearRegression;
 use ndarray::Array1;
 use ndarray::Array2;
 use serde::{Deserialize, Serialize};
+use lru::LruCache;
+use once_cell::sync::Lazy;
+use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PerformanceModel {
     pub model_version: String,
     pub coefficients: Vec<f64>,
     pub intercept: f64,
+    #[serde(default)]
+    pub feature_means: Vec<f64>,
+    #[serde(default)]
+    pub feature_scales: Vec<f64>,
 }
+
+pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v2";
+
+static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, PerformanceModel)>>> =
+    Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(8).unwrap())));
 
 fn validate_training_data(
     training_data: &Array2<f64>,
@@ -42,13 +54,41 @@ pub fn train_performance_model(
     targets: &Array1<f64>,
 ) -> Result<PerformanceModel, String> {
     validate_training_data(training_data, targets)?;
-    let dataset = Dataset::new(training_data.clone(), targets.clone());
+    let feature_means: Vec<f64> = (0..training_data.ncols())
+        .map(|column| training_data.column(column).mean().unwrap_or(0.0))
+        .collect();
+    let feature_scales: Vec<f64> = (0..training_data.ncols())
+        .map(|column| {
+            let mean = feature_means[column];
+            let variance = training_data.column(column)
+                .iter().map(|value| (value - mean).powi(2)).sum::<f64>()
+                / training_data.nrows() as f64;
+            let scale = variance.sqrt();
+            if scale.is_finite() && scale > 1e-12 { scale } else { 1.0 }
+        })
+        .collect();
+    let normalized = Array2::from_shape_fn(training_data.raw_dim(), |(row, column)| {
+        (training_data[(row, column)] - feature_means[column]) / feature_scales[column]
+    });
+    let dataset = Dataset::new(normalized, targets.clone());
     match LinearRegression::new().fit(&dataset) {
-        Ok(fitted) => Ok(PerformanceModel {
-            model_version: "linfa-linear-v1".to_string(),
-            coefficients: fitted.params().to_vec(),
-            intercept: fitted.intercept(),
-        }),
+        Ok(fitted) => {
+            let model = PerformanceModel {
+                model_version: PERFORMANCE_MODEL_VERSION.to_string(),
+                coefficients: fitted.params().to_vec(),
+                intercept: fitted.intercept(),
+                feature_means,
+                feature_scales,
+            };
+            if !model.intercept.is_finite()
+                || model.coefficients.is_empty()
+                || model.coefficients.iter().any(|value| !value.is_finite())
+            {
+                obs_metrics::inc_linfa_failure();
+                return Err("Linfa training produced non-finite model parameters".to_string());
+            }
+            Ok(model)
+        }
         Err(error) => {
             obs_metrics::inc_linfa_failure();
             Err(format!("Linfa model training failed: {error}"))
@@ -61,13 +101,21 @@ pub fn predict_with_performance_model(
     model: &PerformanceModel,
     prediction_data: &Array2<f64>,
 ) -> Result<Array1<f64>, String> {
-    if model.model_version != "linfa-linear-v1"
+    let legacy = model.model_version == "linfa-linear-v1";
+    if (!legacy && model.model_version != PERFORMANCE_MODEL_VERSION)
         || model.coefficients.is_empty()
         || !model.intercept.is_finite()
         || model.coefficients.iter().any(|value| !value.is_finite())
     {
         obs_metrics::inc_linfa_failure();
         return Err("Unsupported or invalid Linfa model artifact".to_string());
+    }
+    if !legacy && (model.feature_means.len() != model.coefficients.len()
+        || model.feature_scales.len() != model.coefficients.len()
+        || model.feature_means.iter().any(|value| !value.is_finite())
+        || model.feature_scales.iter().any(|value| !value.is_finite() || *value <= 0.0))
+    {
+        return Err("Invalid Linfa feature scaling metadata".to_string());
     }
     if prediction_data.ncols() != model.coefficients.len()
         || prediction_data.iter().any(|value| !value.is_finite())
@@ -77,11 +125,15 @@ pub fn predict_with_performance_model(
             "Prediction features must be finite and match the trained feature count".to_string(),
         );
     }
+    let legacy = model.model_version == "linfa-linear-v1";
     let predictions = Array1::from_iter(prediction_data.rows().into_iter().map(|row| {
-        row.iter()
+        row.iter().enumerate()
             .zip(&model.coefficients)
-            .fold(model.intercept, |sum, (feature, weight)| {
-                sum + feature * weight
+            .fold(model.intercept, |sum, ((index, feature), weight)| {
+                let normalized = if legacy { *feature } else {
+                    (feature - model.feature_means[index]) / model.feature_scales[index]
+                };
+                sum + normalized * weight
             })
     }));
     obs_metrics::inc_linfa_prediction();
@@ -95,15 +147,38 @@ pub fn save_performance_model(model: &PerformanceModel, path: &str) -> std::io::
 }
 
 pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
-    let contents = std::fs::read(path).map_err(|error| format!("Failed to read model: {error}"))?;
+    let path_buf = PathBuf::from(path);
+    let metadata = std::fs::metadata(&path_buf)
+        .map_err(|error| format!("Failed to inspect model artifact: {error}"))?;
+    let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    let file_len = metadata.len();
+    if let Ok(mut cache) = MODEL_CACHE.lock() {
+        if let Some((cached_modified, cached_len, model)) = cache.get(&path_buf) {
+            if *cached_modified == modified && *cached_len == file_len {
+                return Ok(model.clone());
+            }
+        }
+    }
+
+    let contents = std::fs::read(&path_buf).map_err(|error| format!("Failed to read model: {error}"))?;
     let model: PerformanceModel = serde_json::from_slice(&contents)
         .map_err(|error| format!("Invalid Linfa model artifact: {error}"))?;
-    if model.model_version != "linfa-linear-v1"
+    let legacy = model.model_version == "linfa-linear-v1";
+    if (!legacy && model.model_version != PERFORMANCE_MODEL_VERSION)
         || model.coefficients.is_empty()
         || !model.intercept.is_finite()
         || model.coefficients.iter().any(|value| !value.is_finite())
     {
         return Err("Unsupported or invalid Linfa model artifact".to_string());
+    }
+    if !legacy && (model.feature_means.len() != model.coefficients.len()
+        || model.feature_scales.len() != model.coefficients.len()
+        || model.feature_means.iter().any(|value| !value.is_finite())
+        || model.feature_scales.iter().any(|value| !value.is_finite() || *value <= 0.0)) {
+        return Err("Invalid Linfa feature scaling metadata".to_string());
+    }
+    if let Ok(mut cache) = MODEL_CACHE.lock() {
+        cache.put(path_buf, (modified, file_len, model.clone()));
     }
     Ok(model)
 }
@@ -144,5 +219,23 @@ mod tests {
         let prediction_data = array![[3.0, 4.0]];
 
         assert!(predict_performance(&training_data, &targets, &prediction_data).is_err());
+    }
+
+    #[test]
+    fn linfa_artifact_round_trips_and_rejects_wrong_feature_count() {
+        let path = std::env::temp_dir().join(format!("linfa-model-{}.json", uuid::Uuid::new_v4()));
+        let path_str = path.to_str().expect("temp path is UTF-8");
+        let x = array![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+        let y = Array1::from_vec(vec![0.1, 0.4, 0.6, 0.9]);
+        let trained = train_performance_model(&x, &y).expect("training data is valid");
+        save_performance_model(&trained, path_str).expect("save model");
+
+        let loaded = load_performance_model(path_str).expect("load model");
+        let prediction = predict_with_performance_model(&loaded, &array![[0.5, 0.5]])
+            .expect("predict with matching features");
+        assert!(prediction[0].is_finite());
+        assert!(predict_with_performance_model(&loaded, &array![[0.5]]).is_err());
+
+        std::fs::remove_file(path).expect("remove test artifact");
     }
 }

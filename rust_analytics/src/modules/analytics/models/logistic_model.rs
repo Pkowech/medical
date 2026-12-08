@@ -1,17 +1,33 @@
 #![allow(clippy::redundant_field_names)]
 
+use lru::LruCache;
+use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use std::{
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::Mutex,
+    time::SystemTime,
+};
 
-pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v1";
+pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v2";
+const LOGISTIC_MODEL_V1: &str = "logistic-regression-v1";
 
 /// Versioned artifact format so inference can reject incompatible model files.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedLogisticModel {
     pub model_version: String,
     pub feature_count: usize,
     pub weights: Vec<f32>,
     pub bias: f32,
+    #[serde(default)]
+    pub feature_means: Vec<f32>,
+    #[serde(default)]
+    pub feature_scales: Vec<f32>,
 }
+
+static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, SavedLogisticModel)>>> =
+    Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(256).unwrap())));
 
 /// Train a simple linear model (weights + bias) using batch gradient descent.
 /// - `inputs`: Vec of feature vectors (n_samples x n_features)
@@ -76,6 +92,44 @@ pub fn train_linear_model(
 
 /// Save a versioned logistic-regression artifact as JSON.
 pub fn save_model(path: &str, weights: &[f32], bias: f32) -> std::io::Result<()> {
+    save_model_artifact(path, LOGISTIC_MODEL_V1, weights, bias, &[], &[])
+}
+
+pub fn save_model_with_scaling(
+    path: &str,
+    weights: &[f32],
+    bias: f32,
+    feature_means: &[f32],
+    feature_scales: &[f32],
+) -> std::io::Result<()> {
+    if feature_means.len() != weights.len()
+        || feature_scales.len() != weights.len()
+        || feature_scales.iter().any(|scale| !scale.is_finite() || *scale <= 0.0)
+        || feature_means.iter().any(|mean| !mean.is_finite())
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Feature normalization must provide one finite mean and positive scale per weight",
+        ));
+    }
+    save_model_artifact(
+        path,
+        LOGISTIC_MODEL_VERSION,
+        weights,
+        bias,
+        feature_means,
+        feature_scales,
+    )
+}
+
+fn save_model_artifact(
+    path: &str,
+    model_version: &str,
+    weights: &[f32],
+    bias: f32,
+    feature_means: &[f32],
+    feature_scales: &[f32],
+) -> std::io::Result<()> {
     use std::fs;
     if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
         return Err(std::io::Error::new(
@@ -84,10 +138,12 @@ pub fn save_model(path: &str, weights: &[f32], bias: f32) -> std::io::Result<()>
         ));
     }
     let artifact = SavedLogisticModel {
-        model_version: LOGISTIC_MODEL_VERSION.to_string(),
+        model_version: model_version.to_string(),
         feature_count: weights.len(),
         weights: weights.to_vec(),
         bias,
+        feature_means: feature_means.to_vec(),
+        feature_scales: feature_scales.to_vec(),
     };
     let contents = serde_json::to_vec_pretty(&artifact)
         .map_err(|error| std::io::Error::other(format!("Failed to encode model: {error}")))?;
@@ -97,40 +153,75 @@ pub fn save_model(path: &str, weights: &[f32], bias: f32) -> std::io::Result<()>
 /// Load a versioned JSON artifact, with read support for existing two-line files.
 pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     use std::fs;
-    let data = fs::read_to_string(path).ok()?;
-    if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
-        if artifact.model_version != LOGISTIC_MODEL_VERSION
+    let path_buf = PathBuf::from(path);
+    let metadata = fs::metadata(&path_buf).ok()?;
+    let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    let file_len = metadata.len();
+    if let Ok(mut cache) = MODEL_CACHE.lock() {
+        if let Some((cached_modified, cached_len, artifact)) = cache.get(&path_buf) {
+            if *cached_modified == modified && *cached_len == file_len {
+                return Some(artifact.clone());
+            }
+        }
+    }
+
+    let data = fs::read_to_string(&path_buf).ok()?;
+    let artifact = if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
+        let supported_version = matches!(
+            artifact.model_version.as_str(),
+            LOGISTIC_MODEL_V1 | LOGISTIC_MODEL_VERSION
+        );
+        let scaling_valid = if artifact.model_version == LOGISTIC_MODEL_VERSION {
+            artifact.feature_means.len() == artifact.feature_count
+                && artifact.feature_scales.len() == artifact.feature_count
+                && artifact.feature_means.iter().all(|mean| mean.is_finite())
+                && artifact.feature_scales.iter().all(|scale| scale.is_finite() && *scale > 0.0)
+        } else {
+            artifact.feature_means.is_empty() && artifact.feature_scales.is_empty()
+        };
+        if !supported_version
             || artifact.feature_count != artifact.weights.len()
             || artifact.feature_count == 0
             || !artifact.bias.is_finite()
             || artifact.weights.iter().any(|weight| !weight.is_finite())
+            || !scaling_valid
         {
             return None;
         }
-        return Some(artifact);
-    }
+        artifact
+    } else {
+        // Backward compatibility for models saved before artifacts were versioned.
+        let mut lines = data.lines();
+        let bias: f32 = lines.next()?.trim().parse().ok()?;
+        let weights_line = lines.next()?;
+        if lines.next().is_some() {
+            return None;
+        }
+        let weights: Vec<f32> = weights_line
+            .split_whitespace()
+            .map(str::parse::<f32>)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
+            return None;
+        }
+        SavedLogisticModel {
+            model_version: "legacy-logistic-regression".to_string(),
+            feature_count: weights.len(),
+            weights,
+            bias,
+            feature_means: Vec::new(),
+            feature_scales: Vec::new(),
+        }
+    };
 
-    // Backward compatibility for models saved before artifacts were versioned.
-    let mut lines = data.lines();
-    let bias: f32 = lines.next()?.trim().parse().ok()?;
-    let weights_line = lines.next()?;
-    if lines.next().is_some() {
-        return None;
+    if let Ok(mut cache) = MODEL_CACHE.lock() {
+        cache.put(
+            path_buf,
+            (modified, file_len, artifact.clone()),
+        );
     }
-    let weights: Vec<f32> = weights_line
-        .split_whitespace()
-        .map(str::parse::<f32>)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
-        return None;
-    }
-    Some(SavedLogisticModel {
-        model_version: "legacy-logistic-regression".to_string(),
-        feature_count: weights.len(),
-        weights,
-        bias,
-    })
+    Some(artifact)
 }
 
 /// Compatibility helper for callers that only need parameters.
@@ -157,12 +248,18 @@ pub fn train_and_save(
 
 /// Predict with a trained model. Missing or incompatible models are explicit errors.
 pub fn predict_with_saved_model(input_data: Vec<f32>, path: &str) -> Result<Vec<f32>, String> {
+    let artifact = load_model_artifact(path)
+        .ok_or_else(|| format!("No compatible trained model is available at {path}"))?;
+    predict_with_artifact(input_data, &artifact)
+}
+
+pub fn predict_with_artifact(
+    input_data: Vec<f32>,
+    artifact: &SavedLogisticModel,
+) -> Result<Vec<f32>, String> {
     if input_data.is_empty() || input_data.iter().any(|value| !value.is_finite()) {
         return Err("Prediction features must be non-empty and finite".to_string());
     }
-
-    let artifact = load_model_artifact(path)
-        .ok_or_else(|| format!("No compatible trained model is available at {path}"))?;
     if artifact.feature_count != input_data.len() {
         return Err(format!(
             "Model expects {} features but received {}",
@@ -170,13 +267,40 @@ pub fn predict_with_saved_model(input_data: Vec<f32>, path: &str) -> Result<Vec<
             input_data.len()
         ));
     }
-    let logit = input_data
-        .iter()
-        .zip(artifact.weights.iter())
-        .fold(artifact.bias, |sum, (feature, weight)| {
-            sum + feature * weight
-        });
-    Ok(vec![1.0 / (1.0 + (-logit).exp())])
+    // Keep the persisted artifact format stable while running inference through
+    // Burn's CPU tensor backend. The feature-count checks above guarantee the
+    // tensor dimensions agree with the registered model.
+    use burn::tensor::{Device, Tensor, TensorData};
+
+    let device = Device::flex();
+    let feature_count = input_data.len();
+    let input_values: Vec<f32> = if artifact.model_version == LOGISTIC_MODEL_VERSION {
+        input_data
+            .iter()
+            .zip(&artifact.feature_means)
+            .zip(&artifact.feature_scales)
+            .map(|((value, mean), scale)| (value - mean) / scale)
+            .collect()
+    } else {
+        input_data
+    };
+    let input = Tensor::<2>::from_data(
+        TensorData::new(input_values, [1, feature_count]),
+        &device,
+    );
+    let weights = Tensor::<2>::from_data(
+        TensorData::new(artifact.weights.clone(), [feature_count, 1]),
+        &device,
+    );
+    burn::tensor::activation::sigmoid(
+        input
+            .matmul(weights)
+            .add_scalar(artifact.bias),
+    )
+        .try_into_data()
+        .map_err(|error| format!("Burn inference failed: {error}"))?
+        .try_to_vec::<f32>()
+        .map_err(|error| format!("Failed to read Burn inference output: {error}"))
 }
 
 #[cfg(test)]
@@ -206,5 +330,19 @@ mod tests {
         )
         .is_none());
         assert!(train_linear_model(vec![vec![1.0], vec![2.0]], vec![0.0, 2.0], 10, 0.1).is_none());
+    }
+
+    #[test]
+    fn burn_inference_matches_saved_logistic_artifact() {
+        let path = std::env::temp_dir().join(format!("burn-inference-{}.mdl", uuid::Uuid::new_v4()));
+        let path_str = path.to_str().expect("temp path is UTF-8");
+        super::save_model(path_str, &[1.0, -1.0], 0.0).expect("save artifact");
+
+        let output = super::predict_with_saved_model(vec![2.0, 1.0], path_str)
+            .expect("Burn should infer from the artifact");
+        assert_eq!(output.len(), 1);
+        assert!((output[0] - 1.0 / (1.0 + (-1.0_f32).exp())).abs() < 1e-6);
+
+        std::fs::remove_file(path).expect("remove test artifact");
     }
 }

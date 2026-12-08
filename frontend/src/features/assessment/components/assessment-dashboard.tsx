@@ -291,13 +291,17 @@ export function AssessmentDashboard() {
   };
   if (isAdaptiveActive) {
     return (
-      <div className="mx-auto w-full max-w-screen-lg space-y-6 px-4 py-6 sm:px-6">
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" onClick={() => setIsAdaptiveActive(false)} className="gap-2">
+      <div className="mx-auto min-w-0 w-full max-w-screen-lg space-y-6 px-4 py-6 sm:px-6">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Button
+            variant="ghost"
+            onClick={() => setIsAdaptiveActive(false)}
+            className="min-h-11 w-full justify-start gap-2 whitespace-normal sm:w-auto sm:whitespace-nowrap"
+          >
             <RotateCcw className="h-4 w-4" />
             Back to Assessment Hub
           </Button>
-          <Badge className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center gap-1.5 py-1 px-3">
+          <Badge className="max-w-full whitespace-normal bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center gap-1.5 py-1 px-3">
             <Sparkles className="h-3.5 w-3.5" />
             Adaptive Diagnostic Session
           </Badge>
@@ -323,22 +327,22 @@ export function AssessmentDashboard() {
           </p>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Button asChild className="min-h-11 w-full justify-between">
+          <Button asChild className="min-h-11 w-full min-w-0 justify-between whitespace-normal">
             <Link href="#available-assessments">
-              <span className="inline-flex items-center gap-2">
-                <BookOpen aria-hidden="true" className="h-4 w-4" />
-                Browse course assessments
+              <span className="inline-flex min-w-0 items-center gap-2 text-left">
+                <BookOpen aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>Browse course assessments</span>
               </span>
-              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
           </Button>
-          <Button asChild variant="outline" className="min-h-11 w-full justify-between">
+          <Button asChild variant="outline" className="min-h-11 w-full min-w-0 justify-between whitespace-normal">
             <Link href="/past-papers">
-              <span className="inline-flex items-center gap-2">
-                <FileText aria-hidden="true" className="h-4 w-4" />
-                Browse past papers
+              <span className="inline-flex min-w-0 items-center gap-2 text-left">
+                <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <span>Browse past papers</span>
               </span>
-              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
           </Button>
         </div>
@@ -867,25 +871,25 @@ export function AssessmentDashboard() {
 
       {/* Featured Adaptive Assessment Callout */}
       <Card className="rounded-xl border-blue-500/20 bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent shadow-sm dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-transparent">
-        <CardContent className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-blue-600 text-white font-medium flex items-center gap-1">
+        <CardContent className="p-4 sm:p-6">
+          <div className="flex min-w-0 flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
+            <div className="min-w-0 max-w-2xl space-y-2">
+              <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <Badge className="max-w-full whitespace-normal bg-blue-600 text-white font-medium flex items-center gap-1">
                   <Sparkles className="h-3 w-3" />
                   Computerized Adaptive Testing (CAT)
                 </Badge>
-                <span className="text-xs text-muted-foreground">Item Response Theory Enabled</span>
+                <span className="min-w-0 text-xs text-muted-foreground">Item Response Theory Enabled</span>
               </div>
               <h2 className="text-xl font-bold text-foreground">AI-Powered Diagnostic Knowledge Evaluation</h2>
               <p className="text-sm text-muted-foreground">
                 Calibrates clinical item difficulty dynamically based on your accuracy and response confidence. Pinpoint prerequisite knowledge gaps before high-stakes exams.
               </p>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 gap-2 bg-blue-600 text-white shadow-sm hover:bg-blue-700">
-                <Brain className="h-4 w-4" />
-                Start Adaptive Diagnostic
+            <div className="flex w-full min-w-0 items-center gap-3 md:w-auto md:shrink-0">
+              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 w-full min-w-0 gap-2 whitespace-normal bg-blue-600 text-white shadow-sm hover:bg-blue-700 md:w-auto md:whitespace-nowrap">
+                <Brain className="h-4 w-4 shrink-0" />
+                <span className="min-w-0">Start Adaptive Diagnostic</span>
               </Button>
             </div>
           </div>
