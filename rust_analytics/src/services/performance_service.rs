@@ -744,9 +744,7 @@ impl PerformanceService {
             score = (score * (1.0 - weight) + linfa_score * weight).clamp(0.0, 1.0);
         }
 
-        Ok(Response::new(PredictPerformanceResponse {
-            score,
-        }))
+        Ok(Response::new(PredictPerformanceResponse { score }))
     }
 
     /// Use a pre-trained, offline Linfa artifact when one is explicitly
@@ -771,29 +769,32 @@ impl PerformanceService {
             return None;
         }
 
-        let model = match crate::modules::analytics::performance::prediction::load_performance_model(&path) {
-            Ok(model) => model,
-            Err(error) => {
-                tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");
-                crate::observability::metrics::inc_linfa_failure();
-                crate::observability::metrics::inc_linfa_fallback();
-                return None;
-            }
-        };
-        let features = match crate::modules::analytics::core::feature_extraction::extract_user_features(
-            user_id.to_string(),
-            &self.pool,
-        )
-        .await
-        {
-            Ok(features) => features,
-            Err(error) => {
-                tracing::warn!(%error, "Linfa features unavailable; using BKT/history prediction");
-                crate::observability::metrics::inc_linfa_failure();
-                crate::observability::metrics::inc_linfa_fallback();
-                return None;
-            }
-        };
+        let model =
+            match crate::modules::analytics::performance::prediction::load_performance_model(&path)
+            {
+                Ok(model) => model,
+                Err(error) => {
+                    tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");
+                    crate::observability::metrics::inc_linfa_failure();
+                    crate::observability::metrics::inc_linfa_fallback();
+                    return None;
+                }
+            };
+        let features =
+            match crate::modules::analytics::core::feature_extraction::extract_user_features(
+                user_id.to_string(),
+                &self.pool,
+            )
+            .await
+            {
+                Ok(features) => features,
+                Err(error) => {
+                    tracing::warn!(%error, "Linfa features unavailable; using BKT/history prediction");
+                    crate::observability::metrics::inc_linfa_failure();
+                    crate::observability::metrics::inc_linfa_fallback();
+                    return None;
+                }
+            };
         let values = vec![
             features.completed_materials as f64,
             features.average_score,
@@ -813,18 +814,18 @@ impl PerformanceService {
                 return None;
             }
         };
-        let predicted = match crate::modules::analytics::performance::prediction::predict_with_performance_model(
-            &model,
-            &input,
-        ) {
-            Ok(predicted) => predicted,
-            Err(error) => {
-                tracing::warn!(%error, "Linfa prediction failed; using BKT/history prediction");
-                crate::observability::metrics::inc_linfa_failure();
-                crate::observability::metrics::inc_linfa_fallback();
-                return None;
-            }
-        };
+        let predicted =
+            match crate::modules::analytics::performance::prediction::predict_with_performance_model(
+                &model, &input,
+            ) {
+                Ok(predicted) => predicted,
+                Err(error) => {
+                    tracing::warn!(%error, "Linfa prediction failed; using BKT/history prediction");
+                    crate::observability::metrics::inc_linfa_failure();
+                    crate::observability::metrics::inc_linfa_fallback();
+                    return None;
+                }
+            };
         let Some(score) = predicted.first().copied().filter(|score| score.is_finite()) else {
             crate::observability::metrics::inc_linfa_failure();
             crate::observability::metrics::inc_linfa_fallback();
@@ -907,14 +908,15 @@ impl PerformanceService {
         .map_err(|error| Status::internal(format!("Failed to resolve active model: {error}")))?
         .ok_or_else(|| Status::failed_precondition("No active trained model is registered"))?;
         let features_f32: Vec<f32> = if r.features.is_empty() {
-            let features = crate::modules::analytics::core::feature_extraction::extract_user_features(
-                user_id.to_string(),
-                &self.pool,
-            )
-            .await
-            .map_err(|error| {
-                Status::internal(format!("Failed to extract model features: {error}"))
-            })?;
+            let features =
+                crate::modules::analytics::core::feature_extraction::extract_user_features(
+                    user_id.to_string(),
+                    &self.pool,
+                )
+                .await
+                .map_err(|error| {
+                    Status::internal(format!("Failed to extract model features: {error}"))
+                })?;
             vec![
                 features.completed_materials as f32,
                 features.average_score as f32,

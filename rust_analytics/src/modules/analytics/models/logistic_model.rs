@@ -3,12 +3,7 @@
 use lru::LruCache;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
-use std::{
-    num::NonZeroUsize,
-    path::PathBuf,
-    sync::Mutex,
-    time::SystemTime,
-};
+use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
 pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v2";
 const LOGISTIC_MODEL_V1: &str = "logistic-regression-v1";
@@ -104,7 +99,9 @@ pub fn save_model_with_scaling(
 ) -> std::io::Result<()> {
     if feature_means.len() != weights.len()
         || feature_scales.len() != weights.len()
-        || feature_scales.iter().any(|scale| !scale.is_finite() || *scale <= 0.0)
+        || feature_scales
+            .iter()
+            .any(|scale| !scale.is_finite() || *scale <= 0.0)
         || feature_means.iter().any(|mean| !mean.is_finite())
     {
         return Err(std::io::Error::new(
@@ -175,7 +172,10 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
             artifact.feature_means.len() == artifact.feature_count
                 && artifact.feature_scales.len() == artifact.feature_count
                 && artifact.feature_means.iter().all(|mean| mean.is_finite())
-                && artifact.feature_scales.iter().all(|scale| scale.is_finite() && *scale > 0.0)
+                && artifact
+                    .feature_scales
+                    .iter()
+                    .all(|scale| scale.is_finite() && *scale > 0.0)
         } else {
             artifact.feature_means.is_empty() && artifact.feature_scales.is_empty()
         };
@@ -202,7 +202,10 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
             .map(str::parse::<f32>)
             .collect::<Result<_, _>>()
             .ok()?;
-        if weights.is_empty() || !bias.is_finite() || weights.iter().any(|weight| !weight.is_finite()) {
+        if weights.is_empty()
+            || !bias.is_finite()
+            || weights.iter().any(|weight| !weight.is_finite())
+        {
             return None;
         }
         SavedLogisticModel {
@@ -216,10 +219,7 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     };
 
     if let Ok(mut cache) = MODEL_CACHE.lock() {
-        cache.put(
-            path_buf,
-            (modified, file_len, artifact.clone()),
-        );
+        cache.put(path_buf, (modified, file_len, artifact.clone()));
     }
     Some(artifact)
 }
@@ -284,19 +284,12 @@ pub fn predict_with_artifact(
     } else {
         input_data
     };
-    let input = Tensor::<2>::from_data(
-        TensorData::new(input_values, [1, feature_count]),
-        &device,
-    );
+    let input = Tensor::<2>::from_data(TensorData::new(input_values, [1, feature_count]), &device);
     let weights = Tensor::<2>::from_data(
         TensorData::new(artifact.weights.clone(), [feature_count, 1]),
         &device,
     );
-    burn::tensor::activation::sigmoid(
-        input
-            .matmul(weights)
-            .add_scalar(artifact.bias),
-    )
+    burn::tensor::activation::sigmoid(input.matmul(weights).add_scalar(artifact.bias))
         .try_into_data()
         .map_err(|error| format!("Burn inference failed: {error}"))?
         .try_to_vec::<f32>()
@@ -334,7 +327,8 @@ mod tests {
 
     #[test]
     fn burn_inference_matches_saved_logistic_artifact() {
-        let path = std::env::temp_dir().join(format!("burn-inference-{}.mdl", uuid::Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("burn-inference-{}.mdl", uuid::Uuid::new_v4()));
         let path_str = path.to_str().expect("temp path is UTF-8");
         super::save_model(path_str, &[1.0, -1.0], 0.0).expect("save artifact");
 

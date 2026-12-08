@@ -287,14 +287,16 @@ mod inner {
                 user_summaries: result
                     .user_summaries
                     .into_iter()
-                    .map(|summary| crate::analytics_proto::UserAnalyticsBatchSummary {
-                        user_id: summary.user_id,
-                        average_quiz_score: summary.average_quiz_score,
-                        total_study_minutes: summary.total_study_minutes,
-                        progress_records: summary.progress_records,
-                        quiz_records: summary.quiz_records,
-                        study_days: summary.study_days,
-                    })
+                    .map(
+                        |summary| crate::analytics_proto::UserAnalyticsBatchSummary {
+                            user_id: summary.user_id,
+                            average_quiz_score: summary.average_quiz_score,
+                            total_study_minutes: summary.total_study_minutes,
+                            progress_records: summary.progress_records,
+                            quiz_records: summary.quiz_records,
+                            study_days: summary.study_days,
+                        },
+                    )
                     .collect(),
             }))
         }
@@ -659,10 +661,9 @@ mod contract_tests {
         };
 
         let bytes = response.encode_to_vec();
-        let decoded = crate::analytics_proto::ProcessAnalyticsForUsersResponse::decode(
-            bytes.as_slice(),
-        )
-        .expect("response follows generated protobuf schema");
+        let decoded =
+            crate::analytics_proto::ProcessAnalyticsForUsersResponse::decode(bytes.as_slice())
+                .expect("response follows generated protobuf schema");
         assert_eq!(decoded.processed_users, 1);
         assert_eq!(decoded.user_summaries[0].average_quiz_score, 87.5);
         assert_eq!(decoded.user_summaries[0].total_study_minutes, 42.0);

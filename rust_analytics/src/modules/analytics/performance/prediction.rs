@@ -1,11 +1,11 @@
 use crate::observability::metrics as obs_metrics;
 use linfa::prelude::*;
 use linfa_linear::LinearRegression;
+use lru::LruCache;
 use ndarray::Array1;
 use ndarray::Array2;
-use serde::{Deserialize, Serialize};
-use lru::LruCache;
 use once_cell::sync::Lazy;
+use serde::{Deserialize, Serialize};
 use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,11 +60,18 @@ pub fn train_performance_model(
     let feature_scales: Vec<f64> = (0..training_data.ncols())
         .map(|column| {
             let mean = feature_means[column];
-            let variance = training_data.column(column)
-                .iter().map(|value| (value - mean).powi(2)).sum::<f64>()
+            let variance = training_data
+                .column(column)
+                .iter()
+                .map(|value| (value - mean).powi(2))
+                .sum::<f64>()
                 / training_data.nrows() as f64;
             let scale = variance.sqrt();
-            if scale.is_finite() && scale > 1e-12 { scale } else { 1.0 }
+            if scale.is_finite() && scale > 1e-12 {
+                scale
+            } else {
+                1.0
+            }
         })
         .collect();
     let normalized = Array2::from_shape_fn(training_data.raw_dim(), |(row, column)| {
@@ -110,10 +117,14 @@ pub fn predict_with_performance_model(
         obs_metrics::inc_linfa_failure();
         return Err("Unsupported or invalid Linfa model artifact".to_string());
     }
-    if !legacy && (model.feature_means.len() != model.coefficients.len()
-        || model.feature_scales.len() != model.coefficients.len()
-        || model.feature_means.iter().any(|value| !value.is_finite())
-        || model.feature_scales.iter().any(|value| !value.is_finite() || *value <= 0.0))
+    if !legacy
+        && (model.feature_means.len() != model.coefficients.len()
+            || model.feature_scales.len() != model.coefficients.len()
+            || model.feature_means.iter().any(|value| !value.is_finite())
+            || model
+                .feature_scales
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0))
     {
         return Err("Invalid Linfa feature scaling metadata".to_string());
     }
@@ -127,14 +138,17 @@ pub fn predict_with_performance_model(
     }
     let legacy = model.model_version == "linfa-linear-v1";
     let predictions = Array1::from_iter(prediction_data.rows().into_iter().map(|row| {
-        row.iter().enumerate()
-            .zip(&model.coefficients)
-            .fold(model.intercept, |sum, ((index, feature), weight)| {
-                let normalized = if legacy { *feature } else {
+        row.iter().enumerate().zip(&model.coefficients).fold(
+            model.intercept,
+            |sum, ((index, feature), weight)| {
+                let normalized = if legacy {
+                    *feature
+                } else {
                     (feature - model.feature_means[index]) / model.feature_scales[index]
                 };
                 sum + normalized * weight
-            })
+            },
+        )
     }));
     obs_metrics::inc_linfa_prediction();
     Ok(predictions)
@@ -160,7 +174,8 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
         }
     }
 
-    let contents = std::fs::read(&path_buf).map_err(|error| format!("Failed to read model: {error}"))?;
+    let contents =
+        std::fs::read(&path_buf).map_err(|error| format!("Failed to read model: {error}"))?;
     let model: PerformanceModel = serde_json::from_slice(&contents)
         .map_err(|error| format!("Invalid Linfa model artifact: {error}"))?;
     let legacy = model.model_version == "linfa-linear-v1";
@@ -171,10 +186,15 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     {
         return Err("Unsupported or invalid Linfa model artifact".to_string());
     }
-    if !legacy && (model.feature_means.len() != model.coefficients.len()
-        || model.feature_scales.len() != model.coefficients.len()
-        || model.feature_means.iter().any(|value| !value.is_finite())
-        || model.feature_scales.iter().any(|value| !value.is_finite() || *value <= 0.0)) {
+    if !legacy
+        && (model.feature_means.len() != model.coefficients.len()
+            || model.feature_scales.len() != model.coefficients.len()
+            || model.feature_means.iter().any(|value| !value.is_finite())
+            || model
+                .feature_scales
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0))
+    {
         return Err("Invalid Linfa feature scaling metadata".to_string());
     }
     if let Ok(mut cache) = MODEL_CACHE.lock() {

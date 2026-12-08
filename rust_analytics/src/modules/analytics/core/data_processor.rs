@@ -25,6 +25,9 @@ pub async fn get_user_data(
     pool: &Pool<Postgres>,
     user_id: &str,
 ) -> Result<(DataFrame, DataFrame, DataFrame), String> {
+    let user_id = uuid::Uuid::parse_str(user_id)
+        .map_err(|_| "Analytics user_id must be a UUID".to_string())?;
+    let user_id = user_id.to_string();
     let progress_data = sqlx::query_as::<_, UserProgress>(
         "SELECT COALESCE(course_id, '') AS course_id,
                 COALESCE(unit_id, '') AS unit_id,
@@ -32,7 +35,7 @@ pub async fn get_user_data(
          FROM topic_progress
          WHERE user_id = $1",
     )
-    .bind(user_id)
+    .bind(&user_id)
     .fetch_all(pool)
     .await
     .map_err(|error| format!("Failed to load progress rows: {error}"))?;
@@ -44,7 +47,7 @@ pub async fn get_user_data(
          WHERE user_id = $1 AND completed_at IS NOT NULL
          GROUP BY quiz_id",
     )
-    .bind(user_id)
+    .bind(&user_id)
     .fetch_all(pool)
     .await
     .map_err(|error| format!("Failed to load quiz rows: {error}"))?;
@@ -58,7 +61,7 @@ pub async fn get_user_data(
            AND duration >= 0
          GROUP BY start_time::date",
     )
-    .bind(user_id)
+    .bind(&user_id)
     .fetch_all(pool)
     .await
     .map_err(|error| format!("Failed to load study-time rows: {error}"))?;
@@ -138,24 +141,63 @@ pub fn calculate_improvement_rate(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn rejects_invalid_user_uuid_before_running_queries() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:postgres@127.0.0.1:1/unused")
+            .expect("lazy pool accepts a syntactically valid URL");
+        let error = get_user_data(&pool, "not-a-uuid")
+            .await
+            .expect_err("malformed UUID is rejected before DB access");
+        assert!(error.contains("must be a UUID"));
+    }
+
     #[test]
     fn summarizes_independent_frames_without_a_join_key() {
-        let progress = df!("course_id" => &["course-a"], "unit_id" => &["unit-a"], "progress" => &[75.0])
-            .expect("valid progress frame");
+        let progress =
+            df!("course_id" => &["course-a"], "unit_id" => &["unit-a"], "progress" => &[75.0])
+                .expect("valid progress frame");
         let quizzes = df!("quiz_id" => &["quiz-a", "quiz-b"], "score" => &[80.0, 100.0], "attempts" => &[1_i64, 2_i64])
             .expect("valid quiz frame");
         let study = df!("date" => &[chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()], "minutes" => &[30.0_f64])
             .expect("valid study frame");
 
         let metrics = process_user_data(&progress, &quizzes, &study).expect("valid summary");
-        assert_eq!(metrics.column("avg_quiz_score").unwrap().f64().unwrap().get(0), Some(90.0));
-        assert_eq!(metrics.column("total_study_minutes").unwrap().f64().unwrap().get(0), Some(30.0));
-        assert_eq!(metrics.column("num_progress_records").unwrap().f64().unwrap().get(0), Some(1.0));
+        assert_eq!(
+            metrics
+                .column("avg_quiz_score")
+                .unwrap()
+                .f64()
+                .unwrap()
+                .get(0),
+            Some(90.0)
+        );
+        assert_eq!(
+            metrics
+                .column("total_study_minutes")
+                .unwrap()
+                .f64()
+                .unwrap()
+                .get(0),
+            Some(30.0)
+        );
+        assert_eq!(
+            metrics
+                .column("num_progress_records")
+                .unwrap()
+                .f64()
+                .unwrap()
+                .get(0),
+            Some(1.0)
+        );
     }
 
     #[test]
     fn improvement_rate_uses_polars_window_means() {
-        assert_eq!(calculate_improvement_rate(&[80.0, 100.0], &[40.0, 60.0]).unwrap(), 40.0);
+        assert_eq!(
+            calculate_improvement_rate(&[80.0, 100.0], &[40.0, 60.0]).unwrap(),
+            40.0
+        );
         assert_eq!(calculate_improvement_rate(&[50.0], &[]).unwrap(), 0.0);
     }
 }

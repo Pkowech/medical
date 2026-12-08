@@ -83,6 +83,105 @@ def test_rust_analytics_grpc_health_reports_ready():
 
 @pytest.mark.integration
 @pytest.mark.grpc
+def test_rust_analytics_polars_batch_returns_user_summary():
+    """Read-only integration check for the database-backed Polars gRPC path."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_TEST_USER_ID")
+    grpc = pytest.importorskip("grpc")
+    try:
+        import analytics_pb2
+        import analytics_pb2_grpc
+    except (ImportError, RuntimeError) as error:
+        pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.ProcessAnalyticsForUsers(
+            analytics_pb2.ProcessAnalyticsForUsersRequest(user_ids=[user_id, user_id]),
+            metadata=(("x-api-key", api_key),),
+            timeout=30,
+        )
+        assert response.success
+        assert response.processed_users == 1
+        assert len(response.user_summaries) == 1
+        summary = response.user_summaries[0]
+        assert summary.user_id == user_id
+        assert summary.average_quiz_score >= 0
+        assert summary.total_study_minutes >= 0
+        assert summary.progress_records >= 0
+        assert summary.quiz_records >= 0
+        assert summary.study_days >= 0
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+@pytest.mark.parametrize(
+    "user_ids",
+    [
+        ["not-a-uuid"],
+        [f"00000000-0000-0000-0000-{index:012d}" for index in range(501)],
+    ],
+    ids=["malformed-user-id", "batch-over-limit"],
+)
+def test_rust_analytics_polars_batch_rejects_invalid_requests(user_ids):
+    """Validation failures must be gRPC INVALID_ARGUMENT without database access."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    grpc = pytest.importorskip("grpc")
+    try:
+        import analytics_pb2
+        import analytics_pb2_grpc
+    except (ImportError, RuntimeError) as error:
+        pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        with pytest.raises(grpc.RpcError) as error:
+            stub.ProcessAnalyticsForUsers(
+                analytics_pb2.ProcessAnalyticsForUsersRequest(user_ids=user_ids),
+                metadata=(("x-api-key", api_key),),
+                timeout=10,
+            )
+        assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+def test_rust_analytics_burn_rpc_runs_registered_artifact():
+    """End-to-end Burn test; fixture user must have an active logistic artifact."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_BURN_TEST_USER_ID")
+    grpc = pytest.importorskip("grpc")
+    try:
+        import analytics_pb2
+        import analytics_pb2_grpc
+    except (ImportError, RuntimeError) as error:
+        pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.PredictBurnModel(
+            analytics_pb2.PredictBurnRequest(user_id=user_id),
+            metadata=(("x-api-key", api_key),),
+            timeout=30,
+        )
+        assert 0.0 <= response.retention_score <= 1.0
+        assert response.model_version
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
 def test_rust_analytics_cannot_update_authoritative_quiz_attempts():
     target = _rust_grpc_target()
     api_key = _required_env("RUST_ANALYTICS_API_KEY")

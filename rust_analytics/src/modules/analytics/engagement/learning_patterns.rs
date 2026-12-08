@@ -16,9 +16,7 @@ pub fn analyze_learning_patterns(
     study_df: &DataFrame,
     quizzes_df: &DataFrame,
 ) -> Result<LearningPatterns, PolarsError> {
-    let minutes = study_df
-        .column("minutes")?
-        .cast(&DataType::Float64)?;
+    let minutes = study_df.column("minutes")?.cast(&DataType::Float64)?;
     let minutes = minutes.f64()?;
     let avg_study_time = minutes.mean().unwrap_or(0.0);
     let consistency = if minutes.len() > 1 {
@@ -27,9 +25,7 @@ pub fn analyze_learning_patterns(
         0.0
     };
 
-    let quiz_scores = quizzes_df
-        .column("score")?
-        .cast(&DataType::Float64)?;
+    let quiz_scores = quizzes_df.column("score")?.cast(&DataType::Float64)?;
     let quiz_accuracy = quiz_scores.f64()?.mean().unwrap_or(0.0);
 
     Ok(LearningPatterns {

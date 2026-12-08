@@ -752,11 +752,14 @@ impl LearningService {
             .take(5)
             .map(|metric| metric.value)
             .collect();
-        let improvement_rate = crate::modules::analytics::core::data_processor::calculate_improvement_rate(
-            &recent_scores,
-            &previous_scores,
-        )
-        .map_err(|error| Status::internal(format!("Could not aggregate performance trends: {error}")))?;
+        let improvement_rate =
+            crate::modules::analytics::core::data_processor::calculate_improvement_rate(
+                &recent_scores,
+                &previous_scores,
+            )
+            .map_err(|error| {
+                Status::internal(format!("Could not aggregate performance trends: {error}"))
+            })?;
 
         let activity_dates: Vec<NaiveDate> = sqlx::query_scalar(
             "SELECT DISTINCT created_at::date AS activity_date

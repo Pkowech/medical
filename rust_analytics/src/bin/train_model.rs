@@ -110,7 +110,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .collect();
     let (weights, bias) =
         rust_analytics::modules::analytics::models::logistic_model::train_linear_model(
-            train_x, train_y.clone(), 2000, 0.05,
+            train_x,
+            train_y.clone(),
+            2000,
+            0.05,
         )
         .ok_or("Model training rejected the dataset")?;
 
@@ -266,7 +269,11 @@ fn fit_scaler(rows: &[Vec<f32>]) -> (Vec<f32>, Vec<f32>) {
                 .sum::<f64>()
                 / rows.len() as f64;
             let scale = variance.sqrt();
-            if scale.is_finite() && scale > 1e-6 { scale as f32 } else { 1.0 }
+            if scale.is_finite() && scale > 1e-6 {
+                scale as f32
+            } else {
+                1.0
+            }
         })
         .collect();
     (means.into_iter().map(|mean| mean as f32).collect(), scales)
@@ -302,12 +309,23 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     let mut targets = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         if row.len() != FEATURE_COUNT + 1 {
-            return Err(format!("row {} must contain {FEATURE_COUNT} features and one target", index + 1).into());
+            return Err(format!(
+                "row {} must contain {FEATURE_COUNT} features and one target",
+                index + 1
+            )
+            .into());
         }
-        let values = row.iter().map(str::parse::<f64>).collect::<Result<Vec<_>, _>>()?;
+        let values = row
+            .iter()
+            .map(str::parse::<f64>)
+            .collect::<Result<Vec<_>, _>>()?;
         let target = values[FEATURE_COUNT];
         if values.iter().any(|value| !value.is_finite()) || !(0.0..=1.0).contains(&target) {
-            return Err(format!("row {} contains non-finite values or a target outside [0, 1]", index + 1).into());
+            return Err(format!(
+                "row {} contains non-finite values or a target outside [0, 1]",
+                index + 1
+            )
+            .into());
         }
         x_rows.push(values[..FEATURE_COUNT].to_vec());
         targets.push(target);
@@ -319,18 +337,25 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     let (validation_indices, training_indices) = indices.split_at(validation_count);
     let training_x = Array2::from_shape_vec(
         (training_indices.len(), FEATURE_COUNT),
-        training_indices.iter().flat_map(|&i| x_rows[i].iter().copied()).collect(),
+        training_indices
+            .iter()
+            .flat_map(|&i| x_rows[i].iter().copied())
+            .collect(),
     )?;
     let training_y = Array1::from_iter(training_indices.iter().map(|&i| targets[i]));
-    let model = rust_analytics::modules::analytics::performance::prediction::train_performance_model(
-        &training_x,
-        &training_y,
-    )
-    .map_err(std::io::Error::other)?;
+    let model =
+        rust_analytics::modules::analytics::performance::prediction::train_performance_model(
+            &training_x,
+            &training_y,
+        )
+        .map_err(std::io::Error::other)?;
 
     let validation_x = Array2::from_shape_vec(
         (validation_indices.len(), FEATURE_COUNT),
-        validation_indices.iter().flat_map(|&i| x_rows[i].iter().copied()).collect(),
+        validation_indices
+            .iter()
+            .flat_map(|&i| x_rows[i].iter().copied())
+            .collect(),
     )?;
     let validation_y: Vec<f64> = validation_indices.iter().map(|&i| targets[i]).collect();
     let predictions = rust_analytics::modules::analytics::performance::prediction::predict_with_performance_model(
@@ -338,13 +363,18 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         &validation_x,
     )
     .map_err(std::io::Error::other)?;
-    let model_mae = predictions.iter().zip(&validation_y)
+    let model_mae = predictions
+        .iter()
+        .zip(&validation_y)
         .map(|(prediction, target)| (prediction - target).abs())
-        .sum::<f64>() / validation_y.len() as f64;
+        .sum::<f64>()
+        / validation_y.len() as f64;
     let baseline = training_y.sum() / training_y.len() as f64;
-    let baseline_mae = validation_y.iter()
+    let baseline_mae = validation_y
+        .iter()
         .map(|target| (baseline - target).abs())
-        .sum::<f64>() / validation_y.len() as f64;
+        .sum::<f64>()
+        / validation_y.len() as f64;
     if !model_mae.is_finite() || !baseline_mae.is_finite() || model_mae >= baseline_mae {
         return Err(format!("Linfa candidate MAE {model_mae:.4} did not beat baseline {baseline_mae:.4}; artifact not promoted").into());
     }
@@ -374,7 +404,10 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     let metadata_tmp = artifact.with_extension("metadata.json.tmp");
     fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
     fs::rename(metadata_tmp, metadata_path)?;
-    println!("Promoted Linfa artifact to {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})", artifact.display());
+    println!(
+        "Promoted Linfa artifact to {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
+        artifact.display()
+    );
     Ok(())
 }
 
