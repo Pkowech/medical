@@ -409,6 +409,13 @@ export const MaterialPreviewModal = ({
     const trackingKey = `${studySessionId ?? ''}:${material.id}`;
     if (trackedViewKeyRef.current === trackingKey) return;
     trackedViewKeyRef.current = trackingKey;
+    if (userId && topicId) {
+      void offlineService
+        .markOfflineMaterialOpened(userId, topicId, material.id)
+        .catch(error => {
+          console.warn('[OfflineCache] Could not record the material open:', error);
+        });
+    }
     void trackAction(
       XAPI_VERBS.EXPERIENCED,
       {

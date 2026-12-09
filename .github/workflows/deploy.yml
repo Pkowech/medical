@@ -289,6 +289,23 @@ jobs:
             fi
           done
 
+      - name: Verify persistent model disk
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID_RUST }}
+        run: |
+          disks=$(curl --fail-with-body --silent --show-error --get \
+            "https://api.render.com/v1/disks" \
+            --data-urlencode "serviceId=${RENDER_SERVICE_ID}" \
+            --data-urlencode "limit=100" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json")
+          if ! echo "$disks" | jq -e --arg service "$RENDER_SERVICE_ID" \
+            'any(.[]; .disk.serviceId == $service and .disk.mountPath == "/var/lib/rust_analytics/models")' >/dev/null; then
+            echo "::error::Attach a persistent Render disk at /var/lib/rust_analytics/models to the Rust Analytics service before deploying."
+            exit 1
+          fi
+
       - name: Update image
         env:
           IMAGE: ${{ needs.build-rust.outputs.image }}

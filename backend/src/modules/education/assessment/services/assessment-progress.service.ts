@@ -1,5 +1,4 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   PrismaService,
   AnyPrisma,
@@ -7,6 +6,7 @@ import {
 import { AssessmentProgressDto } from '../../../../common/dto/assessment.dto';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
 // Local type for assessment progress used by this service
 type AssessmentProgress = {
   userId: string;
@@ -64,7 +64,6 @@ export class AssessmentProgressService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
-    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   @ApiOperation({ summary: 'Update user progress for an assessment' })
@@ -95,6 +94,7 @@ export class AssessmentProgressService {
     const attempts = await this.prisma.quizAttempt.findMany({
       where: { userId, quizId: assessmentId },
       select: {
+        id: true,
         startedAt: true,
         completedAt: true,
         timeTaken: true,
@@ -165,25 +165,34 @@ export class AssessmentProgressService {
             : latest,
       );
       const score = latestCompletedAttempt.percentage;
-      this.eventEmitter.emit('assessment.completed', {
-        userId,
-        assessmentId,
-        courseId: quiz.unit?.courseId,
-        topicId: quiz.topicId ?? undefined,
+      const attemptData = {
+        sourceId: latestCompletedAttempt.id,
         score,
         maxScore: 100,
-        timestamp,
-        attemptData: {
-          score,
-          maxScore: 100,
-          passed: latestCompletedAttempt.isPassed,
-          progressPercentage: result.completionPercentage,
-          timeSpentMinutes: Math.ceil(
-            (latestCompletedAttempt.timeTaken ?? 0) / 60,
-          ),
-          timestamp: timestamp.toISOString(),
-        },
-      });
+        passed: latestCompletedAttempt.isPassed,
+        progressPercentage: result.completionPercentage,
+        timeSpentMinutes: Math.ceil(
+          (latestCompletedAttempt.timeTaken ?? 0) / 60,
+        ),
+        timestamp: timestamp.toISOString(),
+      };
+      await this.prisma.$transaction((transaction) =>
+        writeApplicationOutboxEvent(transaction, {
+          eventType: 'assessment.completed',
+          aggregateId: `${userId}:${assessmentId}`,
+          dedupeKey: `assessment.completed:${latestCompletedAttempt.id}`,
+          payload: {
+            userId,
+            assessmentId,
+            courseId: quiz.unit?.courseId,
+            topicId: quiz.topicId ?? undefined,
+            score,
+            maxScore: 100,
+            timestamp: timestamp.toISOString(),
+            attemptData,
+          },
+        }),
+      );
     }
 
     return this.hideUnavailableResults(result, quiz.showResults);

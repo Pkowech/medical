@@ -2,6 +2,8 @@ import {
   initDB,
   LocalFileMetadata,
   OfflinePracticeAttempt,
+  OfflineFileAccess,
+  OfflineDirectoryHandle,
   OfflineStudySession,
   OfflineQuizQuestion,
   OfflineTopicBundle,
@@ -55,7 +57,9 @@ class OfflineService {
   async cacheTopicBundle(input: {
     userId: string;
     courseId: string;
+    courseTitle?: string;
     unitId: string;
+    unitTitle?: string;
     topicId: string;
     title: string;
     description?: string;
@@ -89,6 +93,19 @@ class OfflineService {
       cachedAt: now,
     }));
     const materialRecords = new Map(newMaterials.map(material => [material.materialId, material]));
+    for (const [materialId, material] of materialRecords) {
+      const previous = await db.get(
+        'offlineTopicMaterials',
+        this.materialId(input.userId, input.topicId, materialId),
+      );
+      if (previous) {
+        materialRecords.set(materialId, {
+          ...material,
+          lastOpenedAt: previous.lastOpenedAt,
+          openCount: previous.openCount,
+        });
+      }
+    }
     if (input.cacheMode === 'session' && existing?.cacheMode === 'session') {
       for (const materialId of existing.materialIds) {
         if (materialRecords.has(materialId)) continue;
@@ -111,7 +128,9 @@ class OfflineService {
       id: bundleId,
       userId: input.userId,
       courseId: input.courseId,
+      courseTitle: input.courseTitle ?? existing?.courseTitle,
       unitId: input.unitId,
+      unitTitle: input.unitTitle ?? existing?.unitTitle,
       topicId: input.topicId,
       title: input.title,
       description: input.description,
@@ -126,6 +145,8 @@ class OfflineService {
         new Blob([JSON.stringify(questions)]).size,
       contentRevision: input.contentRevision,
       stale: false,
+      lastOpenedAt: existing?.lastOpenedAt,
+      openedMaterialIds: existing?.openedMaterialIds,
     };
     const tx = db.transaction(
       ['offlineTopics', 'offlineTopicMaterials', 'offlineTopicQuizzes'],
@@ -210,11 +231,63 @@ class OfflineService {
     return db.get('offlineTopicMaterials', this.materialId(userId, topicId, materialId));
   }
 
+  async markOfflineMaterialOpened(
+    userId: string,
+    topicId: string,
+    materialId: string,
+  ): Promise<void> {
+    const db = await this.initialize();
+    const bundleId = this.topicBundleId(userId, topicId);
+    const materialKey = this.materialId(userId, topicId, materialId);
+    const [bundle, material] = await Promise.all([
+      db.get('offlineTopics', bundleId),
+      db.get('offlineTopicMaterials', materialKey),
+    ]);
+    if (!bundle) return;
+    const now = Date.now();
+    const tx = db.transaction(['offlineTopics', 'offlineTopicMaterials'], 'readwrite');
+    if (material) {
+      await tx.objectStore('offlineTopicMaterials').put({
+        ...material,
+        lastOpenedAt: now,
+        openCount: (material.openCount ?? 0) + 1,
+      });
+    }
+    await tx.objectStore('offlineTopics').put({
+      ...bundle,
+      lastOpenedAt: now,
+      openedMaterialIds: [...new Set([...(bundle.openedMaterialIds ?? []), materialId])],
+    });
+    await tx.done;
+  }
+
   async getOfflineTopicQuiz(userId: string, topicId: string): Promise<OfflineTopicQuiz | undefined> {
     const bundle = await this.getOfflineTopicBundle(userId, topicId);
     if (!bundle) return undefined;
     const db = await this.initialize();
     return db.get('offlineTopicQuizzes', this.topicBundleId(userId, topicId));
+  }
+
+  async saveOfflineFileAccess(
+    userId: string,
+    directory: OfflineDirectoryHandle,
+  ): Promise<void> {
+    const db = await this.initialize();
+    await db.put('offlineFileAccess', {
+      userId,
+      directory,
+      updatedAt: Date.now(),
+    });
+  }
+
+  async getOfflineFileAccess(userId: string): Promise<OfflineFileAccess | undefined> {
+    const db = await this.initialize();
+    return db.get('offlineFileAccess', userId);
+  }
+
+  async removeOfflineFileAccess(userId: string): Promise<void> {
+    const db = await this.initialize();
+    await db.delete('offlineFileAccess', userId);
   }
 
   async removeOfflineTopic(userId: string, topicId: string): Promise<void> {
@@ -322,6 +395,7 @@ class OfflineService {
       'offlineTopicQuizzes',
       'offlinePracticeAttempts',
       'offlineStudySessions',
+      'offlineFileAccess',
     ] as const;
     const tx = db.transaction([...userStores, 'syncQueue'], 'readwrite');
     for (const storeName of userStores) {

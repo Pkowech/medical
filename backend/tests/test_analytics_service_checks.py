@@ -170,7 +170,35 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
         response = stub.PredictBurnModel(
-            analytics_pb2.PredictBurnRequest(user_id=user_id),
+            analytics_pb2.PredictBurnRequest(user_id=user_id, features=[0.0] * 8),
+            metadata=(("x-api-key", api_key),),
+            timeout=30,
+        )
+        assert 0.0 <= response.retention_score <= 1.0
+        assert response.model_version
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+def test_rust_analytics_burn_uses_volume_manifest_without_registry_row():
+    """The model-volume pointer must survive a missing active DB row."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID")
+    grpc = pytest.importorskip("grpc")
+    try:
+        import analytics_pb2
+        import analytics_pb2_grpc
+    except (ImportError, RuntimeError) as error:
+        pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.PredictBurnModel(
+            analytics_pb2.PredictBurnRequest(user_id=user_id, features=[0.0] * 8),
             metadata=(("x-api-key", api_key),),
             timeout=30,
         )

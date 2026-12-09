@@ -8,7 +8,7 @@
   },
   "scripts": {
     "postinstall": "npm run setup:pdfjs",
-    "dev": "npm run setup:pdfjs && next dev",
+    "dev": "npm run setup:pdfjs && next dev --webpack",
     "setup:pdfjs": "node scripts/setup-pdfjs.js",
     "build": "npm run setup:pdfjs && next build --webpack",
     "start": "next start",

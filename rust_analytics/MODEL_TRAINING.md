@@ -4,7 +4,9 @@ Backend-to-analytics traffic uses gRPC. Model training runs offline through the 
 
 ## Shared artifact storage
 
-Set `RUST_ANALYTICS_MODEL_DIR` to a persistent, writable directory. The Compose deployment mounts `analytics_models` at `/var/lib/rust_analytics/models`, which is also the default `LINFA_MODEL_PATH` parent. Keep the trainer and running service pointed at the same mounted volume. The production image includes `/usr/local/bin/train_model` for one-off jobs; run it with the same environment and mounted model volume as the service. Give the job a read-only database credential only when it needs to register a logistic model.
+Set `RUST_ANALYTICS_MODEL_DIR` to a persistent, writable directory. The Compose deployment mounts `analytics_models` at `/var/lib/rust_analytics/models`, which is also the default `LINFA_MODEL_PATH` parent. Keep the trainer and running service pointed at the same mounted volume. The production image includes `/usr/local/bin/train_model`; run it in an environment that can access the same durable model directory as the service. Give the job a database credential only when it needs to register a logistic model. Burn artifacts and an `active.json` pointer are both stored on the model volume; inference uses the database registry first and falls back to the volume manifest if the registry row or table is unavailable. Linfa uses its active artifact path on that same persistent volume. Changing databases therefore preserves both models only if the volume is retained or copied and the new service uses the same model directory.
+
+The Render deployment must have a persistent disk attached at `/var/lib/rust_analytics/models`; the deploy workflow checks for this mount before updating the service image. Render does not expose a service disk to one-off jobs, so do not train or promote models in a Render one-off job. Run training where the durable model directory is mounted, or use a deployment-specific process that writes and promotes artifacts on the service disk. Render's persistent disk belongs to one service instance, so keep the Rust Analytics service at one instance and account for brief downtime during deploys. The Render disk must remain attached when replacing the database or moving the service, and any model migration between services must copy the complete model directory before switching traffic.
 
 ## Burn logistic model
 
@@ -14,7 +16,7 @@ Prepare a CSV with an exact header followed by finite numeric feature values and
 /usr/local/bin/train_model <user-uuid> <dataset.csv>
 ```
 
-The trainer hashes the CSV and uses a seeded, stratified 80/20 holdout (seed `42`). It fits mean/standard-deviation normalization on the training split only, then evaluates accuracy, balanced accuracy, and log loss against the majority-class and smoothed training-prior baselines. A candidate is promoted only if its accuracy meets or beats the majority-class baseline, its balanced accuracy is above 0.5, and its log loss is strictly better than the training-prior baseline. Versioned v3 artifacts store the exact feature names and scaler; JSON evaluation metadata stores the dataset hash, split, metrics, feature schema, and prior active path. Artifacts are written under `RUST_ANALYTICS_MODEL_DIR/logistic_regression/<user-uuid>/`. Promotion updates the `ml_models` registry row only after the candidate passes evaluation; prior versioned artifacts remain available for rollback.
+The trainer hashes the CSV and uses a seeded, stratified 80/20 holdout (seed `42`). It fits mean/standard-deviation normalization on the training split only, then evaluates accuracy, balanced accuracy, and log loss against the majority-class and smoothed training-prior baselines. A candidate is promoted only if its accuracy meets or beats the majority-class baseline, its balanced accuracy is above 0.5, and its log loss is strictly better than the training-prior baseline. Versioned v3 artifacts store the exact feature names and scaler; JSON evaluation metadata stores the dataset hash, split, metrics, feature schema, and prior active path. Artifacts are written under `RUST_ANALYTICS_MODEL_DIR/logistic_regression/<user-uuid>/`. If `DATABASE_URL` is unset, the trainer saves a validated candidate and sidecar without registering it; use `train_model promote <user-uuid> <version>` from an environment with the artifact on the durable model volume and a migrated database to activate it. Promotion updates the `ml_models` registry row only after revalidating candidate metadata and evaluation gates; prior versioned artifacts remain available for rollback.
 
 The compatibility RPC `PredictBurnModel` loads the registered logistic artifact and performs inference through Burn's Flex CPU tensor backend. Empty feature lists are supported: Rust extracts the eight features from the user record. Existing v1 and pre-JSON artifacts remain readable without normalization; newly trained v2 artifacts carry the scaler used at training time. Burn currently executes inference; the custom logistic optimizer trains the weights offline.
 
@@ -38,6 +40,12 @@ Set `LINFA_MODEL_PATH` to that artifact and `LINFA_ENABLED=true` to blend its cl
 
 The logistic registry stores the active artifact path. Use the version from the candidate metadata to select an earlier artifact. Linfa keeps immutable versioned artifacts alongside its active file and accepts the version in its rollback command above.
 
+## Database changes and model-volume continuity
+
+Treat `RUST_ANALYTICS_MODEL_DIR` as the durable model store. Each promoted Burn model has a per-user `logistic_regression/<user-uuid>/active.json` pointer on that volume in addition to its `ml_models` row. Inference prefers the DB row and falls back to this pointer if the row/table is unavailable or the registered path is stale. Linfa resolves its active artifact from `LINFA_MODEL_PATH` on the same volume. Before migrating a database, run `/usr/local/bin/train_model snapshot-active` with the source database and the shared model volume mounted; this stages legacy artifacts and metadata sidecars onto the volume when needed, then writes portable pointers for active models. When moving to another database or service, retain or copy the entire model directory, keep both path variables pointed at it, and preserve user UUIDs. The destination database still needs the analytics schema and user history for feature extraction; moving model files alone does not move learner data.
+
+The environment-gated gRPC integration test `test_rust_analytics_burn_uses_volume_manifest_without_registry_row` uses `RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID`. Point it at a valid UUID that has an `active.json` model-volume manifest but no active `ml_models` row; it sends explicit features so the test does not depend on user-history tables.
+
 ```sh
 /usr/local/bin/train_model rollback <user-uuid> <version>
 ```
@@ -46,7 +54,7 @@ Retain the versioned artifact, its metadata, and the source CSV (or its managed 
 
 ## Runtime signals
 
-The Prometheus metrics endpoint exposes Burn prediction/failure counts, Linfa prediction/failure/fallback counts, and successful Polars batch user counts. Alert on sustained model failures or unexpected fallback increases, and monitor artifact mount health and database connectivity separately. The gRPC `ProcessAnalyticsForUsers` response includes per-user Polars summaries and rejects batches over 500 or with malformed UUIDs.
+The Prometheus metrics endpoint exposes Burn prediction/failure counts, Linfa prediction/failure/fallback counts, and successful Polars batch user counts. Alert on sustained model failures or unexpected fallback increases, and monitor artifact mount health and database connectivity separately. The unauthenticated `/ready` endpoint reports database readiness, Linfa artifact state (`available`, `missing`, `invalid`, or `disabled`), and the number of valid Burn manifests on the model volume. A ready status means the database is reachable; inspect the model fields separately because both inference paths support fallback behavior. The gRPC `ProcessAnalyticsForUsers` response includes per-user Polars summaries and rejects batches over 500 or with malformed UUIDs.
 
 ## Scope and validation limits
 

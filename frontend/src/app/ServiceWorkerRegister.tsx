@@ -10,7 +10,27 @@ export function ServiceWorkerRegister() {
   const reloadFallbackTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
+    if (!('serviceWorker' in navigator)) return;
+
+    if (process.env.NODE_ENV !== 'production') {
+      let disposed = false;
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then(async registrations => {
+          if (registrations.length === 0) return;
+          await Promise.all(registrations.map(registration => registration.unregister()));
+          if (!disposed && navigator.serviceWorker.controller) {
+            window.location.reload();
+          }
+        })
+        .catch(error => {
+          console.warn('[PWA] Could not remove a stale development service worker:', error);
+        });
+
+      return () => {
+        disposed = true;
+      };
+    }
 
     let disposed = false;
     let registration: ServiceWorkerRegistration | undefined;

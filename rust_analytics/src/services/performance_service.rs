@@ -889,15 +889,35 @@ impl PerformanceService {
 
         let user_id = uuid::Uuid::parse_str(&r.user_id)
             .map_err(|_| Status::invalid_argument("user_id must be a UUID"))?;
-        let model_path = sqlx::query_scalar::<_, String>(
+        let registered_model_path = sqlx::query_scalar::<_, String>(
             r#"SELECT path FROM ml_models WHERE id = $1 AND is_active = TRUE AND "type" = $2"#,
         )
         .bind(user_id.to_string())
         .bind("logistic_regression")
         .fetch_optional(&self.pool)
         .await
-        .map_err(|error| Status::internal(format!("Failed to resolve active model: {error}")))?
-        .ok_or_else(|| Status::failed_precondition("No active trained model is registered"))?;
+        .map_err(|error| error.to_string());
+        let registry_unavailable = registered_model_path.is_err();
+        if let Err(error) = &registered_model_path {
+            tracing::warn!(%error, "Burn registry lookup failed; checking model volume manifest");
+        }
+        let model_path = match crate::config::model_paths::resolve_burn_model_path(
+            &user_id.to_string(),
+            registered_model_path,
+        ) {
+            Ok(path) => path.to_string_lossy().into_owned(),
+            Err(error) => {
+                tracing::error!(%error, "Could not resolve active Burn model artifact");
+                if registry_unavailable {
+                    return Err(Status::internal(
+                        "The model registry and persistent model volume are unavailable",
+                    ));
+                }
+                return Err(Status::failed_precondition(
+                    "No active trained model is registered or deployed on the model volume",
+                ));
+            }
+        };
         let features_f32: Vec<f32> = if r.features.is_empty() {
             let features =
                 crate::modules::analytics::core::feature_extraction::extract_user_features(

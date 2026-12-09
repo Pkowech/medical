@@ -18,6 +18,7 @@
         --border: #dbe3ee;
         --muted: #526176;
         --accent: #1e40af;
+        --accent-soft: #eaf0ff;
       }
       * { box-sizing: border-box; }
       body {
@@ -25,7 +26,9 @@
         min-height: 100dvh;
         margin: 0;
         padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-        background: #fff;
+        background:
+          radial-gradient(circle at 82% 0%, rgb(37 99 235 / 8%), transparent 22rem),
+          linear-gradient(180deg, #f8fafc 0, #f3f6fb 100%);
         -webkit-font-smoothing: antialiased;
       }
       .app-bar {
@@ -33,13 +36,13 @@
         top: 0;
         z-index: 2;
         display: flex;
-        min-height: 3.5rem;
+        min-height: 4.25rem;
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
         padding: .5rem max(1rem, env(safe-area-inset-right)) .5rem max(1rem, env(safe-area-inset-left));
         border-bottom: 1px solid rgb(219 227 238 / 75%);
-        background: #fff;
+        background: rgb(255 255 255 / 88%);
         backdrop-filter: blur(18px);
         -webkit-backdrop-filter: blur(18px);
       }
@@ -50,23 +53,28 @@
         width: 100%;
         margin: 1rem 0;
         border: 1px solid var(--border);
-        border-radius: .5rem;
-        padding: .8rem 1rem;
-        background: var(--surface-muted);
+        border-radius: 1rem;
+        padding: .85rem 1rem;
+        background: rgb(255 255 255 / 78%);
         color: var(--muted);
         font-size: .875rem;
+        box-shadow: 0 8px 24px rgb(15 23 42 / 4%);
       }
-      main { width: min(100%, 56rem); margin: 0 auto; padding: 1.5rem max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left)); }
+      main { width: min(100%, 60rem); margin: 0 auto; padding: 2rem max(1rem, env(safe-area-inset-right)) 3rem max(1rem, env(safe-area-inset-left)); }
       .hero {
-        margin-bottom: 1.5rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 1.25rem;
+        margin-bottom: 1.25rem;
       }
-      .eyebrow { display: none; }
-      h1 { margin: 0; font-size: 1.5rem; letter-spacing: -.025em; line-height: 1.3; }
+      .eyebrow { margin: 0 0 .5rem; color: #2563eb; font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.25rem); letter-spacing: -.035em; line-height: 1.15; }
       h2, h3, p { margin-top: 0; }
-      .hero-copy { max-width: 48rem; margin: .35rem 0 1rem; color: var(--muted); line-height: 1.5; }
-      .storage-note { margin: 0 0 1.5rem; border-radius: .5rem; padding: .8rem 1rem; background: var(--surface-muted); color: var(--muted); font-size: .875rem; line-height: 1.5; }
+      .hero-copy { max-width: 44rem; margin: .55rem 0 0; color: var(--muted); line-height: 1.55; }
+      .storage-note { margin: 1rem 0 1.5rem; border: 1px solid var(--border); border-radius: 1rem; padding: .95rem 1rem; background: rgb(255 255 255 / 72%); color: var(--muted); font-size: .875rem; line-height: 1.55; }
       button, .button {
-        min-height: 2.75rem;
+        min-height: 2.7rem;
         border: 1px solid var(--border);
         border-radius: .85rem;
         padding: .65rem .95rem;
@@ -76,15 +84,15 @@
         font: inherit;
         font-weight: 650;
         text-decoration: none;
-        transition: background-color .15s ease, transform .15s ease;
+        transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease;
         touch-action: manipulation;
       }
       button:hover, .button:hover { background: var(--surface-muted); }
       button:active { transform: scale(.98); }
       button:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
       button:disabled { cursor: wait; opacity: .6; }
-      #retry { border-color: var(--accent); background: var(--accent); color: white; }
-      #retry:hover { background: #1d4ed8; }
+      #retry { border-color: var(--accent); background: var(--accent); color: white; box-shadow: 0 8px 18px rgb(30 64 175 / 14%); }
+      #retry:hover { background: #1d4ed8; box-shadow: 0 10px 22px rgb(30 64 175 / 20%); }
       .row { align-items: center; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; }
       .stack { display: grid; gap: .75rem; }
       article, .panel {
@@ -94,8 +102,27 @@
         background: var(--surface);
         box-shadow: 0 3px 12px rgb(15 23 42 / 4%);
       }
-      article h3 { margin-bottom: .3rem; }
+      article h3 { margin-bottom: .35rem; font-size: 1rem; }
       p, .muted { color: var(--muted); }
+      #library { margin-top: 1.25rem; }
+      #library > article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+      #library > article.empty-card { display: block; min-height: 13.5rem; padding: 2.25rem 1.25rem; text-align: center; background:
+        linear-gradient(135deg, rgb(255 255 255 / 96%), rgb(238 243 250 / 85%)); }
+      .empty-card .empty-icon {
+        display: grid;
+        width: 3.25rem;
+        height: 3.25rem;
+        margin: 0 auto .85rem;
+        place-items: center;
+        border: 1px solid #dbe6ff;
+        border-radius: 1rem;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 1.25rem;
+        font-weight: 800;
+      }
+      .empty-card h3 { font-size: 1.05rem; }
+      .empty-card p { max-width: 28rem; margin: 0 auto; line-height: 1.55; }
       .status.error { border-color: #fecaca; color: #991b1b; background: #fee2e2; }
       .status.good { border-color: #bbf7d0; color: #166534; background: #dcfce7; }
       .pdf-frame { width: 100%; height: min(70vh, 850px); border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
@@ -106,18 +133,29 @@
       .small { font-size: .85rem; }
       [hidden] { display: none !important; }
       @media (prefers-color-scheme: dark) {
-        :root { color: #e5eaf4; background: #0b1220; --surface: #151e2e; --surface-muted: #202b3d; --border: #2b394d; --muted: #a8b4c6; --accent: #93b4ff; }
-        body { background: radial-gradient(ellipse at 50% -20%, #1e3154 0, transparent 55%), #0b1220; }
+        :root { color: #e5eaf4; background: #0b1220; --surface: #151e2e; --surface-muted: #202b3d; --border: #2b394d; --muted: #a8b4c6; --accent: #93b4ff; --accent-soft: #1d3159; }
+        body { background: radial-gradient(ellipse at 82% 0%, rgb(96 165 250 / 10%), transparent 22rem), #0b1220; }
         .app-bar { border-color: rgb(43 57 77 / 85%); background: rgb(21 30 46 / 92%); }
         .hero { color: #e5eaf4; }
         .status { background: var(--surface-muted); }
         .brand { color: #93b4ff; }
+        .eyebrow { color: #93b4ff; }
         #retry { color: #0b1220; }
-        .storage-note { background: var(--surface-muted); }
+        .storage-note { background: rgb(32 43 61 / 78%); }
+        #library > article.empty-card { background: linear-gradient(135deg, rgb(21 30 46 / 96%), rgb(32 43 61 / 85%)); }
+        .empty-card .empty-icon { border-color: #334b70; }
         .status.error { border-color: #7f1d1d; color: #fecaca; background: #450a0a; }
         .status.good { border-color: #14532d; color: #bbf7d0; background: #052e16; }
       }
-      @media (max-width: 560px) { .row { align-items: flex-start; flex-direction: column; } }
+      @media (max-width: 560px) {
+        main { padding-top: 1.25rem; }
+        .hero { grid-template-columns: 1fr; align-items: start; }
+        #retry { width: 100%; }
+        #library > article { grid-template-columns: 1fr; }
+        #library > article > .row { width: 100%; }
+        #library > article > .row button { flex: 1; }
+        .row { align-items: flex-start; flex-direction: column; }
+      }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
     </style>
   </head>
@@ -127,13 +165,16 @@
     </div>
     <main>
       <header class="hero">
-        <h1 id="page-title">Offline downloads</h1>
-        <p class="hero-copy">Topic PDFs and practice quizzes saved on this device. Downloads expire after 30 days and are rechecked when you reconnect.</p>
+        <div>
+          <p class="eyebrow">Device library</p>
+          <h1 id="page-title">Offline downloads</h1>
+          <p class="hero-copy">Topic PDFs and practice quizzes saved on this device. Downloads expire after 30 days and are rechecked when you reconnect.</p>
+        </div>
+        <button id="retry" type="button">Try online page again</button>
       </header>
 
       <p id="connectivity" class="status" role="status" aria-live="polite">Checking connection…</p>
       <p class="storage-note">Saved PDFs and quizzes live in MedTrack Hub’s local app storage on this device (browser IndexedDB). They do not appear in your system Downloads or Files app. Clearing this browser’s site data can remove them.</p>
-      <button id="retry" type="button">Try online page again</button>
 
       <section id="library" aria-label="Saved topics" class="stack"></section>
 
@@ -214,6 +255,14 @@
           const card = document.createElement('article');
           const heading = document.createElement('h3');
           const description = document.createElement('p');
+          if (title === 'No offline downloads found') {
+            card.className = 'empty-card';
+            const icon = document.createElement('div');
+            icon.className = 'empty-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = '↓';
+            card.append(icon);
+          }
           heading.textContent = title;
           description.className = 'small muted';
           description.textContent = details;
@@ -292,7 +341,7 @@
           for (const bundle of validBundles) {
             const card = makeCard(
               bundle.title,
-              `${bundle.materialIds.length} PDF${bundle.materialIds.length === 1 ? '' : 's'} · ${formatSize(bundle.totalBytes)} · expires ${new Date(bundle.expiresAt).toLocaleDateString()}`,
+              `${bundle.materialIds.length} PDF${bundle.materialIds.length === 1 ? '' : 's'} · ${formatSize(bundle.totalBytes)} · expires ${new Date(bundle.expiresAt).toLocaleDateString()}${bundle.lastOpenedAt ? ` · last opened ${new Date(bundle.lastOpenedAt).toLocaleString()}` : ''}`,
             );
             const actions = document.createElement('div');
             actions.className = 'row';
@@ -380,6 +429,42 @@
 
         function openPdf(material) {
           const reader = document.getElementById('pdf-reader');
+          if (database && activeUserId && currentBundle) {
+            const materialId = material.materialId;
+            const now = Date.now();
+            const transaction = database.transaction(
+              ['offlineTopics', 'offlineTopicMaterials'],
+              'readwrite',
+            );
+            const bundleId = scopedId(activeUserId, currentBundle.topicId);
+            const cachedMaterialKey = materialKey(activeUserId, currentBundle.topicId, materialId);
+            const bundleStore = transaction.objectStore('offlineTopics');
+            const materialStore = transaction.objectStore('offlineTopicMaterials');
+            const bundleRequest = bundleStore.get(bundleId);
+            bundleRequest.onsuccess = () => {
+              if (bundleRequest.result) {
+                bundleStore.put({
+                  ...bundleRequest.result,
+                  lastOpenedAt: now,
+                  openedMaterialIds: [...new Set([
+                    ...(bundleRequest.result.openedMaterialIds || []),
+                    materialId,
+                  ])],
+                });
+              }
+            };
+            const materialRequest = materialStore.get(cachedMaterialKey);
+            materialRequest.onsuccess = () => {
+              if (materialRequest.result) {
+                materialStore.put({
+                  ...materialRequest.result,
+                  lastOpenedAt: now,
+                  openCount: (materialRequest.result.openCount || 0) + 1,
+                });
+              }
+            };
+            void transactionDone(transaction).catch(showError);
+          }
           if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
           pdfObjectUrl = URL.createObjectURL(material.content);
           const heading = document.createElement('h3');

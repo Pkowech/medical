@@ -21,7 +21,7 @@ import { Button } from '@/shared/components/ui/button';
 import { toast } from 'sonner';
 import { 
   Search, Plus, LayoutGrid, LayoutList, ChevronDown, ChevronRight, CheckCircle2,
-  Database, BookOpen, Sparkles, Upload, FolderOpen,
+  Database, BookOpen, Sparkles, FolderOpen,
   Clock, CalendarClock, Star,
 } from 'lucide-react';
 import { getTopicCompletionPercentage, getUnitCompletionPercentage } from '@/features/courses/utils/course-progress';
@@ -629,16 +629,16 @@ export default function MaterialsDashboard({
       {!selectedCourseId && (
         <section>
           <div className="rounded-xl border border-border bg-card p-2 shadow-sm dark:border-border dark:bg-card sm:p-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-3">
               <div
                 role="group"
-                aria-label="Material library sections"
-                className="flex w-full min-w-0 flex-nowrap gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:w-auto lg:max-w-[58%]"
+                aria-label="Material library views"
+                className="flex w-full min-w-0 flex-nowrap gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:overflow-visible"
               >
                 {[
-                  { id: 'owned', label: 'My materials', icon: Database },
+                  { id: 'owned', label: 'My materials', icon: Database, description: 'Resources you own or uploaded' },
                   { id: 'shared', label: 'Shared materials', icon: BookOpen },
-                  { id: 'folders', label: 'Folders', icon: FolderOpen },
+                  { id: 'folders', label: 'Browse folders', icon: FolderOpen, description: 'Organize resources into folders' },
                   { id: 'recent', label: 'Recent', icon: Clock },
                   { id: 'starred', label: 'Starred', icon: Star },
                   { id: 'academic', label: 'Academic library', icon: BookOpen },
@@ -652,6 +652,7 @@ export default function MaterialsDashboard({
                       key={tab.id}
                       type="button"
                       aria-pressed={isActive}
+                      title={'description' in tab ? tab.description : undefined}
                       onClick={() => {
                         setFilterContext(
                           tab.id as 'owned' | 'shared' | 'for_you' | 'folders' | 'recent' | 'starred' | 'academic',
@@ -671,7 +672,7 @@ export default function MaterialsDashboard({
               </div>
 
               {filterContext !== 'for_you' && filterContext !== 'recent' && (
-                <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] lg:flex-1">
+                <div className="grid min-w-0 gap-2 border-t border-border pt-3 dark:border-border sm:grid-cols-[minmax(0,1fr)_auto]">
                   <div role="group" aria-label="Library actions" className="flex min-w-0 items-center gap-2">
                     <Button
                       onClick={() => router.push('/knowledge-vault/upload')}
@@ -694,7 +695,7 @@ export default function MaterialsDashboard({
                     </div>
                   </div>
                   <div role="group" aria-label="Sort and display options" className="flex min-w-0 items-center justify-between gap-2 sm:justify-end">
-                    <label htmlFor="materials-sort" className="sr-only">Sort materials</label>
+                    <label htmlFor="materials-sort" className="shrink-0 text-xs font-medium text-muted-foreground">Sort by</label>
                     <select
                       id="materials-sort"
                       value={sortBy === 'title' ? 'title' : sortOrder === 'asc' ? 'oldest' : 'newest'}
@@ -703,34 +704,35 @@ export default function MaterialsDashboard({
                         setSortBy(value === 'title' ? 'title' : 'createdAt');
                         setSortOrder(value === 'oldest' || value === 'title' ? 'asc' : 'desc');
                       }}
-                      className="h-10 w-[5.5rem] shrink-0 rounded-lg border border-border bg-card px-2 text-xs text-muted-foreground outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-border dark:bg-background dark:text-muted-foreground dark:focus:ring-blue-950 sm:w-28 sm:px-3 sm:text-sm"
+                      className="h-10 w-28 shrink-0 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-border dark:bg-background dark:text-foreground dark:focus:ring-blue-950 sm:px-3 sm:text-sm"
                     >
                       <option value="newest">Newest</option>
                       <option value="oldest">Oldest</option>
                       <option value="title">A–Z</option>
                     </select>
-                    <div className="flex h-11 shrink-0 items-center rounded-lg border border-border bg-card p-1 dark:border-border dark:bg-background">
+                    <span className="shrink-0 text-xs font-medium text-muted-foreground">View</span>
+                    <div role="group" aria-label="Display layout" className="flex h-11 shrink-0 items-center rounded-lg border border-border bg-card p-1 dark:border-border dark:bg-background">
                       <button
                         type="button"
                         onClick={() => setViewMode('list')}
                         aria-label="Switch to list view"
                         aria-pressed={viewMode === 'list'}
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                           viewMode === 'list' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'text-muted-foreground hover:bg-muted dark:text-muted-foreground dark:hover:bg-card'
                         }`}
                       >
-                        <LayoutList className="h-4 w-4" />
+                        <LayoutList className="h-4 w-4" /><span className="text-xs">List</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewMode('grid')}
                         aria-label="Switch to grid view"
                         aria-pressed={viewMode === 'grid'}
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                           viewMode === 'grid' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'text-muted-foreground hover:bg-muted dark:text-muted-foreground dark:hover:bg-card'
                         }`}
                       >
-                        <LayoutGrid className="h-4 w-4" />
+                        <LayoutGrid className="h-4 w-4" /><span className="text-xs">Grid</span>
                       </button>
                     </div>
                   </div>
@@ -741,26 +743,23 @@ export default function MaterialsDashboard({
               <div
                 role="group"
                 aria-label="Filter by resource type"
-                className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:gap-3"
+                className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
               >
-                <span className="shrink-0 px-1 pt-1 text-xs font-medium text-muted-foreground">Resource type</span>
-                <div className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:gap-2 sm:overflow-visible">
+                <label htmlFor="resource-type-filter" className="shrink-0 px-1 text-xs font-medium text-muted-foreground">
+                  Resource type
+                </label>
+                <select
+                  id="resource-type-filter"
+                  value={materialTypeFilter}
+                  onChange={event => setMaterialTypeFilter(event.target.value)}
+                  className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:bg-background dark:focus:ring-blue-950 sm:w-52"
+                >
                   {MATERIAL_TYPE_FILTERS.map((filter) => (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      onClick={() => setMaterialTypeFilter(filter.id)}
-                      aria-pressed={materialTypeFilter === filter.id}
-                      className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-11 sm:px-4 sm:py-2 sm:text-xs ${
-                        materialTypeFilter === filter.id
-                          ? 'border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500'
-                          : 'border-border bg-card text-muted-foreground hover:border-blue-300 hover:bg-blue-50 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:border-blue-800 dark:hover:bg-card'
-                      }`}
-                    >
+                    <option key={filter.id} value={filter.id}>
                       {filter.label}
-                    </button>
+                    </option>
                   ))}
-                </div>
+                </select>
               </div>
             )}
           </div>
@@ -1450,8 +1449,8 @@ export default function MaterialsDashboard({
           ) : allMaterials.length === 0 ? (
             // Strategic Empty State
             <div className="rounded-xl border border-dashed border-border bg-card px-5 py-16 text-center dark:border-border dark:bg-card">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                <Upload className="h-6 w-6" />
+              <div aria-hidden="true" className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                <Database className="h-6 w-6" />
               </div>
               <h3 className="text-lg font-semibold text-foreground dark:text-foreground">
                 {debouncedSearch || materialTypeFilter !== 'all'
@@ -1483,10 +1482,6 @@ export default function MaterialsDashboard({
               ) : filterContext === 'starred' ? (
                 <Button variant="outline" onClick={() => setFilterContext('owned')} className="rounded-lg">
                   Browse my materials
-                </Button>
-              ) : filterContext !== 'shared' ? (
-                <Button onClick={() => router.push('/knowledge-vault/upload')} className="rounded-lg bg-blue-600 text-white hover:bg-blue-700">
-                  Add material
                 </Button>
               ) : null}
             </div>

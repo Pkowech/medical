@@ -14,6 +14,7 @@ import {
   ArrowRight,
   XCircle,
 } from 'lucide-react';
+import { apiService } from '@/features/auth/services/apiClient';
 
 interface DecisionNode {
   id: string;
@@ -148,7 +149,7 @@ export function DecisionTreeLogic({
 
   const saveDecision = async (decision: unknown) => {
     try {
-      await fetch(`/api/clinical-cases/attempts/${attemptId}/decisions`, {
+      const response = await fetch(`/api/clinical-cases/attempts/${attemptId}/decisions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -156,6 +157,7 @@ export function DecisionTreeLogic({
         },
         body: JSON.stringify(decision),
       });
+      if (response.ok) apiService.clearGetCache();
     } catch (error) {
       console.error('Failed to save decision:', error);
     }

@@ -74,7 +74,9 @@ export interface OfflineTopicBundle {
   id: string;
   userId: string;
   courseId: string;
+  courseTitle?: string;
   unitId: string;
+  unitTitle?: string;
   topicId: string;
   title: string;
   description?: string;
@@ -87,6 +89,8 @@ export interface OfflineTopicBundle {
   totalBytes: number;
   contentRevision?: string;
   stale?: boolean;
+  lastOpenedAt?: number;
+  openedMaterialIds?: string[];
 }
 
 export interface OfflineTopicMaterial {
@@ -100,6 +104,8 @@ export interface OfflineTopicMaterial {
   size: number;
   content: Blob;
   cachedAt: number;
+  lastOpenedAt?: number;
+  openCount?: number;
 }
 
 export interface OfflineTopicQuiz {
@@ -108,6 +114,31 @@ export interface OfflineTopicQuiz {
   topicId: string;
   questions: OfflineQuizQuestion[];
   cachedAt: number;
+}
+
+export interface OfflineDirectoryHandle {
+  name: string;
+  getDirectoryHandle(
+    name: string,
+    options?: { create?: boolean },
+  ): Promise<OfflineDirectoryHandle>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<OfflineFileHandle>;
+  queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+}
+
+export interface OfflineFileHandle {
+  createWritable(): Promise<{
+    write(data: Blob | string): Promise<void>;
+    close(): Promise<void>;
+    abort?(): Promise<void>;
+  }>;
+}
+
+export interface OfflineFileAccess {
+  userId: string;
+  directory: OfflineDirectoryHandle;
+  updatedAt: number;
 }
 
 export interface OfflinePracticeAttempt {
@@ -209,10 +240,15 @@ interface MedicalEducationDB extends DBSchema {
       lastSyncTimestamp: number;
     };
   };
+  offlineFileAccess: {
+    key: string;
+    value: OfflineFileAccess;
+    indexes: { 'by-user': string };
+  };
 }
 
 const DB_NAME = 'medical-education-db';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 let databasePromise: Promise<IDBPDatabase<MedicalEducationDB>> | undefined;
 
 export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
@@ -292,6 +328,11 @@ export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
 
       if (!db.objectStoreNames.contains('syncMeta')) {
         db.createObjectStore('syncMeta', { keyPath: 'key' });
+      }
+
+      if (!db.objectStoreNames.contains('offlineFileAccess')) {
+        const fileAccess = db.createObjectStore('offlineFileAccess', { keyPath: 'userId' });
+        fileAccess.createIndex('by-user', 'userId');
       }
     },
     blocked() {

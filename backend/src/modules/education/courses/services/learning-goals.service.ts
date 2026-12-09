@@ -1244,7 +1244,7 @@ export class LearningGoalsService {
               goalPurpose !== 'competency' && progressPercentage >= 100
                 ? ProgressStatus.completed
                 : ProgressStatus.inProgress,
-            completedAt: progressPercentage >= 100 ? now : null,
+            completedAt: isCompleted ? now : null,
           },
         });
 

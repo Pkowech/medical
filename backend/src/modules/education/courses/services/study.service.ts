@@ -23,6 +23,12 @@ const INTERRUPTED_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const INTERRUPTED_SESSION_REASON =
   'Session expired after 24 hours without completion';
 const MIN_VALID_DURATION_SECONDS = 60;
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+const stringValue = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
 
 @Injectable()
 export class StudyService {
@@ -478,6 +484,8 @@ export class StudyService {
       }
 
       if (isValid) {
+        const sessionMetadata = asRecord(session.metadata);
+        const goalId = stringValue(sessionMetadata.goalId);
         await writeApplicationOutboxEvent(tx, {
           eventType: 'user.study.session',
           aggregateId: sessionId,
@@ -486,6 +494,7 @@ export class StudyService {
             userId: session.userId,
             sessionData: {
               studySessionId: session.id,
+              ...(goalId ? { goalId } : {}),
               durationMinutes: duration,
               materialsCovered,
               coursesCovered: courseId ? [courseId] : [],
@@ -582,6 +591,7 @@ export class StudyService {
           entryType: ProgressEntryType.automatic,
           progressValue: currentValue + durationMinutes,
           notes: `Scheduled study session completed: ${endedSession.id}`,
+          idempotencyKey: `goal:${goal.id}:study-session:${endedSession.id}`,
           metadata: {
             source: 'scheduled_study_session',
             courseId,

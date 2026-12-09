@@ -111,20 +111,7 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
         >
           <Eye className="h-4 w-4" />
         </Button>
-        {canManageStarred && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => onToggleStarred?.(material)}
-            aria-label={isStarred ? `Remove ${material.title} from starred` : `Add ${material.title} to starred`}
-            aria-pressed={isStarred}
-            className={`h-10 w-10 ${isStarred ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}
-          >
-            <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
-          </Button>
-        )}
-        {canManageSharing && (
+        {(canManageSharing || canManageStarred) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -138,15 +125,23 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault();
-                  onToggleCourseSharing?.(material);
-                }}
-              >
-                <Share2 className="mr-2 h-4 w-4" />
-                {isSharedWithCourse ? 'Stop sharing with class' : 'Share with class'}
-              </DropdownMenuItem>
+              {canManageStarred && (
+                <DropdownMenuItem onSelect={() => onToggleStarred?.(material)}>
+                  <Star className={`mr-2 h-4 w-4 ${isStarred ? 'fill-current text-amber-600' : ''}`} />
+                  {isStarred ? 'Remove from Starred' : 'Add to Starred'}
+                </DropdownMenuItem>
+              )}
+              {canManageSharing && (
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    onToggleCourseSharing?.(material);
+                  }}
+                >
+                  <Share2 className="mr-2 h-4 w-4" />
+                  {isSharedWithCourse ? 'Stop sharing with class' : 'Share with class'}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

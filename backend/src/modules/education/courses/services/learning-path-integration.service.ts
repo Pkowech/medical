@@ -118,6 +118,39 @@ export class LearningPathIntegrationService {
     }
   }
 
+  async syncStudyTimeGoalFromSession(
+    userId: string,
+    goalId: string,
+    sessionId: string,
+    durationMinutes: number,
+  ): Promise<void> {
+    if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return;
+
+    const goal = await this.prisma.learningGoal.findFirst({
+      where: { id: goalId, userId },
+    });
+    if (
+      !goal ||
+      goal.category !== GoalCategory.study_time ||
+      !goalAllowsProgressEntry(goal.metadata, ProgressEntryType.automatic)
+    ) {
+      return;
+    }
+
+    const currentValue =
+      Number(getGoalTargetCriteria(goal.metadata).currentValue) || 0;
+    await this.goalsService.addProgressEntry(goal.id, userId, {
+      entryType: ProgressEntryType.automatic,
+      progressValue: currentValue + durationMinutes,
+      notes: `Scheduled study session completed: ${sessionId}`,
+      idempotencyKey: `goal:${goal.id}:study-session:${sessionId}`,
+      metadata: {
+        source: 'scheduled_study_session',
+        studySessionId: sessionId,
+      },
+    });
+  }
+
   async syncUnitCompletion(
     userId: string,
     unitId: string,
@@ -1057,6 +1090,9 @@ export class LearningPathIntegrationService {
                 entryType: ProgressEntryType.automatic,
                 progressValue,
                 notes: `Course progress update: ${courseId}`,
+                ...(progressData.sourceId
+                  ? { idempotencyKey: `goal:${goal.id}:course:${progressData.sourceId}` }
+                  : {}),
                 metadata: { source: 'course_progress', courseId },
               })
               .then(() => undefined),
@@ -1074,6 +1110,7 @@ export class LearningPathIntegrationService {
               userId,
               progressData.timeSpentMinutes,
               courseId,
+              progressData.sourceId,
             ),
           ];
         }
@@ -1088,8 +1125,13 @@ export class LearningPathIntegrationService {
           );
         }
       });
+      const failures = results.filter(result => result.status === 'rejected');
+      if (failures.length > 0) {
+        throw new Error(`Failed to update ${failures.length} course goal(s).`);
+      }
     } catch (error) {
       this.logger.error(`Error updating goals from course progress:`, error);
+      throw error;
     }
   }
 
@@ -1098,6 +1140,7 @@ export class LearningPathIntegrationService {
     userId: string,
     timeSpentMinutes: number,
     courseId: string,
+    sourceId?: string,
   ): Promise<void> {
     try {
       const targetCriteria = getGoalTargetCriteria(goal.metadata);
@@ -1108,6 +1151,9 @@ export class LearningPathIntegrationService {
         entryType: ProgressEntryType.automatic,
         progressValue: newValue,
         notes: `Course progress update: ${courseId}`,
+        ...(sourceId
+          ? { idempotencyKey: `goal:${goal.id}:course:${sourceId}` }
+          : {}),
         metadata: {
           source: 'course_progress',
           courseId,
@@ -1116,6 +1162,7 @@ export class LearningPathIntegrationService {
       });
     } catch (error) {
       this.logger.error(`Error updating study time goal:`, error);
+      throw error;
     }
   }
 
@@ -1163,6 +1210,9 @@ export class LearningPathIntegrationService {
               entryType: ProgressEntryType.automatic,
               progressValue: Math.max(currentValue, score),
               notes: `Assessment completed: ${assessmentId}`,
+              ...(attemptData.sourceId
+                ? { idempotencyKey: `goal:${goal.id}:assessment:${attemptData.sourceId}` }
+                : {}),
               metadata: {
                 source: 'assessment_result',
                 assessmentId,
@@ -1185,6 +1235,9 @@ export class LearningPathIntegrationService {
               progressValue:
                 Number.isFinite(targetValue) && targetValue > 0 ? targetValue : 100,
               notes: `Assessment passed: ${assessmentId}`,
+              ...(attemptData.sourceId
+                ? { idempotencyKey: `goal:${goal.id}:assessment:${attemptData.sourceId}` }
+                : {}),
               metadata: {
                 source: 'assessment_result',
                 assessmentId,
@@ -1207,8 +1260,13 @@ export class LearningPathIntegrationService {
           );
         }
       });
+      const failures = results.filter(result => result.status === 'rejected');
+      if (failures.length > 0) {
+        throw new Error(`Failed to update ${failures.length} assessment goal(s).`);
+      }
     } catch (error) {
       this.logger.error(`Error updating goals from assessment results:`, error);
+      throw error;
     }
   }
 
@@ -1283,6 +1341,9 @@ export class LearningPathIntegrationService {
             entryType: ProgressEntryType.automatic,
             progressValue: currentValue + 1,
             notes: `Clinical case completed: ${caseId}`,
+            ...(attemptData.sourceId
+              ? { idempotencyKey: `goal:${goal.id}:case:${attemptData.sourceId}` }
+              : {}),
             metadata: {
               source: 'clinical_case_completion',
               caseId,
@@ -1303,11 +1364,16 @@ export class LearningPathIntegrationService {
           );
         }
       });
+      const failures = results.filter(result => result.status === 'rejected');
+      if (failures.length > 0) {
+        throw new Error(`Failed to update ${failures.length} clinical case goal(s).`);
+      }
     } catch (error) {
       this.logger.error(
         `Error updating goals from clinical case completion:`,
         error,
       );
+      throw error;
     }
   }
 

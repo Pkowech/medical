@@ -14,12 +14,12 @@ const MINIMUM_LOGISTIC_CLASS_SAMPLES: usize = 50;
 const MINIMUM_LINFA_SAMPLES: usize = 100;
 const SEED: u64 = 42;
 
-#[derive(Serialize)]
+#[derive(Serialize, serde::Deserialize)]
 struct ArtifactMetadata {
     model_id: String,
     version: String,
     training_data_sha256: String,
-    algorithm: &'static str,
+    algorithm: String,
     seed: u64,
     training_samples: usize,
     validation_samples: usize,
@@ -45,8 +45,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 4 && args[1] == "rollback" {
         return rollback_model(&args[2], &args[3]).await;
     }
+    if args.len() == 2 && args[1] == "snapshot-active" {
+        return snapshot_active_burn_models().await;
+    }
+    if args.len() == 4 && args[1] == "promote" {
+        return promote_burn_candidate(&args[2], &args[3]).await;
+    }
     if args.len() != 3 {
-        return Err("Usage: cargo run --bin train_model -- <user-uuid> <schema-validated-csv> | linfa <schema-validated-csv> <artifact-path> | linfa-rollback <active-artifact-path> <version> | rollback <user-uuid> <version>".into());
+        return Err("Usage: cargo run --bin train_model -- <user-uuid> <schema-validated-csv> | promote <user-uuid> <version> | linfa <schema-validated-csv> <artifact-path> | linfa-rollback <active-artifact-path> <version> | rollback <user-uuid> <version> | snapshot-active".into());
     }
     let user_id = uuid::Uuid::parse_str(&args[1])?.to_string();
     let dataset = fs::read(&args[2])?;
@@ -196,20 +202,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     )?;
     fs::rename(&temp_path, &artifact_path)?;
 
-    let database_url = env::var("DATABASE_URL")?;
-    let pool = sqlx::PgPool::connect(&database_url).await?;
-    let previous_active_artifact = sqlx::query_scalar::<_, String>(
-        r#"SELECT path FROM ml_models WHERE id = $1 AND "type" = $2 AND is_active = TRUE"#,
-    )
-    .bind(&user_id)
-    .bind("logistic_regression")
-    .fetch_optional(&pool)
-    .await?;
-    let metadata = ArtifactMetadata {
+    let mut metadata = ArtifactMetadata {
         model_id: user_id.clone(),
         version: version.clone(),
         training_data_sha256,
-        algorithm: "logistic_regression_sgd",
+        algorithm: "logistic_regression_sgd".to_string(),
         seed: SEED,
         training_samples: train.len(),
         validation_samples: valid.len(),
@@ -224,12 +221,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .iter()
                 .map(|name| (*name).to_string())
                 .collect(),
-        previous_active_artifact,
+        previous_active_artifact: None,
     };
     let metadata_path = directory.join(format!("{version}.json"));
     let metadata_tmp = directory.join(format!(".{version}.json.tmp"));
     fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
-    fs::rename(metadata_tmp, metadata_path)?;
+    atomic_replace(&metadata_tmp, &metadata_path)?;
 
     println!("Candidate saved at {}", artifact_path.display());
     println!(
@@ -238,6 +235,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if accuracy < majority || balanced_accuracy <= 0.5 || validation_log_loss >= prior_log_loss {
         return Err("Candidate did not beat the accuracy, balanced-accuracy, and training-prior log-loss gates; it was not promoted".into());
     }
+
+    let database_url = env::var("DATABASE_URL")
+        .ok()
+        .filter(|url| !url.trim().is_empty());
+    let Some(database_url) = database_url else {
+        println!("Candidate passed evaluation and is saved at {}. It is not registered or active; set DATABASE_URL and run `train_model promote {} {}` to promote it.", artifact_path.display(), user_id, version);
+        return Ok(());
+    };
+    let pool = sqlx::PgPool::connect(&database_url).await?;
+    metadata.previous_active_artifact = sqlx::query_scalar::<_, String>(
+        r#"SELECT path FROM ml_models WHERE id = $1 AND "type" = $2 AND is_active = TRUE"#,
+    )
+    .bind(&user_id)
+    .bind("logistic_regression")
+    .fetch_optional(&pool)
+    .await?;
+    fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
+    atomic_replace(&metadata_tmp, &metadata_path)?;
 
     let registered = sqlx::query(
         r#"
@@ -268,7 +283,126 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Err(error) = registered {
         return Err(format!("Failed to register promoted model: {error}").into());
     }
+    rust_analytics::config::model_paths::publish_burn_model(&user_id, &version, &artifact_path)?;
     println!("Promoted version {version}; the previous versioned artifact remains available for rollback.");
+    Ok(())
+}
+
+fn validate_burn_candidate_metadata(
+    metadata: &ArtifactMetadata,
+    user_id: &str,
+    version: &str,
+) -> Result<(), String> {
+    let expected_features =
+        rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect::<Vec<_>>();
+    let valid_hash = metadata.training_data_sha256.len() == 64
+        && metadata
+            .training_data_sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit());
+    let finite_metrics = [
+        metadata.validation_accuracy,
+        metadata.majority_class_baseline_accuracy,
+        metadata.balanced_accuracy,
+        metadata.validation_log_loss,
+        metadata.training_prior_log_loss,
+    ]
+    .iter()
+    .all(|value| value.is_finite());
+    if metadata.model_id != user_id
+        || metadata.version != version
+        || metadata.algorithm != "logistic_regression_sgd"
+        || metadata.feature_count != FEATURE_COUNT
+        || metadata.feature_names != expected_features
+        || metadata.training_samples < MINIMUM_LOGISTIC_CLASS_SAMPLES * 2
+        || metadata.validation_samples == 0
+        || !valid_hash
+        || !finite_metrics
+        || !(0.0..=1.0).contains(&metadata.validation_accuracy)
+        || !(0.0..=1.0).contains(&metadata.majority_class_baseline_accuracy)
+        || !(0.0..=1.0).contains(&metadata.balanced_accuracy)
+        || metadata.validation_log_loss < 0.0
+        || metadata.training_prior_log_loss <= 0.0
+        || metadata.validation_accuracy < metadata.majority_class_baseline_accuracy
+        || metadata.balanced_accuracy <= 0.5
+        || metadata.validation_log_loss >= metadata.training_prior_log_loss
+    {
+        return Err(
+            "Burn candidate metadata is invalid or its evaluation gates did not pass".to_string(),
+        );
+    }
+    Ok(())
+}
+
+async fn promote_burn_candidate(user_id: &str, version: &str) -> Result<(), Box<dyn Error>> {
+    let user_id = uuid::Uuid::parse_str(user_id)?.to_string();
+    if version.is_empty()
+        || !version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err("Burn model version contains unsupported characters".into());
+    }
+    let model_root = rust_analytics::config::model_paths::model_root().canonicalize()?;
+    let model_dir = model_root.join("logistic_regression").join(&user_id);
+    let artifact_path = model_dir.join(format!("{version}.mdl")).canonicalize()?;
+    if !artifact_path.starts_with(&model_root) || !artifact_path.is_file() {
+        return Err("Burn candidate artifact must be a file inside the model volume".into());
+    }
+    let metadata_path = model_dir.join(format!("{version}.json")).canonicalize()?;
+    if !metadata_path.starts_with(&model_root) || !metadata_path.is_file() {
+        return Err("Burn candidate metadata must be a file inside the model volume".into());
+    }
+    let mut metadata: ArtifactMetadata = serde_json::from_slice(&fs::read(&metadata_path)?)?;
+    validate_burn_candidate_metadata(&metadata, &user_id, version)?;
+
+    let database_url = env::var("DATABASE_URL")?;
+    let pool = sqlx::PgPool::connect(&database_url).await?;
+    metadata.previous_active_artifact = sqlx::query_scalar::<_, String>(
+        r#"SELECT path FROM ml_models WHERE id = $1 AND "type" = $2 AND is_active = TRUE"#,
+    )
+    .bind(&user_id)
+    .bind("logistic_regression")
+    .fetch_optional(&pool)
+    .await?;
+    let metadata_tmp = model_dir.join(format!(".{version}.json.tmp"));
+    fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
+    atomic_replace(&metadata_tmp, &metadata_path)?;
+
+    let registered = sqlx::query(
+        r#"
+        INSERT INTO ml_models
+            (id, name, version, "type", path, training_data_path, metrics,
+             trained_at, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, NULL, $6, NOW(), TRUE, NOW(), NOW())
+        ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            version = EXCLUDED.version,
+            "type" = EXCLUDED."type",
+            path = EXCLUDED.path,
+            training_data_path = EXCLUDED.training_data_path,
+            metrics = EXCLUDED.metrics,
+            trained_at = NOW(),
+            is_active = TRUE,
+            updated_at = NOW()
+        "#,
+    )
+    .bind(&user_id)
+    .bind(format!("trained_model_{user_id}"))
+    .bind(version)
+    .bind("logistic_regression")
+    .bind(artifact_path.to_string_lossy().to_string())
+    .bind(serde_json::to_value(&metadata)?)
+    .execute(&pool)
+    .await?;
+    if registered.rows_affected() != 1 {
+        return Err("Burn candidate was not registered".into());
+    }
+    rust_analytics::config::model_paths::publish_burn_model(&user_id, version, &artifact_path)?;
+    println!("Promoted Burn candidate {version} for user {user_id}.");
     Ok(())
 }
 
@@ -526,6 +660,61 @@ fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
     }
 }
 
+fn stage_burn_artifact(
+    user_id: &str,
+    version: &str,
+    source: &Path,
+) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    stage_burn_artifact_in(
+        &rust_analytics::config::model_paths::model_root(),
+        user_id,
+        version,
+        source,
+    )
+}
+
+fn stage_burn_artifact_in(
+    model_root: &Path,
+    user_id: &str,
+    version: &str,
+    source: &Path,
+) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    let user_id = uuid::Uuid::parse_str(user_id)?.to_string();
+    if version.is_empty()
+        || !version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err("Burn model version contains unsupported characters".into());
+    }
+    let source = source.canonicalize()?;
+    if !source.is_file() {
+        return Err(format!("Burn model artifact is not a file: {}", source.display()).into());
+    }
+
+    let destination_dir = model_root.join("logistic_regression").join(&user_id);
+    fs::create_dir_all(&destination_dir)?;
+    let canonical_root = model_root.canonicalize()?;
+    if source.starts_with(&canonical_root) {
+        return Ok(source);
+    }
+
+    let destination = destination_dir.join(format!("{version}.mdl"));
+    let artifact_tmp = destination_dir.join(format!(".{version}-{}.mdl.tmp", std::process::id()));
+    fs::copy(&source, &artifact_tmp)?;
+    atomic_replace(&artifact_tmp, &destination)?;
+
+    let source_metadata = source.with_extension("json");
+    if source_metadata.is_file() {
+        let metadata_destination = destination.with_extension("json");
+        let metadata_tmp =
+            destination_dir.join(format!(".{version}-{}.json.tmp", std::process::id()));
+        fs::copy(source_metadata, &metadata_tmp)?;
+        atomic_replace(&metadata_tmp, &metadata_destination)?;
+    }
+    Ok(destination)
+}
+
 fn rollback_linfa_model(active_path: &str, version: &str) -> Result<(), Box<dyn Error>> {
     if version.is_empty()
         || !version
@@ -616,14 +805,51 @@ async fn rollback_model(user_id: &str, version: &str) -> Result<(), Box<dyn Erro
     if result.rows_affected() != 1 {
         return Err("No registered logistic model was found for this user".into());
     }
+    rust_analytics::config::model_paths::publish_burn_model(&user_id, version, artifact_path)?;
     println!("Rolled back {user_id} to model version {version}.");
+    Ok(())
+}
+
+/// Stage active Burn artifacts on the shared model volume and write portable
+/// registry pointers before a database migration.
+async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
+    let database_url = env::var("DATABASE_URL")?;
+    let pool = sqlx::PgPool::connect(&database_url).await?;
+    let active_models = sqlx::query_as::<_, (String, String, String)>(
+        r#"SELECT id, path, version FROM ml_models
+           WHERE is_active = TRUE AND "type" = $1"#,
+    )
+    .bind("logistic_regression")
+    .fetch_all(&pool)
+    .await?;
+    if active_models.is_empty() {
+        return Err("No active logistic regression models were found to snapshot".into());
+    }
+
+    for (user_id, artifact_path, version) in &active_models {
+        let artifact = Path::new(artifact_path);
+        if !artifact.is_file() {
+            return Err(format!(
+                "Active artifact for user {user_id} is missing: {}",
+                artifact.display()
+            )
+            .into());
+        }
+        let artifact = stage_burn_artifact(user_id, version, artifact)?;
+        rust_analytics::config::model_paths::publish_burn_model(user_id, version, &artifact)?;
+    }
+    println!(
+        "Snapshotted {} active Burn model pointers to the model volume.",
+        active_models.len()
+    );
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{atomic_replace, linfa_version_path, validate_csv_headers};
+    use super::{atomic_replace, linfa_version_path, stage_burn_artifact_in, validate_csv_headers};
     use csv::StringRecord;
+    use std::fs;
 
     #[test]
     fn trainer_requires_canonical_feature_names_and_order() {
@@ -677,5 +903,40 @@ mod tests {
         assert_eq!(std::fs::read(&active).unwrap(), b"new");
         assert!(!candidate.exists());
         std::fs::remove_dir_all(directory).expect("remove temporary directory");
+    }
+
+    #[test]
+    fn burn_snapshot_copies_legacy_artifacts_and_metadata_into_persistent_volume() {
+        let temp = std::env::temp_dir().join(format!(
+            "rust-analytics-burn-snapshot-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp);
+        let source_dir = temp.join("legacy-artifacts");
+        let model_root = temp.join("persistent-models");
+        fs::create_dir_all(&source_dir).expect("create legacy directory");
+        fs::create_dir_all(&model_root).expect("create model volume");
+        let source = source_dir.join("trained.mdl");
+        fs::write(&source, b"legacy artifact").expect("write legacy artifact");
+        fs::write(source_dir.join("trained.json"), b"legacy metadata")
+            .expect("write legacy metadata");
+
+        let staged = stage_burn_artifact_in(
+            &model_root,
+            "00000000-0000-0000-0000-000000000001",
+            "v7-seed42-9",
+            &source,
+        )
+        .expect("stage legacy artifact");
+        assert!(staged.starts_with(&model_root));
+        assert_eq!(
+            fs::read(&staged).expect("read staged model"),
+            b"legacy artifact"
+        );
+        assert_eq!(
+            fs::read(staged.with_extension("json")).expect("read staged metadata"),
+            b"legacy metadata"
+        );
+        fs::remove_dir_all(temp).expect("clean temporary staging tree");
     }
 }

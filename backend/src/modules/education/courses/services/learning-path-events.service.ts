@@ -213,6 +213,7 @@ export class LearningPathEventsService {
         `Error handling assessment completion: ${getErrorMessage(error)}`,
         getErrorStack(error),
       );
+      throw error;
     }
   }
 
@@ -237,6 +238,7 @@ export class LearningPathEventsService {
         `Error handling clinical case completion: ${getErrorMessage(error)}`,
         getErrorStack(error),
       );
+      throw error;
     }
   }
 
@@ -363,6 +365,7 @@ export class LearningPathEventsService {
     userId: string;
     sessionData: {
       studySessionId?: string;
+      goalId?: string;
       durationMinutes: number;
       materialsCovered: string[];
       coursesCovered: string[];
@@ -377,6 +380,15 @@ export class LearningPathEventsService {
       const sourceId = sessionData.studySessionId
         ? `study-session:${sessionData.studySessionId}`
         : undefined;
+
+      if (sessionData.goalId && sessionData.studySessionId) {
+        await this.integrationService.syncStudyTimeGoalFromSession(
+          payload.userId,
+          sessionData.goalId,
+          sessionData.studySessionId,
+          sessionData.durationMinutes,
+        );
+      }
 
       for (const courseId of sessionData.coursesCovered || []) {
         await this.integrationService.syncCourseProgress(

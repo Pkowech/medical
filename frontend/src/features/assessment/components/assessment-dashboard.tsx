@@ -314,6 +314,36 @@ export function AssessmentDashboard() {
   return (
     <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 py-2 sm:space-y-6 sm:py-4">
       <section
+        aria-labelledby="adaptive-diagnostic-heading"
+        className="rounded-xl border border-blue-500/20 bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent p-4 shadow-sm dark:from-blue-950/30 dark:via-indigo-950/20 sm:p-6"
+      >
+        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="bg-blue-600 text-white">
+                <Sparkles aria-hidden="true" className="mr-1 h-3 w-3" />
+                Adaptive diagnostic
+              </Badge>
+              <span className="text-xs text-muted-foreground">Questions adjust to your answers</span>
+            </div>
+            <h2 id="adaptive-diagnostic-heading" className="text-lg font-bold text-foreground sm:text-xl">
+              Find the topics to focus on next
+            </h2>
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              Take a short diagnostic that adapts question difficulty as you go and highlights knowledge gaps.
+            </p>
+          </div>
+          <Button
+            onClick={() => setIsAdaptiveActive(true)}
+            className="min-h-11 w-full shrink-0 gap-2 bg-blue-600 text-white hover:bg-blue-700 sm:w-auto"
+          >
+            <Brain aria-hidden="true" className="h-4 w-4" />
+            Start diagnostic
+          </Button>
+        </div>
+      </section>
+
+      <section
         aria-labelledby="assessment-start-heading"
         className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-6"
       >
@@ -868,33 +898,6 @@ export function AssessmentDashboard() {
           </CardContent>
         </Card>
       </section>
-
-      {/* Featured Adaptive Assessment Callout */}
-      <Card className="rounded-xl border-blue-500/20 bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent shadow-sm dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-transparent">
-        <CardContent className="p-4 sm:p-6">
-          <div className="flex min-w-0 flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
-            <div className="min-w-0 max-w-2xl space-y-2">
-              <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <Badge className="max-w-full whitespace-normal bg-blue-600 text-white font-medium flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" />
-                  Computerized Adaptive Testing (CAT)
-                </Badge>
-                <span className="min-w-0 text-xs text-muted-foreground">Item Response Theory Enabled</span>
-              </div>
-              <h2 className="text-xl font-bold text-foreground">AI-Powered Diagnostic Knowledge Evaluation</h2>
-              <p className="text-sm text-muted-foreground">
-                Calibrates clinical item difficulty dynamically based on your accuracy and response confidence. Pinpoint prerequisite knowledge gaps before high-stakes exams.
-              </p>
-            </div>
-            <div className="flex w-full min-w-0 items-center gap-3 md:w-auto md:shrink-0">
-              <Button onClick={() => setIsAdaptiveActive(true)} className="min-h-11 w-full min-w-0 gap-2 whitespace-normal bg-blue-600 text-white shadow-sm hover:bg-blue-700 md:w-auto md:whitespace-nowrap">
-                <Brain className="h-4 w-4 shrink-0" />
-                <span className="min-w-0">Start Adaptive Diagnostic</span>
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
     </div>
   );

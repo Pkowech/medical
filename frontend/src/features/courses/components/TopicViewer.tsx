@@ -20,6 +20,8 @@ import {
 import { useSession } from 'next-auth/react';
 import { apiService } from '@/features/auth/services/apiClient';
 import { topicService, Topic } from '@/features/courses/services/topicService';
+import { courseService } from '@/features/courses/services/courseService';
+import { unitService } from '@/features/courses/services/unitService';
 import materialService from '@/features/courses/services/materialService';
 import { Material, MaterialType } from '@/shared/types/materialInterface';
 import { usePageHeader } from '@/core/providers/HeaderContext';
@@ -32,6 +34,7 @@ import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
 import { toast } from 'sonner';
 import { offlineService } from '@/lib/core/offline/offlineService';
+import { exportOfflineTopicBundle } from '@/lib/core/offline/offlineFileExport';
 import {
   markBundleStaleIfOutdated,
   revisionFromTopicContent,
@@ -79,7 +82,8 @@ async function prepareTopicOfflineContent(
   unitId: string,
   materialsMetadataComplete: boolean,
   cacheMode: 'download' | 'session',
-  sessionId?: string
+  sessionId?: string,
+  folderTitles?: { courseTitle: string; unitTitle: string }
 ): Promise<{ bundle: OfflineTopicBundle; complete: boolean }> {
   const pdfMaterials = materials.filter(isPdfMaterial);
   const [quizResult, ...materialResults] = await Promise.allSettled([
@@ -133,7 +137,9 @@ async function prepareTopicOfflineContent(
   const bundle = await offlineService.cacheTopicBundle({
     userId,
     courseId,
+    courseTitle: folderTitles?.courseTitle,
     unitId,
+    unitTitle: folderTitles?.unitTitle,
     topicId: topic.id,
     title: topic.title,
     description: topic.description,
@@ -390,6 +396,26 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
     setIsDownloading(true);
     try {
       await sessionCachePromiseRef.current?.catch(() => undefined);
+      const [courseResult, unitResult] = await Promise.allSettled([
+        courseService.getCourseById(courseId),
+        unitService.getUnitById(unitId),
+      ]);
+      if (courseResult.status === 'rejected') {
+        console.warn('[OfflineCache] Could not load the course folder name:', courseResult.reason);
+      }
+      if (unitResult.status === 'rejected') {
+        console.warn('[OfflineCache] Could not load the unit folder name:', unitResult.reason);
+      }
+      const folderTitles = {
+        courseTitle:
+          courseResult.status === 'fulfilled'
+            ? courseResult.value.title || courseResult.value.name || `Course ${courseId}`
+            : `Course ${courseId}`,
+        unitTitle:
+          unitResult.status === 'fulfilled'
+            ? unitResult.value.title || unitResult.value.name || `Unit ${unitId}`
+            : `Unit ${unitId}`,
+      };
       const { bundle } = await prepareTopicOfflineContent(
         topic,
         materials,
@@ -397,10 +423,24 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         courseId,
         unitId,
         materialsMetadataComplete,
-        'download'
+        'download',
+        undefined,
+        folderTitles
       );
       setOfflineBundle(bundle);
-      toast.success(`Available offline (${formatOfflineSize(bundle.totalBytes)})`);
+      try {
+        const exportResult = await exportOfflineTopicBundle(offlineUserId, bundle);
+        toast.success(
+          exportResult === 'saved'
+            ? `Available offline and saved to your folder (${formatOfflineSize(bundle.totalBytes)})`
+            : exportResult === 'permission-required'
+              ? `Available offline in browser storage (${formatOfflineSize(bundle.totalBytes)}). Reconnect your folder to copy files.`
+              : `Available offline (${formatOfflineSize(bundle.totalBytes)})`
+        );
+      } catch (exportError) {
+        console.error('[OfflineCache] Could not copy the download to the selected folder:', exportError);
+        toast.error('Saved for offline use in this browser, but could not copy files to your folder.');
+      }
     } catch (error) {
       console.error('[OfflineCache] Failed to download this topic:', error);
       toast.error(

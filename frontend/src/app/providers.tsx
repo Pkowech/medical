@@ -15,6 +15,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { useSession } from 'next-auth/react';
 import SessionWrapper from '@/features/auth/components/SessionWrapper';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
+import { apiService } from '@/features/auth/services/apiClient';
 import { triggerNotificationsRefresh } from '@/features/community/notificationEvents';
 import {
   getPersistentQueryCacheKey,
@@ -319,6 +320,7 @@ export function Providers({ children }: { children: ReactNode }) {
             }
 
             if (queryKey) {
+              apiService.clearGetCache();
               void client.invalidateQueries({
                 queryKey: Array.isArray(queryKey) ? queryKey : [queryKey],
                 refetchType: 'active',

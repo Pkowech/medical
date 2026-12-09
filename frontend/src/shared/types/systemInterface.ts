@@ -391,6 +391,8 @@ import { ResponseType } from 'axios';
 export interface RequestOptions {
   headers?: Record<string, string>;
   params?: Record<string, any>;
+  /** Set false for reads that must always reach the backend. */
+  cache?: false;
   timeout?: number;
   retries?: number;
   retryDelay?: number;

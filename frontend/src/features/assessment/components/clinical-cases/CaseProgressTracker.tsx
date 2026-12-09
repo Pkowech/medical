@@ -25,6 +25,7 @@ import {
   PolarRadiusAxis,
   Radar,
 } from 'recharts';
+import { apiService } from '@/features/auth/services/apiClient';
 
 interface CaseProgress {
   case_id: string;
@@ -101,19 +102,18 @@ export function CaseProgressTracker({
       if (attemptId) params.append('attemptId', attemptId);
       params.append('timeframe', timeframe);
 
-      const response = await fetch(`/api/clinical-cases/progress?${params}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-
-      if (response.ok) {
-        const progressData = await response.json();
-        setProgress(Array.isArray(progressData) ? progressData : [progressData]);
-        if (progressData.length > 0) {
-          setSelectedProgress(progressData[0]);
-        }
-      }
+      const response = await apiService.get<CaseProgress | CaseProgress[]>(
+        '/clinical-cases/progress',
+        { params: Object.fromEntries(params.entries()) },
+      );
+      const progressData = Array.isArray(response) ? response : response.data;
+      const progressItems = Array.isArray(progressData)
+        ? progressData
+        : progressData
+          ? [progressData]
+          : [];
+      setProgress(progressItems);
+      if (progressItems.length > 0) setSelectedProgress(progressItems[0]);
     } catch (error) {
       console.error('Failed to load progress:', error);
     } finally {

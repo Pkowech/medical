@@ -112,6 +112,14 @@ rather than an unweighted substitute.
   with null metrics.
 - `user_activities` is the canonical user-facing activity/streak projection,
   not the source of quiz score, curriculum completion, or study duration.
+- Automatic goal progress is recorded in `learning_goal_progress`; course,
+  quiz-attempt, clinical-case-attempt, and scheduled-session events carry stable
+  source keys so outbox replays do not count the same activity twice. Failed
+  assessment and clinical-case goal synchronization is allowed to fail the
+  outbox delivery so it can be retried or dead-lettered. Competency goals keep
+  their active lifecycle at 100% until separate competency evidence is recorded;
+  their progress-history row therefore remains in progress without a completion
+  timestamp.
 - `analytics_events` remains historical analytics input, not learning truth.
 
 ## Response states and cache behavior

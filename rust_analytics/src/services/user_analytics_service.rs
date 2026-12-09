@@ -86,7 +86,7 @@ impl UserAnalyticsService {
                             CASE WHEN jsonb_typeof(entry.value->'lastScore') = 'number'
                                  THEN (entry.value->>'lastScore')::double precision END
                         ) AS raw_score
-                 FROM progress p
+                 FROM topic_progress p
                  JOIN topics t ON t.id = p.topic_id
                  CROSS JOIN LATERAL jsonb_array_elements(
                      CASE jsonb_typeof(p.quiz_scores)

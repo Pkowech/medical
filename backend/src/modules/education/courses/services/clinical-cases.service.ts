@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
+import { writeApplicationOutboxEvent } from '#infrastructure/outbox/application-outbox-event';
 import { AiAnalyticsService } from '#modules/ai-analytics/services/ai-analytics.service';
 import {
   ClinicalCase,
@@ -27,7 +27,6 @@ export class ClinicalCasesService {
     private readonly prisma: PrismaService,
     private readonly aiAnalyticsService: AiAnalyticsService,
     private readonly searchSync: GlobalSearchSyncService,
-    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(
@@ -460,24 +459,32 @@ export class ClinicalCasesService {
       const feedback = await this.generateFeedback(attempt);
       const analytics = this.generateAnalytics(attempt);
 
-      const updatedAttempt: any = (await this.prisma.caseAttempt.update({
-        where: { id: attemptId } as any,
-        data: {
-          status: CaseAttemptStatus.completed,
-          completed_at: new Date(),
-          feedback,
-          analytics,
-        } as any,
-      }));
-
-      this.eventEmitter.emit('clinical-case.completed', {
-        userId,
-        caseId: attempt.clinicalCaseId,
-        attemptData: {
-          score: Number(updatedAttempt.score ?? 0),
-          percentage: Number(updatedAttempt.percentage ?? 0),
-          completed: true,
-        },
+      const updatedAttempt: any = await this.prisma.$transaction(async transaction => {
+        const updated = await transaction.caseAttempt.update({
+          where: { id: attemptId } as any,
+          data: {
+            status: CaseAttemptStatus.completed,
+            completed_at: new Date(),
+            feedback,
+            analytics,
+          } as any,
+        });
+        await writeApplicationOutboxEvent(transaction, {
+          eventType: 'clinical-case.completed',
+          aggregateId: `${userId}:${attempt.clinicalCaseId}`,
+          dedupeKey: `clinical-case.completed:${attemptId}`,
+          payload: {
+            userId,
+            caseId: attempt.clinicalCaseId,
+            attemptData: {
+              sourceId: `case-attempt:${attemptId}`,
+              score: Number(updated.score ?? 0),
+              percentage: Number((updated as any).percentage ?? 0),
+              completed: true,
+            },
+          },
+        });
+        return updated;
       });
 
       this.logger.log('Case attempt completed', { attemptId, userId });

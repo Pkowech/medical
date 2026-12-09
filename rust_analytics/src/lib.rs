@@ -1223,12 +1223,64 @@ async fn health_check_handler() -> impl Responder {
     HttpResponse::Ok().json(serde_json::json!({"status": "ok"}))
 }
 
-async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Responder {
-    match sqlx::query("SELECT 1").execute(pool.get_ref()).await {
-        Ok(_) => HttpResponse::Ok().json(serde_json::json!({"status": "ready"})),
-        Err(_) => {
-            HttpResponse::ServiceUnavailable().json(serde_json::json!({"status": "not_ready"}))
+fn model_deployment_readiness() -> serde_json::Value {
+    let linfa_enabled = env::var("LINFA_ENABLED")
+        .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        .unwrap_or(true);
+    #[cfg(feature = "ml")]
+    let linfa_status = if !linfa_enabled {
+        "disabled"
+    } else {
+        let path = crate::config::model_paths::linfa_model_path();
+        match path.to_str() {
+            Some(path) => {
+                match crate::modules::analytics::performance::prediction::load_performance_model(
+                    path,
+                ) {
+                    Ok(_) => "available",
+                    Err(_) if std::path::Path::new(path).is_file() => "invalid",
+                    Err(_) => "missing",
+                }
+            }
+            None => "invalid_path",
         }
+    };
+    #[cfg(not(feature = "ml"))]
+    let linfa_status = "ml_feature_disabled";
+
+    let burn_root = crate::config::model_paths::model_root().join("logistic_regression");
+    let burn_volume_active_models = std::fs::read_dir(burn_root)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(std::result::Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter(|entry| {
+            entry.file_name().to_str().is_some_and(|user_id| {
+                crate::config::model_paths::active_burn_model_path(user_id).is_ok()
+            })
+        })
+        .count();
+
+    serde_json::json!({
+        "linfa": { "enabled": linfa_enabled, "artifact_status": linfa_status },
+        "burn": { "volume_active_models": burn_volume_active_models }
+    })
+}
+
+async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Responder {
+    let model_status = model_deployment_readiness();
+    match sqlx::query("SELECT 1").execute(pool.get_ref()).await {
+        Ok(_) => HttpResponse::Ok().json(serde_json::json!({
+            "status": "ready",
+            "dependencies": { "database": "ready" },
+            "models": model_status
+        })),
+        Err(_) => HttpResponse::ServiceUnavailable().json(serde_json::json!({
+            "status": "not_ready",
+            "dependencies": { "database": "unavailable" },
+            "models": model_status
+        })),
     }
 }
 

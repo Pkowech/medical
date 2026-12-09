@@ -18,12 +18,51 @@ interface EnhancedApiError extends ApiError {
   rawResponse?: unknown;
 }
 
+interface CachedGetEntry {
+  expiresAt: number;
+  value?: unknown;
+  request?: Promise<unknown>;
+}
+
+// Match TanStack Query's default freshness window so route-level reads that use
+// this client get the same cross-page reuse as keyed React Query calls.
+const GET_CACHE_TTL_MS = 5 * 60_000;
+const GET_CACHE_MAX_ENTRIES = 200;
+const NO_RESPONSE_CACHE_GET_PATH =
+  /\/(?:auth|notifications?|chat|messages?|search|sessions?|quiz\/attempts?|quiz\/sessions?)(?:\/|\?|$)/i;
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, entry]) => [key, canonicalize(entry)]),
+  );
+}
+
+function canonicalizeUrl(url: string): string {
+  const hashIndex = url.indexOf('#');
+  const withoutHash = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
+  const queryIndex = withoutHash.indexOf('?');
+  if (queryIndex < 0) return withoutHash;
+
+  const path = withoutHash.slice(0, queryIndex);
+  const query = new URLSearchParams(withoutHash.slice(queryIndex + 1));
+  const entries = Array.from(query.entries()).sort(([leftKey, leftValue], [rightKey, rightValue]) =>
+    leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue),
+  );
+  return entries.length > 0 ? `${path}?${new URLSearchParams(entries)}` : path;
+}
+
 class ApiService {
   private static instance: ApiService;
   private api: AxiosInstance;
   private sessionTokenPromise: Promise<string | undefined> | null = null;
   private refreshTokenPromise: Promise<string | undefined> | null = null;
   private isSigningOut = false;
+  private getCache = new Map<string, CachedGetEntry>();
+  private getCacheUserId: string | null = null;
 
   private constructor() {
     this.api = axios.create({
@@ -387,7 +426,98 @@ class ApiService {
     options: RequestOptions & { responseType: 'arraybuffer' }
   ): Promise<T>;
   get<T = unknown>(url: string, options?: RequestOptions): Promise<ApiResponse<T>>;
-  async get<T = unknown>(url: string, options?: RequestOptions): Promise<ApiResponse<T> | T> {
+  get<T = unknown>(url: string, options?: RequestOptions): Promise<ApiResponse<T> | T> {
+    const cacheKey = this.getCacheKey(url, options);
+    if (!cacheKey) return this.executeGet<T>(url, options);
+    const responseCacheTtl = NO_RESPONSE_CACHE_GET_PATH.test(url) ? 0 : GET_CACHE_TTL_MS;
+
+    const existing = this.getCache.get(cacheKey);
+    if (existing && (existing.request || existing.expiresAt > Date.now())) {
+      if (existing.request) return existing.request as Promise<ApiResponse<T> | T>;
+      return Promise.resolve(existing.value as ApiResponse<T> | T);
+    }
+    if (existing) this.getCache.delete(cacheKey);
+
+    const request = this.executeGet<T>(url, options);
+    const entry: CachedGetEntry = { expiresAt: Number.POSITIVE_INFINITY, request };
+    this.getCache.set(cacheKey, entry);
+    this.trimGetCache();
+    void request.then(
+      value => {
+        if (this.getCache.get(cacheKey) !== entry) return;
+        if (responseCacheTtl === 0) {
+          this.getCache.delete(cacheKey);
+          return;
+        }
+        entry.value = value;
+        entry.request = undefined;
+        entry.expiresAt = Date.now() + responseCacheTtl;
+      },
+      () => {
+        if (this.getCache.get(cacheKey) === entry) this.getCache.delete(cacheKey);
+      },
+    );
+    return request;
+  }
+
+  /** Clears memoized GET responses after mutations or external invalidation events. */
+  clearGetCache(): void {
+    this.getCache.clear();
+  }
+
+  private getCacheKey(url: string, options?: RequestOptions): string | undefined {
+    const userId = useAuthStore.getState().user?.id ?? null;
+    if (this.getCacheUserId !== userId) {
+      this.getCache.clear();
+      this.getCacheUserId = userId;
+    }
+
+    const headers = options?.headers ?? {};
+    if (
+      !userId ||
+      options?.cache === false ||
+      options?.signal ||
+      (options?.responseType && options.responseType !== 'json') ||
+      Object.keys(headers).some(name =>
+        ['authorization', 'cache-control', 'pragma'].includes(name.toLowerCase()),
+      )
+    ) {
+      return undefined;
+    }
+
+    try {
+      const requestUri = this.api.getUri({
+        url,
+        params: canonicalize(options?.params),
+      });
+      const normalizedHeaders = Object.fromEntries(
+        Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
+      );
+      return JSON.stringify([
+        userId,
+        canonicalizeUrl(requestUri),
+        canonicalize(normalizedHeaders),
+        options?.timeout,
+        options?.withCredentials,
+      ]);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private trimGetCache(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.getCache) {
+      if (entry.expiresAt <= now) this.getCache.delete(key);
+    }
+    while (this.getCache.size > GET_CACHE_MAX_ENTRIES) {
+      const oldestKey = this.getCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.getCache.delete(oldestKey);
+    }
+  }
+
+  private async executeGet<T>(url: string, options?: RequestOptions): Promise<ApiResponse<T> | T> {
     try {
       const config: AxiosRequestConfig = {
         headers: options?.headers,
@@ -432,6 +562,7 @@ class ApiService {
       };
 
       const response: AxiosResponse<ApiResponse<T>> = await this.api.post(url, data, config);
+      this.clearGetCache();
       return response.data;
     } catch (error) {
       if (error instanceof Error && 'isRetryable' in error) {
@@ -457,6 +588,7 @@ class ApiService {
       };
 
       const response: AxiosResponse<ApiResponse<T>> = await this.api.put(url, data, config);
+      this.clearGetCache();
       return response.data;
     } catch (error) {
       if (error instanceof Error && 'isRetryable' in error) {
@@ -482,6 +614,7 @@ class ApiService {
       };
 
       const response: AxiosResponse<ApiResponse<T>> = await this.api.patch(url, data, config);
+      this.clearGetCache();
       return response.data;
     } catch (error) {
       if (error instanceof Error && 'isRetryable' in error) {
@@ -501,6 +634,7 @@ class ApiService {
       };
 
       const response: AxiosResponse<ApiResponse<T>> = await this.api.delete(url, config);
+      this.clearGetCache();
       return response.data;
     } catch (error) {
       if (error instanceof Error && 'isRetryable' in error) {

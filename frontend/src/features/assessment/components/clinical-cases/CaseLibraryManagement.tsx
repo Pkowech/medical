@@ -29,6 +29,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { apiService } from '@/features/auth/services/apiClient';
 
 interface ClinicalCase {
   id: string;
@@ -108,18 +109,11 @@ export function CaseLibraryManagement({ userRole: _userRole, courseId, unitId }:
       if (courseId) params.append('course_id', courseId);
       if (unitId) params.append('unit_id', unitId);
 
-      const response = await fetch(`/api/clinical-cases?${params}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
-        },
+      const response = await apiService.get<ClinicalCase[]>('/clinical-cases', {
+        params: Object.fromEntries(params.entries()),
       });
-
-      if (response.ok) {
-        const casesData = await response.json();
-        setCases(casesData);
-      } else {
-        toast.error('Failed to load clinical cases');
-      }
+      const casesData = Array.isArray(response) ? response : response.data;
+      setCases(Array.isArray(casesData) ? casesData : []);
     } catch (error) {
       console.error('Failed to load cases:', error);
       toast.error('Failed to load clinical cases');
@@ -184,6 +178,7 @@ export function CaseLibraryManagement({ userRole: _userRole, courseId, unitId }:
       });
 
       if (response.ok) {
+        apiService.clearGetCache();
         toast.success('Case duplicated successfully');
         loadCases();
       } else {
@@ -209,6 +204,7 @@ export function CaseLibraryManagement({ userRole: _userRole, courseId, unitId }:
       });
 
       if (response.ok) {
+        apiService.clearGetCache();
         toast.success('Case deleted successfully');
         loadCases();
       } else {
@@ -232,6 +228,7 @@ export function CaseLibraryManagement({ userRole: _userRole, courseId, unitId }:
       });
 
       if (response.ok) {
+        apiService.clearGetCache();
         toast.success(`Case ${newStatus} successfully`);
         loadCases();
       } else {

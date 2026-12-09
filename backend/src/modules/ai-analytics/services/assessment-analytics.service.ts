@@ -740,6 +740,12 @@ export class AssessmentAnalyticsService implements OnModuleInit {
               quizId: true,
               completedAt: true,
               adaptiveState: true,
+              quiz: {
+                select: {
+                  topicId: true,
+                  unit: { select: { courseId: true } },
+                },
+              },
             },
           });
           if (!attempt) {
@@ -811,6 +817,32 @@ export class AssessmentAnalyticsService implements OnModuleInit {
               },
             ],
             skipDuplicates: true,
+          });
+          const attemptData = {
+            sourceId: attempt.id,
+            score: finalScore,
+            maxScore: 100,
+            passed: finalScore >= 70,
+            progressPercentage: 100,
+            timeSpentMinutes: Math.ceil(
+              responses.reduce((sum, response) => sum + response.responseTime, 0) / 60,
+            ),
+            timestamp: completedAt.toISOString(),
+          };
+          await writeApplicationOutboxEvent(tx, {
+            eventType: 'assessment.completed',
+            aggregateId: `${session.userId}:${attempt.quizId}`,
+            dedupeKey: `assessment.completed:${attempt.id}`,
+            payload: {
+              userId: session.userId,
+              assessmentId: attempt.quizId,
+              courseId: attempt.quiz.unit?.courseId,
+              topicId: attempt.quiz.topicId ?? undefined,
+              score: finalScore,
+              maxScore: 100,
+              timestamp: completedAt.toISOString(),
+              attemptData,
+            },
           });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
