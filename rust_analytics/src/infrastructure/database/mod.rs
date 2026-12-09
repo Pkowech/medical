@@ -54,12 +54,12 @@ pub async fn init_pool() -> Result<Pool<Postgres>, Error> {
         }
         Ok(Err(e)) => {
             eprintln!("❌ Failed to connect to database: {}", e);
-            eprintln!("⚠️  Continuing without database. Some endpoints may fail.");
+            eprintln!("⚠️  Database is required; analytics service startup will fail.");
             Err(e)
         }
         Err(_) => {
             eprintln!("❌ Database connection timed out after 10s");
-            eprintln!("⚠️  Continuing without database. Some endpoints may fail.");
+            eprintln!("⚠️  Database is required; analytics service startup will fail.");
             Err(Error::Configuration("Database connection timeout".into()))
         }
     }

@@ -92,7 +92,7 @@ const materialService = {
     type?: string;
     search?: string;
     courseId?: string;
-    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared';
+    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared' | 'starred';
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
     unitId?: string;

@@ -20,8 +20,8 @@ export default function ProgressDashboardHeader({
   onReset: () => void;
 }) {
   return (
-    <header className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
-      <div className="max-w-2xl">
+    <header className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0 max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
         <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
           Coverage, assessment results, recorded study time, mastery estimates, and recent learning activity.
@@ -33,11 +33,11 @@ export default function ProgressDashboardHeader({
             : ''}
         </p>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
           Assessment window
           <select
-            className="h-10 min-w-36 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-36 lg:w-auto"
             value={rangeDays}
             onChange={event => {
               const value = event.currentTarget.value;
@@ -51,10 +51,10 @@ export default function ProgressDashboardHeader({
             <option value={365}>Last 12 months</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
           Course
           <select
-            className="h-10 min-w-44 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 lg:w-auto"
             value={selectedCourseId}
             onChange={event => onCourseChange(event.currentTarget.value)}
           >
@@ -64,11 +64,11 @@ export default function ProgressDashboardHeader({
             ))}
           </select>
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
           <button
             type="button"
             onClick={onRefresh}
-            className="h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-10 flex-1 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex-none"
           >
             Refresh
           </button>
@@ -76,7 +76,7 @@ export default function ProgressDashboardHeader({
             type="button"
             onClick={onReset}
             disabled={rangeDays === 365 && selectedCourseId === ''}
-            className="h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-10 flex-1 rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 lg:flex-none"
           >
             Reset
           </button>

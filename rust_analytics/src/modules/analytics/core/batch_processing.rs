@@ -6,6 +6,14 @@ use std::collections::HashSet;
 
 const MAX_BATCH_USERS: usize = 500;
 
+#[derive(Debug, thiserror::Error)]
+pub enum BatchProcessingError {
+    #[error("{0}")]
+    InvalidArgument(String),
+    #[error("{0}")]
+    Internal(String),
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BatchProcessingResult {
     pub success: bool,
@@ -24,56 +32,78 @@ pub struct UserAnalyticsSummary {
     pub study_days: f64,
 }
 
-pub async fn process_analytics_for_users(
-    pool: &Pool<Postgres>,
-    user_ids: &[String],
-) -> Result<BatchProcessingResult, String> {
+fn canonicalize_user_ids(user_ids: &[String]) -> Result<Vec<String>, BatchProcessingError> {
     if user_ids.len() > MAX_BATCH_USERS {
-        return Err(format!("Batch is limited to {MAX_BATCH_USERS} users"));
+        return Err(BatchProcessingError::InvalidArgument(format!(
+            "Batch is limited to {MAX_BATCH_USERS} users"
+        )));
     }
 
     let mut seen_user_ids = HashSet::with_capacity(user_ids.len());
     let mut unique_user_ids = Vec::with_capacity(user_ids.len());
     for user_id in user_ids {
-        uuid::Uuid::parse_str(user_id)
-            .map_err(|_| "Every batch user_id must be a UUID".to_string())?;
-        if seen_user_ids.insert(user_id.as_str()) {
-            unique_user_ids.push(user_id);
+        let canonical_id = uuid::Uuid::parse_str(user_id)
+            .map_err(|_| {
+                BatchProcessingError::InvalidArgument(
+                    "Every batch user_id must be a UUID".to_string(),
+                )
+            })?
+            .to_string();
+        if seen_user_ids.insert(canonical_id.clone()) {
+            unique_user_ids.push(canonical_id);
         }
     }
+    Ok(unique_user_ids)
+}
 
-    let mut processed_count = 0_u32;
+pub async fn process_analytics_for_users(
+    pool: &Pool<Postgres>,
+    user_ids: &[String],
+) -> Result<BatchProcessingResult, BatchProcessingError> {
+    let unique_user_ids = canonicalize_user_ids(user_ids)?;
+
+    let frames_by_user = data_processor::get_user_data_for_users(pool, &unique_user_ids)
+        .await
+        .map_err(BatchProcessingError::Internal)?;
     let mut summaries = Vec::with_capacity(unique_user_ids.len());
 
     for user_id in unique_user_ids {
-        let (progress_df, quizzes_df, study_time_df) = data_processor::get_user_data(pool, user_id)
-            .await
-            .map_err(|error| format!("Failed to load analytics for user {user_id}: {error}"))?;
+        let (progress_df, quizzes_df, study_time_df) =
+            frames_by_user.get(&user_id).ok_or_else(|| {
+                BatchProcessingError::Internal(format!(
+                    "Missing batched analytics rows for user {user_id}"
+                ))
+            })?;
         let summary = data_processor::process_user_data(&progress_df, &quizzes_df, &study_time_df)
-            .map_err(|error| format!("Failed to process analytics for user {user_id}: {error}"))?;
-        let value = |column: &str| -> Result<f64, String> {
+            .map_err(|error| {
+                BatchProcessingError::Internal(format!(
+                    "Failed to process analytics for user {user_id}: {error}"
+                ))
+            })?;
+        let value = |column: &str| -> Result<f64, BatchProcessingError> {
             summary
                 .column(column)
-                .map_err(|error| error.to_string())?
+                .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
                 .as_materialized_series()
                 .f64()
-                .map_err(|error| error.to_string())?
+                .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
                 .get(0)
-                .ok_or_else(|| format!("Missing processed metric {column}"))
+                .ok_or_else(|| {
+                    BatchProcessingError::Internal(format!("Missing processed metric {column}"))
+                })
         };
         summaries.push(UserAnalyticsSummary {
-            user_id: user_id.to_string(),
+            user_id,
             average_quiz_score: value("avg_quiz_score")?,
             total_study_minutes: value("total_study_minutes")?,
             progress_records: value("num_progress_records")?,
             quiz_records: value("num_quiz_records")?,
             study_days: value("num_study_time_records")?,
         });
-        processed_count = processed_count
-            .checked_add(1)
-            .ok_or_else(|| "Processed-user count overflow".to_string())?;
     }
 
+    let processed_count = u32::try_from(summaries.len())
+        .map_err(|_| BatchProcessingError::Internal("Processed-user count overflow".to_string()))?;
     obs_metrics::inc_polars_batch_users(u64::from(processed_count));
 
     Ok(BatchProcessingResult {
@@ -82,6 +112,41 @@ pub async fn process_analytics_for_users(
         processed_users: processed_count,
         user_summaries: summaries,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{canonicalize_user_ids, BatchProcessingError};
+
+    #[test]
+    fn batch_ids_are_canonical_deduplicated_and_keep_request_order() {
+        let ids = vec![
+            "ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB".to_string(),
+            "00000000-0000-0000-0000-000000000001".to_string(),
+            "abcdefab-cdef-abcd-efab-cdefabcdefab".to_string(),
+        ];
+        let unique = canonicalize_user_ids(&ids).expect("valid UUIDs");
+        assert_eq!(
+            unique,
+            vec![
+                "abcdefab-cdef-abcd-efab-cdefabcdefab".to_string(),
+                "00000000-0000-0000-0000-000000000001".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn malformed_and_over_limit_batches_are_invalid_arguments() {
+        assert!(matches!(
+            canonicalize_user_ids(&["not-a-uuid".to_string()]),
+            Err(BatchProcessingError::InvalidArgument(_))
+        ));
+        let over_limit = vec!["00000000-0000-0000-0000-000000000001".to_string(); 501];
+        assert!(matches!(
+            canonicalize_user_ids(&over_limit),
+            Err(BatchProcessingError::InvalidArgument(_))
+        ));
+    }
 }
 
 // Compute average p_known per skill across the given user set (or full DB if empty) and set gauge

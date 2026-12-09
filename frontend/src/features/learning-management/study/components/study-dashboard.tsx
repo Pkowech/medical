@@ -94,7 +94,7 @@ export const StudyDashboard: React.FC = () => {
     .sort((left: ScheduleEvent, right: ScheduleEvent) => left.date.getTime() - right.date.getTime())
     .slice(0, 3);
   return (
-    <div className="min-w-0 space-y-4 bg-background/50 dark:bg-card/50">
+    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 bg-background/50 dark:bg-card/50 sm:space-y-6">
       <section aria-labelledby="study-planner-actions" className="space-y-3">
         <div>
           <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
@@ -217,7 +217,7 @@ export const StudyDashboard: React.FC = () => {
       </section>
 
       {scheduleAnalytics && (
-        <section aria-label="Schedule analytics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <section aria-label="Schedule analytics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ['Completion', `${scheduleAnalytics.completionRate}%`],
             ['Missed', String(scheduleAnalytics.missedSessions)],

@@ -96,8 +96,9 @@ where
     fn call(&self, req: ServiceRequest) -> Self::Future {
         let path = req.path().to_string();
 
-        // Allow unauthenticated health checks
-        if path == "/health" || path == "/ready" {
+        // Health and metrics are scraped by the container network's probes.
+        // The analytics port is not published to the host in Compose.
+        if path == "/health" || path == "/ready" || path == "/metrics" {
             let fut = self.service.call(req);
             return Box::pin(async move { fut.await.map(|res| res.map_into_left_body()) });
         }

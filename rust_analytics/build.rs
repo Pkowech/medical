@@ -29,6 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| manifest_dir.clone());
 
+    // Avoid Cargo's default full-package scan, which can be slow or fail in
+    // workspaces containing inaccessible generated/cache directories.
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed={}", proto_file.display());
+
     tonic_prost_build::configure().compile_protos(&[proto_file], &[include_dir])?;
 
     Ok(())

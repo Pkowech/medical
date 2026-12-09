@@ -123,32 +123,62 @@ groups:
           summary: "Low cache hit rate"
           description: "Cache hit rate is below 80%"
 
-        # Linfa prediction failure spike (more than 3 failures in 5 minutes)
-        - alert: LinfaPredictionFailureSpike
-          expr: increase(linfa_failure_total[5m]) > 3
-          for: 2m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Linfa prediction failures detected"
-            description: "Linfa prediction failures increased by more than 3 in the last 5 minutes"
+      # Linfa prediction failure spike (more than 3 failures in 5 minutes)
+      - alert: LinfaPredictionFailureSpike
+        expr: increase(linfa_failure_total[5m]) > 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Linfa prediction failures detected"
+          description: "Linfa prediction failures increased by more than 3 in the last 5 minutes"
 
-        # Linfa failure rate (failure ratio greater than 10%)
-        - alert: LinfaPredictionFailureRate
-          expr: (rate(linfa_failure_total[5m]) / (rate(linfa_prediction_total[5m]) + 0.00001)) > 0.10
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "High Linfa failure rate"
-            description: "Linfa prediction failure rate exceeded 10% over the last 5 minutes"
+      # Linfa failure rate (failure ratio greater than 10%)
+      - alert: LinfaPredictionFailureRate
+        expr: (rate(linfa_failure_total[5m]) / (rate(linfa_prediction_total[5m]) + rate(linfa_failure_total[5m]) + 0.00001)) > 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Linfa failure rate"
+          description: "Linfa prediction failure rate exceeded 10% over the last 5 minutes"
 
-        # BKT gap spike - many BKT-derived gaps in a short time
-        - alert: BKTGapSpike
-          expr: increase(bkt_gaps_derived_total[5m]) > 10
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Large number of BKT-derived gaps"
-            description: "Number of recommendations generated from BKT gaps increased by more than 10 in the last 5 minutes"
+      # Burn prediction failure spike
+      - alert: BurnPredictionFailureSpike
+        expr: increase(burn_prediction_failure_total[5m]) > 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Burn prediction failures detected"
+          description: "Burn prediction failures increased by more than 3 in the last 5 minutes"
+
+      # Burn failure rate
+      - alert: BurnPredictionFailureRate
+        expr: (rate(burn_prediction_failure_total[5m]) / (rate(burn_prediction_total[5m]) + rate(burn_prediction_failure_total[5m]) + 0.00001)) > 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Burn prediction failure rate"
+          description: "Burn prediction failure rate exceeded 10% over the last 5 minutes"
+
+      # Linfa fallback spike can indicate missing or invalid model artifacts.
+      - alert: LinfaFallbackSpike
+        expr: increase(linfa_fallback_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Linfa fallback usage increased"
+          description: "More than 10 predictions fell back to BKT/history over the last 5 minutes"
+
+      # BKT gap spike - many BKT-derived gaps in a short time
+      - alert: BKTGapSpike
+        expr: increase(bkt_gaps_derived_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Large number of BKT-derived gaps"
+          description: "Number of recommendations generated from BKT gaps increased by more than 10 in the last 5 minutes"

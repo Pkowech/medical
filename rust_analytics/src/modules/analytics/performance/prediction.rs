@@ -1,3 +1,4 @@
+use crate::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES;
 use crate::observability::metrics as obs_metrics;
 use linfa::prelude::*;
 use linfa_linear::LinearRegression;
@@ -17,9 +18,12 @@ pub struct PerformanceModel {
     pub feature_means: Vec<f64>,
     #[serde(default)]
     pub feature_scales: Vec<f64>,
+    #[serde(default)]
+    pub feature_names: Vec<String>,
 }
 
-pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v2";
+pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v3";
+const PERFORMANCE_MODEL_V2: &str = "linfa-linear-v2";
 
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, PerformanceModel)>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(8).unwrap())));
@@ -86,6 +90,14 @@ pub fn train_performance_model(
                 intercept: fitted.intercept(),
                 feature_means,
                 feature_scales,
+                feature_names: if training_data.ncols() == MODEL_FEATURE_NAMES.len() {
+                    MODEL_FEATURE_NAMES
+                        .iter()
+                        .map(|name| (*name).to_string())
+                        .collect()
+                } else {
+                    Vec::new()
+                },
             };
             if !model.intercept.is_finite()
                 || model.coefficients.is_empty()
@@ -109,7 +121,11 @@ pub fn predict_with_performance_model(
     prediction_data: &Array2<f64>,
 ) -> Result<Array1<f64>, String> {
     let legacy = model.model_version == "linfa-linear-v1";
-    if (!legacy && model.model_version != PERFORMANCE_MODEL_VERSION)
+    let scaled = matches!(
+        model.model_version.as_str(),
+        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_VERSION
+    );
+    if (!legacy && !scaled)
         || model.coefficients.is_empty()
         || !model.intercept.is_finite()
         || model.coefficients.iter().any(|value| !value.is_finite())
@@ -120,6 +136,16 @@ pub fn predict_with_performance_model(
     if !legacy
         && (model.feature_means.len() != model.coefficients.len()
             || model.feature_scales.len() != model.coefficients.len()
+            || (model.model_version == PERFORMANCE_MODEL_VERSION
+                && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
+                    && model.feature_names
+                        != MODEL_FEATURE_NAMES
+                            .iter()
+                            .map(|name| (*name).to_string())
+                            .collect::<Vec<_>>())
+                    || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
+                        && !model.feature_names.is_empty())))
+            || (model.model_version == PERFORMANCE_MODEL_V2 && !model.feature_names.is_empty())
             || model.feature_means.iter().any(|value| !value.is_finite())
             || model
                 .feature_scales
@@ -136,12 +162,11 @@ pub fn predict_with_performance_model(
             "Prediction features must be finite and match the trained feature count".to_string(),
         );
     }
-    let legacy = model.model_version == "linfa-linear-v1";
     let predictions = Array1::from_iter(prediction_data.rows().into_iter().map(|row| {
         row.iter().enumerate().zip(&model.coefficients).fold(
             model.intercept,
             |sum, ((index, feature), weight)| {
-                let normalized = if legacy {
+                let normalized = if !scaled {
                     *feature
                 } else {
                     (feature - model.feature_means[index]) / model.feature_scales[index]
@@ -179,7 +204,11 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     let model: PerformanceModel = serde_json::from_slice(&contents)
         .map_err(|error| format!("Invalid Linfa model artifact: {error}"))?;
     let legacy = model.model_version == "linfa-linear-v1";
-    if (!legacy && model.model_version != PERFORMANCE_MODEL_VERSION)
+    let scaled = matches!(
+        model.model_version.as_str(),
+        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_VERSION
+    );
+    if (!legacy && !scaled)
         || model.coefficients.is_empty()
         || !model.intercept.is_finite()
         || model.coefficients.iter().any(|value| !value.is_finite())
@@ -189,6 +218,16 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     if !legacy
         && (model.feature_means.len() != model.coefficients.len()
             || model.feature_scales.len() != model.coefficients.len()
+            || (model.model_version == PERFORMANCE_MODEL_VERSION
+                && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
+                    && model.feature_names
+                        != MODEL_FEATURE_NAMES
+                            .iter()
+                            .map(|name| (*name).to_string())
+                            .collect::<Vec<_>>())
+                    || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
+                        && !model.feature_names.is_empty())))
+            || (model.model_version == PERFORMANCE_MODEL_V2 && !model.feature_names.is_empty())
             || model.feature_means.iter().any(|value| !value.is_finite())
             || model
                 .feature_scales
@@ -257,5 +296,20 @@ mod tests {
         assert!(predict_with_performance_model(&loaded, &array![[0.5]]).is_err());
 
         std::fs::remove_file(path).expect("remove test artifact");
+    }
+
+    #[test]
+    fn production_width_linfa_artifact_pins_the_feature_order() {
+        let x = Array2::from_shape_fn((20, MODEL_FEATURE_NAMES.len()), |(row, column)| {
+            (((row + 2) * (column + 3) + row * column) % 23) as f64 / 23.0
+        });
+        let y = Array1::from_iter((0..20).map(|row| ((row * 7) % 20) as f64 / 20.0));
+        let model = train_performance_model(&x, &y).expect("valid training data");
+        assert_eq!(model.feature_names.len(), MODEL_FEATURE_NAMES.len());
+        assert!(predict_with_performance_model(&model, &x).is_ok());
+
+        let mut mismatched = model;
+        mismatched.feature_names.swap(0, 1);
+        assert!(predict_with_performance_model(&mismatched, &x).is_err());
     }
 }

@@ -2,6 +2,17 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Pool, Postgres};
 
+pub const MODEL_FEATURE_NAMES: [&str; 8] = [
+    "completed_materials",
+    "average_score",
+    "study_time",
+    "difficulty_preference",
+    "learning_style",
+    "engagement_level",
+    "quiz_performance",
+    "material_interaction",
+];
+
 #[derive(Debug, sqlx::FromRow, Serialize, Deserialize)]
 pub struct LearningHistoryItem {
     pub material_id: String,
@@ -26,6 +37,22 @@ pub struct UserFeatures {
     pub engagement_level: f64,
     pub quiz_performance: f64,
     pub material_interaction: f64,
+}
+
+impl UserFeatures {
+    /// Canonical order shared by offline training, persisted artifacts, and inference.
+    pub fn model_features(&self) -> [f64; 8] {
+        [
+            self.completed_materials as f64,
+            self.average_score,
+            self.study_time as f64,
+            self.difficulty_preference,
+            self.learning_style,
+            self.engagement_level,
+            self.quiz_performance,
+            self.material_interaction,
+        ]
+    }
 }
 
 #[derive(Debug, sqlx::FromRow)]

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, FileText, Share2, UserRound } from 'lucide-react';
+import { Download, FileText, Share2, Star, UserRound } from 'lucide-react';
 import { Material } from '@/shared/types/materialInterface';
 import { Button } from '@/shared/components/ui/button';
 import {
@@ -16,6 +16,8 @@ interface MaterialCardProps {
   material: Material;
   canManageSharing?: boolean;
   onToggleCourseSharing?: (material: Material) => void;
+  canManageStarred?: boolean;
+  onToggleStarred?: (material: Material) => void;
 }
 
 const formatDate = (dateString?: string) => {
@@ -29,12 +31,15 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(({
   material,
   canManageSharing = false,
   onToggleCourseSharing,
+  canManageStarred = false,
+  onToggleStarred,
 }) => {
   const router = useRouter();
   const ownerName = material.user
     ? [material.user.firstName, material.user.lastName].filter(Boolean).join(' ')
     : material.author;
   const isSharedWithCourse = material.metadata?.shareWithCourse !== false;
+  const isStarred = material.metadata?.starred === true;
   const fileUrl = material.fileUrl || material.url;
 
   return (
@@ -72,7 +77,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(({
             type="button"
             variant="outline"
             onClick={() => router.push(`/knowledge-vault/${material.id}`)}
-            className="h-9 flex-1 rounded-lg"
+            className="h-10 flex-1 rounded-lg"
           >
             View material
           </Button>
@@ -82,11 +87,24 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(({
               variant="ghost"
               size="icon"
               asChild
-              className="h-9 w-9 shrink-0 text-muted-foreground dark:text-muted-foreground"
+              className="h-10 w-10 shrink-0 text-muted-foreground dark:text-muted-foreground"
             >
               <a href={fileUrl.startsWith('/') ? `${window.location.origin}${fileUrl}` : fileUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open file for ${material.title}`}>
                 <Download className="h-4 w-4" />
               </a>
+            </Button>
+          )}
+          {canManageStarred && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => onToggleStarred?.(material)}
+              aria-label={isStarred ? `Remove ${material.title} from starred` : `Add ${material.title} to starred`}
+              aria-pressed={isStarred}
+              className={`h-10 w-10 shrink-0 ${isStarred ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground dark:text-muted-foreground'}`}
+            >
+              <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
             </Button>
           )}
           {canManageSharing && (
@@ -97,7 +115,7 @@ export const MaterialCard: React.FC<MaterialCardProps> = React.memo(({
               onClick={() => onToggleCourseSharing?.(material)}
               title={isSharedWithCourse ? 'Stop sharing with class' : 'Share with class'}
               aria-label={isSharedWithCourse ? `Stop sharing ${material.title} with class` : `Share ${material.title} with class`}
-              className="h-9 w-9 shrink-0 text-muted-foreground dark:text-muted-foreground"
+              className="h-10 w-10 shrink-0 text-muted-foreground dark:text-muted-foreground"
             >
               <Share2 className="h-4 w-4" />
             </Button>

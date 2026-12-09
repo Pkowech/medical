@@ -8,7 +8,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const FEATURE_COUNT: usize = 8;
+const FEATURE_COUNT: usize =
+    rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES.len();
+const MINIMUM_LOGISTIC_CLASS_SAMPLES: usize = 50;
+const MINIMUM_LINFA_SAMPLES: usize = 100;
 const SEED: u64 = 42;
 
 #[derive(Serialize)]
@@ -26,6 +29,7 @@ struct ArtifactMetadata {
     validation_log_loss: f64,
     training_prior_log_loss: f64,
     feature_count: usize,
+    feature_names: Vec<String>,
     previous_active_artifact: Option<String>,
 }
 
@@ -35,20 +39,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if args.len() == 4 && args[1] == "linfa" {
         return train_linfa_model(&args[2], &args[3]);
     }
+    if args.len() == 4 && args[1] == "linfa-rollback" {
+        return rollback_linfa_model(&args[2], &args[3]);
+    }
     if args.len() == 4 && args[1] == "rollback" {
         return rollback_model(&args[2], &args[3]).await;
     }
     if args.len() != 3 {
-        return Err("Usage: cargo run --bin train_model -- <user-uuid> <headerless-csv> | linfa <headerless-csv> <artifact-path> | rollback <user-uuid> <version>".into());
+        return Err("Usage: cargo run --bin train_model -- <user-uuid> <schema-validated-csv> | linfa <schema-validated-csv> <artifact-path> | linfa-rollback <active-artifact-path> <version> | rollback <user-uuid> <version>".into());
     }
     let user_id = uuid::Uuid::parse_str(&args[1])?.to_string();
     let dataset = fs::read(&args[2])?;
     let training_data_sha256 = format!("{:x}", Sha256::digest(&dataset));
-    let rows = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .from_reader(dataset.as_slice())
-        .records()
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_reader(dataset.as_slice());
+    validate_csv_headers(reader.headers()?, "label")?;
+    let rows = reader.records().collect::<Result<Vec<_>, _>>()?;
 
     let mut features = Vec::with_capacity(rows.len());
     let mut labels = Vec::with_capacity(rows.len());
@@ -78,8 +85,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         features.push(values[..FEATURE_COUNT].to_vec());
         labels.push(label);
     }
-    if features.len() < 10 {
-        return Err("At least 10 labeled examples are required for a stratified holdout".into());
+    if features.len() < MINIMUM_LOGISTIC_CLASS_SAMPLES * 2 {
+        return Err(format!(
+            "At least {} labeled examples are required",
+            MINIMUM_LOGISTIC_CLASS_SAMPLES * 2
+        )
+        .into());
     }
 
     use rand::{seq::SliceRandom, SeedableRng};
@@ -87,8 +98,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     for (i, label) in labels.iter().enumerate() {
         groups[*label as usize].push(i);
     }
-    if groups.iter().any(|group| group.len() < 2) {
-        return Err("At least two examples of each outcome are required".into());
+    if groups
+        .iter()
+        .any(|group| group.len() < MINIMUM_LOGISTIC_CLASS_SAMPLES)
+    {
+        return Err(format!("At least {MINIMUM_LOGISTIC_CLASS_SAMPLES} examples of each outcome are required for reliable stratified evaluation").into());
     }
     let mut rng = rand::rngs::StdRng::seed_from_u64(SEED);
     let mut train = Vec::new();
@@ -205,6 +219,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         validation_log_loss,
         training_prior_log_loss: prior_log_loss,
         feature_count: FEATURE_COUNT,
+        feature_names:
+            rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
+                .iter()
+                .map(|name| (*name).to_string())
+                .collect(),
         previous_active_artifact,
     };
     let metadata_path = directory.join(format!("{version}.json"));
@@ -287,6 +306,27 @@ fn normalize_features(row: &[f32], means: &[f32], scales: &[f32]) -> Vec<f32> {
         .collect()
 }
 
+fn validate_csv_headers(headers: &csv::StringRecord, target: &str) -> Result<(), String> {
+    let mut expected =
+        rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+    expected.push(target);
+    if headers.len() != expected.len()
+        || headers
+            .iter()
+            .zip(expected.iter())
+            .any(|(actual, expected)| actual != *expected)
+    {
+        return Err(format!(
+            "CSV header must contain these columns in order: {}",
+            expected.join(", ")
+        ));
+    }
+    Ok(())
+}
+
 /// Train an offline global Linfa performance model from eight numeric features
 /// and a continuous target in [0, 1]. The artifact is promoted only when its
 /// holdout MAE strictly beats the training-set mean baseline.
@@ -296,13 +336,13 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
 
     const SEED: u64 = 42;
     let bytes = fs::read(csv_path)?;
-    let rows = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .from_reader(bytes.as_slice())
-        .records()
-        .collect::<Result<Vec<_>, _>>()?;
-    if rows.len() < 10 {
-        return Err("Linfa training requires at least 10 labeled rows".into());
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_reader(bytes.as_slice());
+    validate_csv_headers(reader.headers()?, "target")?;
+    let rows = reader.records().collect::<Result<Vec<_>, _>>()?;
+    if rows.len() < MINIMUM_LINFA_SAMPLES {
+        return Err(format!("Linfa training requires at least {MINIMUM_LINFA_SAMPLES} labeled rows for a useful holdout" ).into());
     }
 
     let mut x_rows = Vec::with_capacity(rows.len());
@@ -383,12 +423,15 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     if let Some(parent) = artifact.parent() {
         fs::create_dir_all(parent)?;
     }
-    let temporary = artifact.with_extension("json.tmp");
+    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let version = format!("{timestamp}-seed{SEED}-{}", std::process::id());
+    let versioned_artifact = linfa_version_path(artifact, &version);
+    let temporary = versioned_artifact.with_extension("json.tmp");
     rust_analytics::modules::analytics::performance::prediction::save_performance_model(
         &model,
         temporary.to_str().ok_or("invalid artifact path")?,
     )?;
-    fs::rename(&temporary, artifact)?;
+    atomic_replace(&temporary, &versioned_artifact)?;
     let metadata = serde_json::json!({
         "model_version": model.model_version,
         "algorithm": "linfa_linear_regression",
@@ -399,14 +442,125 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         "validation_mae": model_mae,
         "training_mean_baseline_mae": baseline_mae,
         "feature_count": FEATURE_COUNT,
+        "feature_names": rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES,
     });
-    let metadata_path = artifact.with_extension("metadata.json");
-    let metadata_tmp = artifact.with_extension("metadata.json.tmp");
+    let metadata_path = versioned_artifact.with_extension("metadata.json");
+    let metadata_tmp = metadata_path.with_extension("json.tmp");
     fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
-    fs::rename(metadata_tmp, metadata_path)?;
+    atomic_replace(&metadata_tmp, &metadata_path)?;
+
+    if artifact.is_file() {
+        let previous_version = format!("previous-{version}");
+        let previous_path = linfa_version_path(artifact, &previous_version);
+        fs::copy(artifact, &previous_path)?;
+        let previous_metadata = previous_path.with_extension("metadata.json");
+        let active_metadata = artifact.with_extension("metadata.json");
+        if active_metadata.is_file() {
+            fs::copy(active_metadata, &previous_metadata)?;
+        } else {
+            let existing: rust_analytics::modules::analytics::performance::prediction::PerformanceModel =
+                serde_json::from_slice(&fs::read(artifact)?)?;
+            fs::write(
+                previous_metadata,
+                serde_json::to_vec_pretty(&serde_json::json!({
+                    "model_version": existing.model_version,
+                    "archived_active_path": artifact,
+                    "archived_before_version": version,
+                }))?,
+            )?;
+        }
+    }
+
+    let active_tmp = artifact.with_extension("active.json.tmp");
+    fs::copy(&versioned_artifact, &active_tmp)?;
+    atomic_replace(&active_tmp, artifact)?;
+    let active_metadata = artifact.with_extension("metadata.json");
+    let active_metadata_tmp = active_metadata.with_extension("active.json.tmp");
+    fs::copy(&metadata_path, &active_metadata_tmp)?;
+    atomic_replace(&active_metadata_tmp, &active_metadata)?;
     println!(
-        "Promoted Linfa artifact to {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
-        artifact.display()
+        "Promoted Linfa version {version} to {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
+        artifact.display(),
+    );
+    Ok(())
+}
+
+fn linfa_version_path(active_path: &Path, version: &str) -> std::path::PathBuf {
+    let stem = active_path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("linfa");
+    active_path.with_file_name(format!("{stem}.{version}.json"))
+}
+
+fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
+    #[cfg(not(windows))]
+    {
+        fs::rename(source, destination)
+    }
+    #[cfg(windows)]
+    {
+        let backup = destination.with_extension("replace-backup");
+        let had_destination = destination.exists();
+        if had_destination {
+            if backup.exists() {
+                fs::remove_file(&backup)?;
+            }
+            fs::copy(destination, &backup)?;
+            fs::remove_file(destination)?;
+        }
+        match fs::rename(source, destination) {
+            Ok(()) => {
+                if backup.exists() {
+                    fs::remove_file(backup)?;
+                }
+                Ok(())
+            }
+            Err(error) => {
+                if had_destination && backup.exists() {
+                    let _ = fs::copy(&backup, destination);
+                }
+                Err(error)
+            }
+        }
+    }
+}
+
+fn rollback_linfa_model(active_path: &str, version: &str) -> Result<(), Box<dyn Error>> {
+    if version.is_empty()
+        || !version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err("Linfa version contains unsupported characters".into());
+    }
+    let active = Path::new(active_path);
+    let candidate = linfa_version_path(active, version);
+    if !candidate.is_file() {
+        return Err(format!(
+            "Versioned Linfa artifact does not exist: {}",
+            candidate.display()
+        )
+        .into());
+    }
+    let candidate_metadata = candidate.with_extension("metadata.json");
+    if !candidate_metadata.is_file() {
+        return Err(format!(
+            "Linfa metadata sidecar does not exist: {}",
+            candidate_metadata.display()
+        )
+        .into());
+    }
+    let active_tmp = active.with_extension("rollback.json.tmp");
+    fs::copy(&candidate, &active_tmp)?;
+    atomic_replace(&active_tmp, active)?;
+    let active_metadata = active.with_extension("metadata.json");
+    let active_metadata_tmp = active_metadata.with_extension("rollback.json.tmp");
+    fs::copy(candidate_metadata, &active_metadata_tmp)?;
+    atomic_replace(&active_metadata_tmp, &active_metadata)?;
+    println!(
+        "Rolled Linfa artifact back to version {version} at {}",
+        active.display()
     );
     Ok(())
 }
@@ -464,4 +618,64 @@ async fn rollback_model(user_id: &str, version: &str) -> Result<(), Box<dyn Erro
     }
     println!("Rolled back {user_id} to model version {version}.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{atomic_replace, linfa_version_path, validate_csv_headers};
+    use csv::StringRecord;
+
+    #[test]
+    fn trainer_requires_canonical_feature_names_and_order() {
+        let valid = StringRecord::from(vec![
+            "completed_materials",
+            "average_score",
+            "study_time",
+            "difficulty_preference",
+            "learning_style",
+            "engagement_level",
+            "quiz_performance",
+            "material_interaction",
+            "label",
+        ]);
+        assert!(validate_csv_headers(&valid, "label").is_ok());
+
+        let swapped = StringRecord::from(vec![
+            "average_score",
+            "completed_materials",
+            "study_time",
+            "difficulty_preference",
+            "learning_style",
+            "engagement_level",
+            "quiz_performance",
+            "material_interaction",
+            "label",
+        ]);
+        assert!(validate_csv_headers(&swapped, "label").is_err());
+        assert!(validate_csv_headers(&valid, "target").is_err());
+    }
+
+    #[test]
+    fn linfa_artifact_versions_are_siblings_of_the_active_file() {
+        let active = std::path::Path::new("/models/linfa/performance.json");
+        assert_eq!(
+            linfa_version_path(active, "123-seed42-7"),
+            std::path::Path::new("/models/linfa/performance.123-seed42-7.json")
+        );
+    }
+
+    #[test]
+    fn artifact_replacement_updates_existing_active_file() {
+        let directory =
+            std::env::temp_dir().join(format!("model-replace-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).expect("create temporary directory");
+        let active = directory.join("performance.json");
+        let candidate = directory.join("performance.tmp");
+        std::fs::write(&active, b"old").expect("write active artifact");
+        std::fs::write(&candidate, b"new").expect("write candidate artifact");
+        atomic_replace(&candidate, &active).expect("replace active artifact");
+        assert_eq!(std::fs::read(&active).unwrap(), b"new");
+        assert!(!candidate.exists());
+        std::fs::remove_dir_all(directory).expect("remove temporary directory");
+    }
 }

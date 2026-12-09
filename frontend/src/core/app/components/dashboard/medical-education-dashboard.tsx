@@ -109,11 +109,11 @@ const MedicalEducationDashboard = () => {
   // Loading state with better UX
   if (isLoading || !data) {
     return (
-      <div className="min-h-screen bg-background p-4 sm:p-6" aria-label="Loading student dashboard">
-        <div className="mx-auto max-w-screen-2xl space-y-6">
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="h-64 animate-pulse rounded-3xl bg-secondary dark:bg-card lg:col-span-8" />
-            <div className="h-64 animate-pulse rounded-3xl bg-secondary dark:bg-card lg:col-span-4" />
+      <div className="min-h-screen bg-background py-2 sm:py-3 md:py-4" aria-label="Loading student dashboard">
+        <div className="mx-auto max-w-screen-2xl space-y-4">
+          <div className="grid gap-4 md:grid-cols-12">
+            <div className="h-64 animate-pulse rounded-3xl bg-secondary dark:bg-card md:col-span-8" />
+            <div className="h-64 animate-pulse rounded-3xl bg-secondary dark:bg-card md:col-span-4" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
@@ -329,19 +329,19 @@ const MedicalEducationDashboard = () => {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background p-3 sm:p-4 md:p-6">
+    <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background py-2 sm:py-3 md:py-4">
       <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4">
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Study overview">
-          <div className="relative isolate overflow-hidden rounded-2xl border border-border bg-linear-to-br from-white via-blue-50 to-slate-50 p-6 text-foreground shadow-sm dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 sm:p-7 lg:col-span-8">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-12" aria-label="Study overview">
+          <div className="relative isolate overflow-hidden rounded-2xl border border-border bg-linear-to-br from-white via-blue-50 to-slate-50 p-5 text-foreground shadow-sm dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 sm:p-6 lg:p-7 md:col-span-8">
             <div className="pointer-events-none absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-32 right-1/4 -z-10 h-64 w-64 rounded-full bg-sky-400/10 blur-3xl" />
-            <div className="flex h-full flex-col justify-between gap-8">
+            <div className="flex h-full flex-col justify-between gap-6 lg:gap-8">
               <div>
-                <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground dark:border-white/10 dark:bg-card/5 dark:text-muted-foreground">
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground dark:border-white/10 dark:bg-card/5 dark:text-muted-foreground sm:mb-5">
                   <GraduationCap className="h-4 w-4 text-blue-600 dark:text-blue-300" />
                   My learning
                 </div>
-                <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
+                <h2 className="max-w-xl text-xl font-semibold tracking-tight sm:text-2xl lg:text-3xl">
                   {activeCourse
                     ? 'Continue where you left off'
                     : firstCourse
@@ -357,7 +357,7 @@ const MedicalEducationDashboard = () => {
                 </p>
               </div>
 
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
                 <div className="min-w-0">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground dark:text-muted-foreground">
                     {activeCourse ? 'Up next in your learning' : firstCourse ? 'Ready to review' : 'Your course library'}
@@ -424,13 +424,13 @@ const MedicalEducationDashboard = () => {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm lg:col-span-4">
+          <div className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 md:col-span-4">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground dark:text-muted-foreground">
                 <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 Your study rhythm
               </div>
-              <div className="mt-5 grid grid-cols-2 divide-x divide-border dark:divide-border">
+              <div className="mt-4 grid grid-cols-2 divide-x divide-border dark:divide-border sm:mt-5">
                 <div className="pr-4">
                   <p className="text-3xl font-semibold tracking-tight text-foreground dark:text-foreground">
                     {streakValue ?? 'Unavailable'}
@@ -462,7 +462,7 @@ const MedicalEducationDashboard = () => {
             </h2>
             <p className="text-sm text-muted-foreground">A quick look at your recent progress.</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             <StatCard
               icon={GraduationCap}
               title="Courses"

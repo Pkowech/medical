@@ -232,6 +232,17 @@ def test_rust_analytics_readiness_endpoint():
 
 @pytest.mark.integration
 @pytest.mark.http
+def test_rust_analytics_metrics_are_scrapable_without_api_key():
+    base_url = _required_env("RUST_ANALYTICS_URL").rstrip("/") + "/"
+    response = _http_get(urljoin(base_url, "metrics"))
+    assert response.status_code == 200
+    assert "burn_prediction_total" in response.text
+    assert "linfa_prediction_total" in response.text
+    assert "polars_batch_users_total" in response.text
+
+
+@pytest.mark.integration
+@pytest.mark.http
 def test_backend_health_endpoint():
     base_url = _required_env("BACKEND_URL").rstrip("/") + "/"
     response = _http_get(urljoin(base_url, "v1/health"))

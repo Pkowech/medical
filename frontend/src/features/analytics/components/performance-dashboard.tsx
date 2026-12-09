@@ -57,11 +57,11 @@ export function PerformanceDashboard() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 sm:space-y-6">
       {/* Page Load Metrics */}
-      <div className="bg-card/80 dark:bg-card/50 backdrop-blur-sm rounded-lg shadow-sm border border-border dark:border-border/50 p-6">
-        <h2 className="text-xl font-semibold mb-4 text-foreground dark:text-foreground">Page Load Performance (Web Vitals)</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="min-w-0 rounded-lg border border-border bg-card/80 p-4 shadow-sm backdrop-blur-sm dark:border-border/50 dark:bg-card/50 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold text-foreground dark:text-foreground sm:text-xl">Page Load Performance (Web Vitals)</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           {pageLoadMetrics[0] ? (
             <>
               <MetricCard
@@ -90,10 +90,10 @@ export function PerformanceDashboard() {
       </div>
 
       {/* API Performance */}
-      <div className="bg-card/80 dark:bg-card/50 backdrop-blur-sm rounded-lg shadow-sm border border-border dark:border-border/50 p-6">
-        <h2 className="text-xl font-semibold mb-4 text-foreground dark:text-foreground">API Latency & Performance</h2>
+      <div className="min-w-0 rounded-lg border border-border bg-card/80 p-4 shadow-sm backdrop-blur-sm dark:border-border/50 dark:bg-card/50 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold text-foreground dark:text-foreground sm:text-xl">API Latency &amp; Performance</h2>
         {apiMetrics.length > 0 ? (
-          <div className="h-80">
+          <div className="h-64 sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={apiMetrics}>
                 <CartesianGrid strokeDasharray="3 3" />
@@ -118,11 +118,33 @@ export function PerformanceDashboard() {
       </div>
 
       {/* Resource Loading */}
-      <div className="bg-card/80 dark:bg-card/50 backdrop-blur-sm rounded-lg shadow-sm border border-border dark:border-border/50 p-6">
-        <h2 className="text-xl font-semibold mb-4 text-foreground dark:text-foreground">Resource Loading</h2>
+      <div className="min-w-0 rounded-lg border border-border bg-card/80 p-4 shadow-sm backdrop-blur-sm dark:border-border/50 dark:bg-card/50 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold text-foreground dark:text-foreground sm:text-xl">Resource Loading</h2>
         {resourceMetrics.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+          <>
+          <ul className="space-y-2 sm:hidden" aria-label="Resource loading measurements">
+            {resourceMetrics.map((resource, index) => (
+              <li key={`${resource.name}-${index}`} className="rounded-lg border border-border bg-background/50 p-3">
+                <p className="break-all text-sm font-medium text-foreground">{resource.name}</p>
+                <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">Type</dt>
+                    <dd className="mt-0.5 break-words font-medium">{resource.type}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Size</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">{(resource.size / 1024).toFixed(2)} KB</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Load</dt>
+                    <dd className="mt-0.5 font-medium tabular-nums">{resource.loadTime.toFixed(2)} ms</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+            <div className="hidden min-w-0 overflow-x-auto sm:block">
+              <table className="min-w-[36rem] text-sm">
             <thead>
               <tr className="border-b border-border dark:border-border/50">
                 <th className="px-4 py-2 text-left text-foreground dark:text-foreground">Resource</th>
@@ -141,8 +163,9 @@ export function PerformanceDashboard() {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+              </table>
+            </div>
+          </>
         ) : (
           <p className="py-4 text-center text-sm text-muted-foreground" role="status">
             No resource measurements have been recorded in this session.
@@ -151,10 +174,10 @@ export function PerformanceDashboard() {
       </div>
 
       {/* Custom Metrics */}
-      <div className="bg-card/80 dark:bg-card/50 backdrop-blur-sm rounded-lg shadow-sm border border-border dark:border-border/50 p-6">
-        <h2 className="text-xl font-semibold mb-4 text-foreground dark:text-foreground">Custom Metrics</h2>
+      <div className="min-w-0 rounded-lg border border-border bg-card/80 p-4 shadow-sm backdrop-blur-sm dark:border-border/50 dark:bg-card/50 sm:p-6">
+        <h2 className="mb-4 text-lg font-semibold text-foreground dark:text-foreground sm:text-xl">Custom Metrics</h2>
         {metrics.length > 0 ? (
-          <div className="h-80">
+          <div className="h-64 sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={metrics}>
                 <CartesianGrid strokeDasharray="3 3" />
@@ -183,9 +206,9 @@ export function PerformanceDashboard() {
 
 function MetricCard({ title, value }: { title: string; value: string }) {
   return (
-    <div className="bg-background/50 dark:bg-card/50 rounded-lg p-4 border border-border dark:border-border/50">
+    <div className="min-w-0 rounded-lg border border-border bg-background/50 p-3 dark:border-border/50 dark:bg-card/50 sm:p-4">
       <h3 className="text-sm font-medium text-muted-foreground dark:text-muted-foreground">{title}</h3>
-      <p className="text-2xl font-semibold text-foreground dark:text-foreground">{value}</p>
+      <p className="break-words text-xl font-semibold text-foreground dark:text-foreground sm:text-2xl">{value}</p>
     </div>
   );
 }

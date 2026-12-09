@@ -795,16 +795,7 @@ impl PerformanceService {
                     return None;
                 }
             };
-        let values = vec![
-            features.completed_materials as f64,
-            features.average_score,
-            features.study_time as f64,
-            features.difficulty_preference,
-            features.learning_style,
-            features.engagement_level,
-            features.quiz_performance,
-            features.material_interaction,
-        ];
+        let values = features.model_features().to_vec();
         let input = match ndarray::Array2::from_shape_vec((1, values.len()), values) {
             Ok(input) => input,
             Err(error) => {
@@ -917,16 +908,11 @@ impl PerformanceService {
                 .map_err(|error| {
                     Status::internal(format!("Failed to extract model features: {error}"))
                 })?;
-            vec![
-                features.completed_materials as f32,
-                features.average_score as f32,
-                features.study_time as f32,
-                features.difficulty_preference as f32,
-                features.learning_style as f32,
-                features.engagement_level as f32,
-                features.quiz_performance as f32,
-                features.material_interaction as f32,
-            ]
+            features
+                .model_features()
+                .into_iter()
+                .map(|value| value as f32)
+                .collect()
         } else {
             r.features.iter().map(|value| *value as f32).collect()
         };

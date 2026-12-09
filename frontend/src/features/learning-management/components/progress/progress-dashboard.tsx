@@ -84,7 +84,7 @@ export const ProgressDashboard = () => {
 
   return (
     <div
-      className="space-y-4 animate-in fade-in duration-500 sm:space-y-6"
+      className="min-w-0 space-y-4 animate-in fade-in duration-500 sm:space-y-6"
       aria-busy={isFetching}
     >
       {error && progressData && (
@@ -99,9 +99,9 @@ export const ProgressDashboard = () => {
       )}
       <section
         aria-label="Progress at a glance"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
       >
-        <div className="col-span-2 sm:col-span-1">
+        <div className="col-span-1">
           <ProgressNextAction
             nextCourse={viewModel.nextCourse}
             courseState={viewModel.courseState}
@@ -154,7 +154,7 @@ export const ProgressDashboard = () => {
         onValueChange={value => setActiveTab(value as ProgressTab)}
         className="space-y-4 sm:space-y-6"
       >
-        <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="insights">Insights</TabsTrigger>
           <TabsTrigger value="mastery">Mastery</TabsTrigger>

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Material } from '@/shared/types/materialInterface';
-import { Download, Eye, File, FileText, Film, Image as ImageIcon, MoreHorizontal, Share2 } from 'lucide-react';
+import { Download, Eye, File, FileText, Film, Image as ImageIcon, MoreHorizontal, Share2, Star } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import {
   DropdownMenu,
@@ -16,6 +16,8 @@ interface MaterialListItemProps {
   onView: (material: Material) => void;
   canManageSharing?: boolean;
   onToggleCourseSharing?: (material: Material) => void;
+  canManageStarred?: boolean;
+  onToggleStarred?: (material: Material) => void;
 }
 
 const getFileIcon = (type?: string) => {
@@ -51,11 +53,14 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
   onView,
   canManageSharing = false,
   onToggleCourseSharing,
+  canManageStarred = false,
+  onToggleStarred,
 }) => {
   const ownerName = material.user
     ? [material.user.firstName, material.user.lastName].filter(Boolean).join(' ')
     : material.author;
   const isSharedWithCourse = material.metadata?.shareWithCourse !== false;
+  const isStarred = material.metadata?.starred === true;
   const fileUrl = material.fileUrl || material.url;
 
   return (
@@ -89,7 +94,7 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
             variant="ghost"
             size="icon"
             asChild
-            className="h-9 w-9 text-muted-foreground hover:bg-blue-50 hover:text-blue-700 dark:text-muted-foreground dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+            className="h-10 w-10 text-muted-foreground hover:bg-blue-50 hover:text-blue-700 dark:text-muted-foreground dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
           >
             <a href={fileUrl.startsWith('/') ? `${window.location.origin}${fileUrl}` : fileUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open file for ${material.title}`}>
               <Download className="h-4 w-4" />
@@ -102,10 +107,23 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
           size="icon"
           onClick={() => onView(material)}
           aria-label={`View ${material.title}`}
-          className="h-9 w-9 text-muted-foreground hover:bg-blue-50 hover:text-blue-700 dark:text-muted-foreground dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+          className="h-10 w-10 text-muted-foreground hover:bg-blue-50 hover:text-blue-700 dark:text-muted-foreground dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
         >
           <Eye className="h-4 w-4" />
         </Button>
+        {canManageStarred && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => onToggleStarred?.(material)}
+            aria-label={isStarred ? `Remove ${material.title} from starred` : `Add ${material.title} to starred`}
+            aria-pressed={isStarred}
+            className={`h-10 w-10 ${isStarred ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}
+          >
+            <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
+          </Button>
+        )}
         {canManageSharing && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -114,7 +132,7 @@ export const MaterialListItem: React.FC<MaterialListItemProps> = React.memo(({
                 variant="ghost"
                 size="icon"
                 aria-label={`More options for ${material.title}`}
-                className="h-9 w-9 text-muted-foreground dark:text-muted-foreground"
+                className="h-10 w-10 text-muted-foreground dark:text-muted-foreground"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>

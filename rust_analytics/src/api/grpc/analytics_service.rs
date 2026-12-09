@@ -266,19 +266,14 @@ mod inner {
                     &request.user_ids,
                 )
                 .await
-                .map_err(|error| {
-                    if error.contains("UUID") || error.contains("limited to") {
-                        Status::invalid_argument(error)
-                    } else {
-                        Status::internal(format!("Batch analytics failed: {error}"))
+                .map_err(|error| match error {
+                    crate::modules::analytics::core::batch_processing::BatchProcessingError::InvalidArgument(message) => {
+                        Status::invalid_argument(message)
+                    }
+                    crate::modules::analytics::core::batch_processing::BatchProcessingError::Internal(message) => {
+                        Status::internal(format!("Batch analytics failed: {message}"))
                     }
                 })?;
-
-            crate::modules::analytics::core::batch_processing::update_bkt_skill_avg_metrics(
-                &self.pool,
-            )
-            .await
-            .map_err(|error| Status::internal(format!("BKT metrics update failed: {error}")))?;
 
             Ok(Response::new(ProcessAnalyticsForUsersResponse {
                 success: result.success,

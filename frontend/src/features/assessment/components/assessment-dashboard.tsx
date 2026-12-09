@@ -291,7 +291,7 @@ export function AssessmentDashboard() {
   };
   if (isAdaptiveActive) {
     return (
-      <div className="mx-auto min-w-0 w-full max-w-screen-lg space-y-6 px-4 py-6 sm:px-6">
+      <div className="mx-auto w-full max-w-screen-lg min-w-0 space-y-4 py-2 sm:space-y-6 sm:py-4">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Button
             variant="ghost"
@@ -312,7 +312,7 @@ export function AssessmentDashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 py-2 sm:space-y-6 sm:py-4">
       <section
         aria-labelledby="assessment-start-heading"
         className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 sm:p-6"

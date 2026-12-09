@@ -332,7 +332,7 @@ export const CoursesDashboard = () => {
   };
 
   return (
-    <div className="bg-[#f8f9fa] p-4 dark:bg-background md:p-6">
+    <div className="min-w-0 bg-[#f8f9fa] py-2 dark:bg-background sm:py-3 md:py-4">
       <div className="mx-auto flex max-w-7xl flex-col space-y-5">
         {/* Search & Tabs Header */}
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-4">
@@ -428,7 +428,7 @@ export const CoursesDashboard = () => {
                 </button>
               </p>
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {[
                   { label: 'Active courses', value: courseStats?.inProgress },
                   { label: 'Completed', value: courseStats?.completed },

@@ -39,6 +39,8 @@ use crate::api::grpc::MyAnalyticsService;
 use crate::observability::metrics as obs_metrics;
 use analytics_proto::analytics_service_server::AnalyticsServiceServer;
 
+const MAX_GRPC_HTTP2_STREAMS: u32 = 512;
+
 fn required_env(name: &str) -> std::io::Result<String> {
     env::var(name).map_err(|_| {
         std::io::Error::new(
@@ -55,6 +57,28 @@ fn required_port(name: &str) -> std::io::Result<u16> {
             format!("{name} must be a valid port number"),
         )
     })
+}
+
+fn parse_grpc_concurrency_limit(value: Option<&str>) -> std::io::Result<u32> {
+    const DEFAULT_LIMIT: u32 = 32;
+    const MAX_LIMIT: u32 = 256;
+
+    let Some(value) = value else {
+        return Ok(DEFAULT_LIMIT);
+    };
+    let limit = value.parse::<u32>().map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "RUST_ANALYTICS_GRPC_CONCURRENCY_LIMIT must be an integer from 1 to 256",
+        )
+    })?;
+    if !(1..=MAX_LIMIT).contains(&limit) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "RUST_ANALYTICS_GRPC_CONCURRENCY_LIMIT must be an integer from 1 to 256",
+        ));
+    }
+    Ok(limit)
 }
 
 // Define request and response structs for NestJS communication
@@ -1077,24 +1101,20 @@ async fn process_analytics_for_users_handler(
         .await
         {
             Ok(result) => HttpResponse::Ok().json(result),
-            Err(e) => {
-                eprintln!("Error processing analytics: {}", e);
+            Err(crate::modules::analytics::core::batch_processing::BatchProcessingError::InvalidArgument(message)) => {
+                HttpResponse::BadRequest().json(serde_json::json!({
+                    "error": "Invalid analytics batch",
+                    "details": message
+                }))
+            }
+            Err(crate::modules::analytics::core::batch_processing::BatchProcessingError::Internal(message)) => {
+                eprintln!("Error processing analytics: {}", message);
                 HttpResponse::InternalServerError().json(serde_json::json!({
                     "error": "Failed to process analytics",
-                    "details": e
+                    "details": message
                 }))
             }
         };
-
-    // Update aggregated BKT skill average metrics after processing
-    if let Err(err) =
-        crate::modules::analytics::core::batch_processing::update_bkt_skill_avg_metrics(
-            pool.get_ref(),
-        )
-        .await
-    {
-        eprintln!("Failed to update BKT skill averages metrics: {}", err);
-    }
 
     response
 }
@@ -1215,7 +1235,11 @@ async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Respon
 pub async fn run() -> std::io::Result<()> {
     dotenv().ok();
 
-    let pool = init_pool().await.expect("Failed to create pool");
+    let pool = init_pool().await.map_err(|error| {
+        std::io::Error::other(format!(
+            "Failed to initialize required database pool: {error}"
+        ))
+    })?;
 
     // gRPC Server
     let grpc_api_key = env::var("RUST_ANALYTICS_API_KEY")
@@ -1228,6 +1252,17 @@ pub async fn run() -> std::io::Result<()> {
             )
         })?;
     let grpc_pool = pool.clone();
+    let grpc_concurrency_setting = match env::var("RUST_ANALYTICS_GRPC_CONCURRENCY_LIMIT") {
+        Ok(value) => Some(value),
+        Err(env::VarError::NotPresent) => None,
+        Err(_) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "RUST_ANALYTICS_GRPC_CONCURRENCY_LIMIT is not valid Unicode",
+            ));
+        }
+    };
+    let grpc_concurrency_limit = parse_grpc_concurrency_limit(grpc_concurrency_setting.as_deref())?;
     let grpc_host = required_env("RUST_ANALYTICS_GRPC_HOST")?;
     let grpc_port = required_port("RUST_ANALYTICS_GRPC_PORT")?;
     let grpc_addr = format!("{grpc_host}:{grpc_port}").parse().map_err(|_| {
@@ -1239,7 +1274,7 @@ pub async fn run() -> std::io::Result<()> {
     let analytics_service = MyAnalyticsService::new(grpc_pool);
     let (grpc_shutdown_tx, grpc_shutdown_rx) = tokio::sync::oneshot::channel();
 
-    let grpc_server = tokio::spawn(async move {
+    let mut grpc_server = tokio::spawn(async move {
         println!("gRPC server listening on {}", grpc_addr);
         let auth_interceptor = move |request: tonic::Request<()>| {
             let supplied_key = request
@@ -1257,6 +1292,9 @@ pub async fn run() -> std::io::Result<()> {
         };
 
         Server::builder()
+            .concurrency_limit_per_connection(grpc_concurrency_limit as usize)
+            .max_concurrent_streams(Some(MAX_GRPC_HTTP2_STREAMS))
+            .load_shed(true)
             .add_service(AnalyticsServiceServer::with_interceptor(
                 analytics_service,
                 auth_interceptor,
@@ -1405,39 +1443,78 @@ pub async fn run() -> std::io::Result<()> {
     let http_handle = http_server.handle();
     let mut http_server = tokio::spawn(http_server);
 
-    let shutdown_result = tokio::select! {
-        result = &mut http_server => match result {
-            Ok(result) => result,
-            Err(error) => Err(std::io::Error::other(error)),
+    tokio::select! {
+        result = &mut http_server => {
+            let _ = grpc_shutdown_tx.send(());
+            let http_result = match result {
+                Ok(Ok(())) => Err(std::io::Error::other("HTTP server exited unexpectedly")),
+                Ok(Err(error)) => Err(error),
+                Err(error) => Err(std::io::Error::other(error)),
+            };
+            let grpc_result = match grpc_server.await {
+                Ok(Ok(())) => Ok(()),
+                Ok(Err(error)) => Err(std::io::Error::other(error)),
+                Err(error) => Err(std::io::Error::other(error)),
+            };
+            http_result?;
+            grpc_result
+        },
+        result = &mut grpc_server => {
+            http_handle.stop(true).await;
+            let _ = http_server.await;
+            match result {
+                Ok(Ok(())) => Err(std::io::Error::other("gRPC server exited unexpectedly")),
+                Ok(Err(error)) => Err(std::io::Error::other(error)),
+                Err(error) => Err(std::io::Error::other(error)),
+            }
         },
         signal_result = tokio::signal::ctrl_c() => {
             match signal_result {
                 Ok(()) => {
                     println!("Shutdown signal received; stopping HTTP and gRPC servers...");
                     http_handle.stop(true).await;
-                    match http_server.await {
+                    let http_result = match http_server.await {
                         Ok(result) => result,
                         Err(error) => Err(std::io::Error::other(error)),
-                    }
+                    };
+                    let _ = grpc_shutdown_tx.send(());
+                    let grpc_result = match grpc_server.await {
+                        Ok(Ok(())) => Ok(()),
+                        Ok(Err(error)) => Err(std::io::Error::other(error)),
+                        Err(error) => Err(std::io::Error::other(error)),
+                    };
+                    http_result?;
+                    grpc_result
                 }
                 Err(error) => {
                     http_handle.stop(false).await;
+                    let _ = grpc_shutdown_tx.send(());
                     let _ = http_server.await;
+                    let _ = grpc_server.await;
                     Err(std::io::Error::other(error))
                 }
             }
         }
-    };
+    }
+}
 
-    let _ = grpc_shutdown_tx.send(());
-    let grpc_result = match grpc_server.await {
-        Ok(Ok(())) => Ok(()),
-        Ok(Err(error)) => Err(std::io::Error::other(error)),
-        Err(error) => Err(std::io::Error::other(error)),
-    };
+#[cfg(test)]
+mod grpc_runtime_config_tests {
+    use super::parse_grpc_concurrency_limit;
 
-    shutdown_result?;
-    grpc_result
+    #[test]
+    fn grpc_concurrency_limit_defaults_and_accepts_bounded_values() {
+        assert_eq!(parse_grpc_concurrency_limit(None).unwrap(), 32);
+        assert_eq!(parse_grpc_concurrency_limit(Some("8")).unwrap(), 8);
+        assert_eq!(parse_grpc_concurrency_limit(Some("256")).unwrap(), 256);
+    }
+
+    #[test]
+    fn grpc_concurrency_limit_rejects_zero_invalid_and_excessive_values() {
+        assert!(parse_grpc_concurrency_limit(Some("0")).is_err());
+        assert!(parse_grpc_concurrency_limit(Some("many")).is_err());
+        assert!(parse_grpc_concurrency_limit(Some("257")).is_err());
+    }
 }
 
 #[cfg(all(test, feature = "ml"))]

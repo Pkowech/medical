@@ -197,8 +197,8 @@ export default function ModeratorDashboardPage() {
   }
 
   return (
-    <div className="space-y-6 p-1">
-      <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-4">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:p-4">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Assessment quality review</h1>
@@ -208,7 +208,7 @@ export default function ModeratorDashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4">
         {stats.map(({ title, value, detail, icon: Icon, tone }) => (
           <Card key={title}>
             <CardHeader className="pb-2">
@@ -226,12 +226,12 @@ export default function ModeratorDashboardPage() {
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4">
-          <CardTitle>Question moderation cases</CardTitle>
+        <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <CardTitle className="min-w-0">Question moderation cases</CardTitle>
           <label className="text-sm">
             <span className="sr-only">Filter cases</span>
             <select
-              className="rounded-md border border-input bg-background px-3 py-2"
+              className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 sm:w-auto"
               value={filter}
               onChange={event => setFilter(event.target.value as QueueFilter)}
             >

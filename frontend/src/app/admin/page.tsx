@@ -118,7 +118,7 @@ export default function AdminDashboardPage() {
   const metricsUnavailable = !loading && !hasReportedMetrics;
 
   return (
-    <div className="container mx-auto space-y-6 px-4 py-6">
+    <div className="mx-auto w-full max-w-screen-2xl space-y-4 py-2 sm:space-y-6 sm:py-4">
       {(statsError || metricsUnavailable) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm" role="alert">
           <span>{statsError ?? 'No platform metrics are currently reported.'} Other dashboard sections remain available.</span>
@@ -129,7 +129,7 @@ export default function AdminDashboardPage() {
       )}
 
       <section aria-label="Platform metrics" aria-busy={loading}>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {loading
             ? statCards.map(card => <Skeleton key={card.title} className="h-28 rounded-lg" />)
             : hasReportedMetrics

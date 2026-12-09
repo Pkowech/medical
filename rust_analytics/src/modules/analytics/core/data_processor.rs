@@ -21,6 +21,27 @@ pub struct UserStudyTime {
     pub minutes: f64,
 }
 
+#[derive(sqlx::FromRow)]
+struct BatchProgressCount {
+    user_id: String,
+    records: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct BatchUserQuiz {
+    user_id: String,
+    quiz_id: String,
+    score: f64,
+    attempts: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct BatchStudyAggregate {
+    user_id: String,
+    minutes: f64,
+    study_days: i64,
+}
+
 pub async fn get_user_data(
     pool: &Pool<Postgres>,
     user_id: &str,
@@ -87,6 +108,92 @@ pub async fn get_user_data(
     Ok((progress_df, quizzes_df, study_time_df))
 }
 
+/// Load already-aggregated user data for a batch in three database round trips,
+/// then build per-user Polars frames for the shared analytics calculations.
+pub async fn get_user_data_for_users(
+    pool: &Pool<Postgres>,
+    user_ids: &[String],
+) -> Result<std::collections::HashMap<String, (DataFrame, DataFrame, DataFrame)>, String> {
+    let ids = user_ids.to_vec();
+    let progress_query = sqlx::query_as::<_, BatchProgressCount>(
+        "SELECT user_id, COUNT(*)::bigint AS records
+         FROM topic_progress
+         WHERE user_id = ANY($1::text[])
+         GROUP BY user_id",
+    )
+    .bind(ids.clone())
+    .fetch_all(pool);
+    let quiz_query = sqlx::query_as::<_, BatchUserQuiz>(
+        "SELECT user_id, quiz_id,
+                AVG(percentage)::double precision AS score,
+                COUNT(*)::bigint AS attempts
+         FROM quiz_attempts
+         WHERE user_id = ANY($1::text[]) AND completed_at IS NOT NULL
+         GROUP BY user_id, quiz_id",
+    )
+    .bind(ids.clone())
+    .fetch_all(pool);
+    let study_query = sqlx::query_as::<_, BatchStudyAggregate>(
+        "SELECT user_id,
+                COALESCE(SUM(duration), 0)::double precision AS minutes,
+                COUNT(DISTINCT start_time::date)::bigint AS study_days
+         FROM study_sessions
+         WHERE user_id = ANY($1::text[])
+           AND is_valid = TRUE
+           AND end_time IS NOT NULL
+           AND duration >= 0
+         GROUP BY user_id",
+    )
+    .bind(ids)
+    .fetch_all(pool);
+
+    let (progress_rows, quiz_rows, study_rows) =
+        tokio::try_join!(progress_query, quiz_query, study_query)
+            .map_err(|error| format!("Failed to load batched analytics rows: {error}"))?;
+
+    let mut progress_by_user = std::collections::HashMap::new();
+    for row in progress_rows {
+        progress_by_user.insert(row.user_id, row.records);
+    }
+    let mut quizzes_by_user: std::collections::HashMap<String, Vec<BatchUserQuiz>> =
+        std::collections::HashMap::new();
+    for row in quiz_rows {
+        quizzes_by_user
+            .entry(row.user_id.clone())
+            .or_default()
+            .push(row);
+    }
+    let mut study_by_user = std::collections::HashMap::new();
+    for row in study_rows {
+        study_by_user.insert(row.user_id, (row.minutes, row.study_days));
+    }
+
+    let mut output = std::collections::HashMap::with_capacity(user_ids.len());
+    for user_id in user_ids {
+        let progress_count = progress_by_user.get(user_id).copied().unwrap_or_default();
+        let quizzes = quizzes_by_user.remove(user_id).unwrap_or_default();
+        let (study_minutes, study_days) = study_by_user.get(user_id).copied().unwrap_or_default();
+        let quiz_ids: Vec<&str> = quizzes.iter().map(|row| row.quiz_id.as_str()).collect();
+        let quiz_scores: Vec<f64> = quizzes.iter().map(|row| row.score).collect();
+        let quiz_attempts: Vec<i64> = quizzes.iter().map(|row| row.attempts).collect();
+        let progress_df = df!("progress_records" => &[progress_count as f64])
+            .map_err(|error| format!("Failed to build batched progress frame: {error}"))?;
+        let quizzes_df = df!(
+            "quiz_id" => quiz_ids,
+            "score" => quiz_scores,
+            "attempts" => quiz_attempts,
+        )
+        .map_err(|error| format!("Failed to build batched quiz frame: {error}"))?;
+        let study_df = df!(
+            "minutes" => &[study_minutes],
+            "study_days" => &[study_days as f64],
+        )
+        .map_err(|error| format!("Failed to build batched study frame: {error}"))?;
+        output.insert(user_id.clone(), (progress_df, quizzes_df, study_df));
+    }
+    Ok(output)
+}
+
 /// Summarize independent data sources. Progress and quiz rows have no shared
 /// key in this data model, so they must not be joined on a guessed column.
 pub fn process_user_data(
@@ -103,13 +210,23 @@ pub fn process_user_data(
         .column("minutes")?
         .as_materialized_series()
         .sum::<f64>()?;
+    let progress_records = progress_df
+        .column("progress_records")
+        .ok()
+        .and_then(|column| column.as_materialized_series().sum::<f64>().ok())
+        .unwrap_or(progress_df.height() as f64);
+    let study_days = study_time_df
+        .column("study_days")
+        .ok()
+        .and_then(|column| column.as_materialized_series().sum::<f64>().ok())
+        .unwrap_or(study_time_df.height() as f64);
 
     df!(
         "avg_quiz_score" => &[avg_quiz_score],
         "total_study_minutes" => &[total_study_minutes],
-        "num_progress_records" => &[progress_df.height() as f64],
+        "num_progress_records" => &[progress_records],
         "num_quiz_records" => &[quizzes_df.height() as f64],
-        "num_study_time_records" => &[study_time_df.height() as f64],
+        "num_study_time_records" => &[study_days],
     )
 }
 
@@ -190,6 +307,39 @@ mod tests {
                 .get(0),
             Some(1.0)
         );
+    }
+
+    #[test]
+    fn summarizes_database_preaggregated_rows_without_losing_record_counts() {
+        let progress = df!("progress_records" => &[7.0_f64]).expect("valid progress aggregate");
+        let quizzes = df!(
+            "quiz_id" => &["quiz-a", "quiz-b"],
+            "score" => &[80.0_f64, 100.0],
+            "attempts" => &[1_i64, 2_i64],
+        )
+        .expect("valid quiz aggregates");
+        let study = df!(
+            "minutes" => &[95.0_f64],
+            "study_days" => &[4.0_f64],
+        )
+        .expect("valid study aggregates");
+
+        let summary = process_user_data(&progress, &quizzes, &study).expect("valid summary");
+        let value = |name: &str| {
+            summary
+                .column(name)
+                .expect("summary field exists")
+                .as_materialized_series()
+                .f64()
+                .expect("summary field is numeric")
+                .get(0)
+                .expect("summary field has value")
+        };
+        assert_eq!(value("avg_quiz_score"), 90.0);
+        assert_eq!(value("total_study_minutes"), 95.0);
+        assert_eq!(value("num_progress_records"), 7.0);
+        assert_eq!(value("num_quiz_records"), 2.0);
+        assert_eq!(value("num_study_time_records"), 4.0);
     }
 
     #[test]

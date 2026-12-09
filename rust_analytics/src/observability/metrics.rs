@@ -166,6 +166,21 @@ pub fn set_bkt_skill_avg(skill: &str, value: f64) {
 }
 
 pub fn gather_metrics() -> String {
+    // Register every series on the first scrape, including zero-valued model
+    // counters. Otherwise Prometheus cannot distinguish an idle model from a
+    // metric that was never exposed.
+    Lazy::force(&BKT_GAPS_DERIVED);
+    Lazy::force(&BKT_UPDATE_TOTAL);
+    Lazy::force(&BKT_UPDATE_IMPROVEMENT_TOTAL);
+    Lazy::force(&ADAPTIVE_QUESTION_SELECTED);
+    Lazy::force(&LINFA_PREDICTION_TOTAL);
+    Lazy::force(&LINFA_FAILURE_TOTAL);
+    Lazy::force(&LINFA_FALLBACK_TOTAL);
+    Lazy::force(&BURN_PREDICTION_TOTAL);
+    Lazy::force(&BURN_FAILURE_TOTAL);
+    Lazy::force(&POLARS_BATCH_USERS_TOTAL);
+    Lazy::force(&BKT_SKILL_AVG);
+
     let encoder = TextEncoder::new();
     let metric_families = REGISTRY.gather();
     let mut buffer = Vec::new();
@@ -195,6 +210,17 @@ mod tests {
         assert!(out.contains("linfa_prediction_total"));
         assert!(out.contains("linfa_fallback_total"));
         assert!(out.contains("burn_prediction_total"));
+        assert!(out.contains("polars_batch_users_total"));
+    }
+
+    #[test]
+    fn test_first_scrape_exposes_idle_model_series() {
+        let out = gather_metrics();
+        assert!(out.contains("linfa_prediction_total"));
+        assert!(out.contains("linfa_failure_total"));
+        assert!(out.contains("linfa_fallback_total"));
+        assert!(out.contains("burn_prediction_total"));
+        assert!(out.contains("burn_prediction_failure_total"));
         assert!(out.contains("polars_batch_users_total"));
     }
 }

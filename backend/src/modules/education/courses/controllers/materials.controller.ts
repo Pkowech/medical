@@ -512,7 +512,7 @@ export class MaterialsController {
     @Query('search') search?: string,
     @Query('type') type?: string,
     @Query('scope')
-    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared',
+    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared' | 'starred',
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
     @Query('unitId') unitId?: string,

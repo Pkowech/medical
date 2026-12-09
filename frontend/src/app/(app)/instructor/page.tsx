@@ -172,7 +172,7 @@ export default function InstructorDashboardPage() {
           <h2 id="instructor-overview" className="text-lg font-semibold text-foreground">Teaching overview</h2>
           <p className="text-sm text-muted-foreground">A quick look at your courses, resources, and review queue.</p>
         </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           {overviewCards.map(({ title, value, description, icon: Icon, tone, href }) => (
             <Link key={title} href={href} className="block">
               <Card className="h-full border-border bg-card/80 shadow-sm backdrop-blur-sm transition-colors hover:border-primary/40 dark:border-border/50 dark:bg-card/50">

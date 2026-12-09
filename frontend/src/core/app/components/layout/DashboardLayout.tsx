@@ -100,7 +100,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
                 {/* Main app column (center) */}
                 <div
-                    className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                     inert={sidebarOpen || undefined}
                 >
                     {!isQuizSessionPage && !isImmersive && (
@@ -120,7 +120,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     >
                         <div
                             className={cn(
-                                `w-full transition-all duration-300 pt-0`,
+                                `w-full min-w-0 transition-all duration-300 pt-0`,
                                 !isFocusedPage && "px-3 sm:px-4 md:px-6 lg:px-8 py-3 sm:py-4 lg:py-6",
                                 isQuizSessionPage && 'h-full flex flex-col',
                                 isMaterialViewPage && 'h-full flex flex-col',

@@ -22,7 +22,7 @@ export default function SystemAnalyticsDashboard() {
   });
 
   if (isLoading) {
-    return <p className="p-6 text-sm text-muted-foreground">Loading system analytics...</p>;
+    return <p className="p-4 text-sm text-muted-foreground sm:p-6">Loading system analytics...</p>;
   }
 
   if (error || !systemAnalytics) {
@@ -55,7 +55,7 @@ export default function SystemAnalyticsDashboard() {
   ];
 
   return (
-    <div className="space-y-6" aria-busy={isFetching}>
+    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 sm:space-y-6" aria-busy={isFetching}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map(({ title, value, icon: Icon, href, detail }) => (
           <Link
@@ -70,7 +70,7 @@ export default function SystemAnalyticsDashboard() {
                 <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold tabular-nums">
+                <p className="break-words text-xl font-semibold tabular-nums sm:text-2xl">
                   {value === undefined ? 'Not reported' : value.toLocaleString()}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">

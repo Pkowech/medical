@@ -1,11 +1,13 @@
 #![allow(clippy::redundant_field_names)]
 
+use crate::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES;
 use lru::LruCache;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
-pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v2";
+pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v3";
+const LOGISTIC_MODEL_V2: &str = "logistic-regression-v2";
 const LOGISTIC_MODEL_V1: &str = "logistic-regression-v1";
 
 /// Versioned artifact format so inference can reject incompatible model files.
@@ -19,6 +21,8 @@ pub struct SavedLogisticModel {
     pub feature_means: Vec<f32>,
     #[serde(default)]
     pub feature_scales: Vec<f32>,
+    #[serde(default)]
+    pub feature_names: Vec<String>,
 }
 
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, SavedLogisticModel)>>> =
@@ -99,6 +103,7 @@ pub fn save_model_with_scaling(
 ) -> std::io::Result<()> {
     if feature_means.len() != weights.len()
         || feature_scales.len() != weights.len()
+        || weights.len() != MODEL_FEATURE_NAMES.len()
         || feature_scales
             .iter()
             .any(|scale| !scale.is_finite() || *scale <= 0.0)
@@ -141,6 +146,14 @@ fn save_model_artifact(
         bias,
         feature_means: feature_means.to_vec(),
         feature_scales: feature_scales.to_vec(),
+        feature_names: if model_version == LOGISTIC_MODEL_VERSION {
+            MODEL_FEATURE_NAMES
+                .iter()
+                .map(|name| (*name).to_string())
+                .collect()
+        } else {
+            Vec::new()
+        },
     };
     let contents = serde_json::to_vec_pretty(&artifact)
         .map_err(|error| std::io::Error::other(format!("Failed to encode model: {error}")))?;
@@ -166,9 +179,23 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     let artifact = if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
         let supported_version = matches!(
             artifact.model_version.as_str(),
-            LOGISTIC_MODEL_V1 | LOGISTIC_MODEL_VERSION
+            LOGISTIC_MODEL_V1 | LOGISTIC_MODEL_V2 | LOGISTIC_MODEL_VERSION
         );
         let scaling_valid = if artifact.model_version == LOGISTIC_MODEL_VERSION {
+            artifact.feature_count == MODEL_FEATURE_NAMES.len()
+                && artifact.feature_means.len() == artifact.feature_count
+                && artifact.feature_scales.len() == artifact.feature_count
+                && artifact.feature_means.iter().all(|mean| mean.is_finite())
+                && artifact
+                    .feature_scales
+                    .iter()
+                    .all(|scale| scale.is_finite() && *scale > 0.0)
+                && artifact.feature_names
+                    == MODEL_FEATURE_NAMES
+                        .iter()
+                        .map(|name| (*name).to_string())
+                        .collect::<Vec<_>>()
+        } else if artifact.model_version == LOGISTIC_MODEL_V2 {
             artifact.feature_means.len() == artifact.feature_count
                 && artifact.feature_scales.len() == artifact.feature_count
                 && artifact.feature_means.iter().all(|mean| mean.is_finite())
@@ -176,8 +203,11 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
                     .feature_scales
                     .iter()
                     .all(|scale| scale.is_finite() && *scale > 0.0)
+                && artifact.feature_names.is_empty()
         } else {
-            artifact.feature_means.is_empty() && artifact.feature_scales.is_empty()
+            artifact.feature_means.is_empty()
+                && artifact.feature_scales.is_empty()
+                && artifact.feature_names.is_empty()
         };
         if !supported_version
             || artifact.feature_count != artifact.weights.len()
@@ -215,6 +245,7 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
             bias,
             feature_means: Vec::new(),
             feature_scales: Vec::new(),
+            feature_names: Vec::new(),
         }
     };
 
@@ -267,6 +298,48 @@ pub fn predict_with_artifact(
             input_data.len()
         ));
     }
+    let expected_names: Vec<String> = MODEL_FEATURE_NAMES
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect();
+    let artifact_schema_valid = match artifact.model_version.as_str() {
+        LOGISTIC_MODEL_VERSION => {
+            artifact.feature_count == MODEL_FEATURE_NAMES.len()
+                && artifact.feature_names == expected_names
+                && artifact.feature_means.len() == artifact.feature_count
+                && artifact.feature_scales.len() == artifact.feature_count
+                && artifact.feature_means.iter().all(|value| value.is_finite())
+                && artifact
+                    .feature_scales
+                    .iter()
+                    .all(|value| value.is_finite() && *value > 0.0)
+        }
+        LOGISTIC_MODEL_V2 => {
+            artifact.feature_names.is_empty()
+                && artifact.feature_means.len() == artifact.feature_count
+                && artifact.feature_scales.len() == artifact.feature_count
+                && artifact.feature_means.iter().all(|value| value.is_finite())
+                && artifact
+                    .feature_scales
+                    .iter()
+                    .all(|value| value.is_finite() && *value > 0.0)
+        }
+        LOGISTIC_MODEL_V1 | "legacy-logistic-regression" => {
+            artifact.feature_names.is_empty()
+                && artifact.feature_means.is_empty()
+                && artifact.feature_scales.is_empty()
+        }
+        _ => false,
+    };
+    if !artifact_schema_valid
+        || artifact.weights.iter().any(|weight| !weight.is_finite())
+        || !artifact.bias.is_finite()
+    {
+        return Err(
+            "Model artifact has an unsupported version, feature schema, or invalid parameters"
+                .to_string(),
+        );
+    }
     // Keep the persisted artifact format stable while running inference through
     // Burn's CPU tensor backend. The feature-count checks above guarantee the
     // tensor dimensions agree with the registered model.
@@ -274,7 +347,10 @@ pub fn predict_with_artifact(
 
     let device = Device::flex();
     let feature_count = input_data.len();
-    let input_values: Vec<f32> = if artifact.model_version == LOGISTIC_MODEL_VERSION {
+    let input_values: Vec<f32> = if matches!(
+        artifact.model_version.as_str(),
+        LOGISTIC_MODEL_V2 | LOGISTIC_MODEL_VERSION
+    ) {
         input_data
             .iter()
             .zip(&artifact.feature_means)
@@ -298,7 +374,8 @@ pub fn predict_with_artifact(
 
 #[cfg(test)]
 mod tests {
-    use super::train_linear_model;
+    use super::{train_linear_model, LOGISTIC_MODEL_VERSION};
+    use crate::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES;
 
     #[test]
     fn logistic_training_learns_from_labeled_examples() {
@@ -337,6 +414,26 @@ mod tests {
         assert_eq!(output.len(), 1);
         assert!((output[0] - 1.0 / (1.0 + (-1.0_f32).exp())).abs() < 1e-6);
 
+        std::fs::remove_file(path).expect("remove test artifact");
+    }
+
+    #[test]
+    fn v3_artifacts_bind_normalization_to_the_canonical_feature_order() {
+        let path = std::env::temp_dir().join(format!("burn-v3-{}.mdl", uuid::Uuid::new_v4()));
+        let path_str = path.to_str().expect("temp path is UTF-8");
+        super::save_model_with_scaling(path_str, &[0.0; 8], 0.0, &[0.0; 8], &[1.0; 8])
+            .expect("save v3 artifact");
+        let artifact = super::load_model_artifact(path_str).expect("load v3 artifact");
+        assert_eq!(artifact.model_version, LOGISTIC_MODEL_VERSION);
+        assert_eq!(artifact.feature_names.len(), MODEL_FEATURE_NAMES.len());
+        assert_eq!(
+            super::predict_with_artifact(vec![0.0; 8], &artifact).unwrap(),
+            vec![0.5]
+        );
+
+        let mut mismatched = artifact;
+        mismatched.feature_names.swap(0, 1);
+        assert!(super::predict_with_artifact(vec![0.0; 8], &mismatched).is_err());
         std::fs::remove_file(path).expect("remove test artifact");
     }
 }

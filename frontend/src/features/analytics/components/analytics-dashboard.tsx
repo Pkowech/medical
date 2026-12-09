@@ -153,13 +153,13 @@ export default function AnalyticsDashboard() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-4">
+    <div className="mx-auto w-full min-w-0 max-w-screen-2xl px-0 py-2 sm:px-2 sm:py-4">
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="progress">Learning trends</TabsTrigger>
-          <TabsTrigger value="performance">Performance</TabsTrigger>
-          <TabsTrigger value="recommendations">Recommendations</TabsTrigger>
+        <TabsList className="grid h-auto w-full min-w-0 grid-cols-2 gap-1 p-1 sm:grid-cols-4">
+          <TabsTrigger className="w-full min-w-0 whitespace-normal px-2 py-2 text-center text-xs sm:text-sm" value="overview">Overview</TabsTrigger>
+          <TabsTrigger className="w-full min-w-0 whitespace-normal px-2 py-2 text-center text-xs sm:text-sm" value="progress">Learning trends</TabsTrigger>
+          <TabsTrigger className="w-full min-w-0 whitespace-normal px-2 py-2 text-center text-xs sm:text-sm" value="performance">Performance</TabsTrigger>
+          <TabsTrigger className="w-full min-w-0 whitespace-normal px-2 py-2 text-center text-xs sm:text-sm" value="recommendations">Recommendations</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-4">

@@ -1866,7 +1866,7 @@ export class MaterialsService {
     limit: number;
     search?: string;
     type?: string;
-    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared';
+    scope?: 'all' | 'enrolled' | 'recommended' | 'owned' | 'shared' | 'starred';
     userId: string;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
@@ -1937,6 +1937,9 @@ export class MaterialsService {
       // 1. Scope Logic
       if (scope === 'owned') {
         where.userId = userId;
+      } else if (scope === 'starred') {
+        where.userId = userId;
+        where.metadata = { path: ['starred'], equals: true };
       } else if (scope === 'enrolled') {
         where.OR = [{ userId }, sharedCoursePlacement];
       } else if (scope === 'shared') {
