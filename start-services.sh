@@ -5,6 +5,10 @@ export ENABLE_GRPC=true
 export ANALYTICS_GRPC_URL=127.0.0.1:50051
 export RUST_ANALYTICS_GRPC_URL=127.0.0.1:50051
 
+cd /usr/src/app
+echo "Applying pending Prisma migrations..."
+./node_modules/.bin/prisma migrate deploy
+
 /usr/local/bin/rust_analytics &
 rust_pid=$!
 backend_pid=

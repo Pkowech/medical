@@ -2,6 +2,10 @@
 
 Backend-to-analytics traffic uses gRPC. Model training runs offline through the `train_model` binary; no gRPC request trains or promotes a model. The legacy HTTP training and UCI benchmark routes return `410 Gone`.
 
+## Training data boundary
+
+Course notes, past papers, and marking keys are learning content; they do not contain the learner activity and outcome pairs expected by the Burn and Linfa predictors. Do not turn the model's eight input features or its labels into synthetic values from question text or answer keys. Burn needs per-learner activity features paired with an observed binary outcome, and Linfa needs the same activity features paired with an observed score in `[0, 1]`. A marking key is an answer reference, not an observed learner score. Use these course files for a separate content search or question practice workflow; validate the performance models with authorized, de-identified learner records and a held-out cohort or time period.
+
 ## Shared artifact storage
 
 Set `RUST_ANALYTICS_MODEL_DIR` to a persistent, writable directory. The Compose deployment mounts `analytics_models` at `/var/lib/rust_analytics/models`, which is also the default `LINFA_MODEL_PATH` parent. Keep the trainer and running service pointed at the same mounted volume. The production image includes `/usr/local/bin/train_model`; run it in an environment that can access the same durable model directory as the service. Give the job a database credential only when it needs to register a logistic model. Burn artifacts and an `active.json` pointer are both stored on the model volume; inference uses the database registry first and falls back to the volume manifest if the registry row or table is unavailable. Linfa uses its active artifact path on that same persistent volume. Changing databases therefore preserves both models only if the volume is retained or copied and the new service uses the same model directory.

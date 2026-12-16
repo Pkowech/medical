@@ -150,9 +150,8 @@ RUN esbuild dist/src/main.js \
       --log-level=warning
 
 ################################################################
-# Stage 4: prod-deps — ISOLATED install of only the native/external
-#   packages esbuild couldn't bundle (argon2, sharp, @prisma/client shell,
-#   swagger-ui-dist for Swagger's static UI assets).
+# Stage 4: prod-deps — isolated install of the native/external packages
+#   esbuild couldn't bundle, plus the Prisma CLI used for startup migrations.
 #
 #   Deliberately NOT installing from backend/package.json — doing that
 #   installs pnpm's --prod resolution of the ENTIRE dependency list, which
@@ -160,7 +159,7 @@ RUN esbuild dist/src/main.js \
 #   (@nestjs/*, express, aws-sdk, cloudinary, bullmq, etc.). That duplication
 #   is what previously bloated the image to 864MB.
 #
-#   This tiny standalone manifest, installed in its own empty directory,
+#   This standalone manifest, installed in its own empty directory,
 #   lets pnpm resolve ONLY the transitive closure these runtime packages
 #   actually need — including small runtime helpers like node-gyp-build,
 #   detect-libc, and semver automatically, with no more manual discovery via
@@ -175,8 +174,10 @@ RUN cat <<'EOF' > package.json
   "dependencies": {
     "argon2": "^0.41.1",
     "sharp": "^0.34.5",
-    "@prisma/client": "^7.8.0",
-    "@prisma/client-runtime-utils": "^7.8.0",
+    "@prisma/client": "^7.10.0",
+    "@prisma/client-runtime-utils": "^7.10.0",
+    "prisma": "^7.10.0",
+    "dotenv": "^16.6.1",
     "@grpc/proto-loader": "^0.7.15",
     "swagger-ui-dist": "^5.32.13"
   }
@@ -189,38 +190,35 @@ onlyBuiltDependencies:
   - sharp
 allowBuilds:
   '@scarf/scarf': false
+  '@prisma/engines': true
 EOF
 
-# --ignore-scripts avoids @prisma/client's postinstall (`prisma generate`),
-# which would fail here — there's no schema.prisma or prisma CLI in this
-# isolated install, and we don't need one: the generated .prisma/client
-# (with the linux-musl query engine) is copied from the `build` stage
-# instead. We DO need install scripts for argon2/sharp though, since those
-# fetch/build their platform-specific prebuilt binaries — so rebuild just
-# those two explicitly after the ignore-scripts install.
+# The @prisma/client generated output is copied from the `build` stage.
+# Install scripts are enabled for native addons and Prisma's migration engine.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --prod --ignore-scripts=false --shamefully-hoist \
       --allow-build=argon2 \
       --allow-build=protobufjs \
-      --allow-build=sharp
+      --allow-build=sharp \
+      --allow-build=@prisma/engines
 
 # Strip sharp to runtime-only files
 RUN find node_modules/sharp -type d \( -name build -o -name docs -o -name test -o -name src \) -exec rm -rf {} + 2>/dev/null || true && \
     find node_modules/sharp -type f \( -name "*.ts" -o -name "*.cc" -o -name "*.h" \) -delete 2>/dev/null || true && \
     find node_modules/@img -type f \( -name "*.ts" -o -name "*.cc" -o -name "*.h" \) -delete 2>/dev/null || true
 
-# General dead-weight trim — safe here since this tree contains ONLY these
-# 4 packages + their transitive deps, no dev dependencies were ever installed
+# General dead-weight trim — safe here since this tree contains only runtime
+# dependencies and their transitive deps; no dev dependencies were installed.
 RUN find node_modules -type d \( -name test -o -name tests -o -name __tests__ -o -name docs -o -name .github \) -exec rm -rf {} + 2>/dev/null || true && \
     find node_modules -type f \( -name "*.md" -o -name "*.map" -o -name "LICENSE*" \) -delete 2>/dev/null || true
 
-# Remove the @prisma/client shell's own bundled engines/wasm — we only want
-# the JS client API here; the actual generated client + musl engine binary
-# comes from the `build` stage's `prisma generate` output, copied in Stage 5
-RUN rm -rf node_modules/@prisma/engines node_modules/.prisma 2>/dev/null || true
+# The generated client and query engine come from the `build` stage. Keep the
+# Prisma CLI engine here because the entrypoint runs `migrate deploy`.
+RUN rm -rf node_modules/.prisma 2>/dev/null || true
 
 # Sanity check against this exact tree — matches what Stage 5 will copy
-RUN node -e "require('argon2'); require('sharp'); console.log('native modules load OK in prod-deps')"
+RUN node -e "require('argon2'); require('sharp'); console.log('native modules load OK in prod-deps')" && \
+    ./node_modules/.bin/prisma --version
 
 RUN du -sh node_modules 2>/dev/null || true
 
@@ -231,20 +229,17 @@ RUN du -sh node_modules 2>/dev/null || true
 #
 # node_modules now comes from the ISOLATED prod-deps install (Stage 4),
 # not from installing backend/package.json's full prod dependency list.
-# That isolated tree contains only argon2 + sharp + @prisma/client-shell
-# and their genuine transitive runtime deps (node-gyp-build, detect-libc,
-# semver, etc. — resolved automatically by pnpm, not guessed one deploy
-# at a time). Everything else the app needs is already inside dist/bundle.js.
+# That isolated tree contains native addons, the Prisma CLI/client, and their
+# transitive runtime deps. Everything else the app needs is inside dist/bundle.js.
 #
 # Layer breakdown after bundling:
 #   ~120MB  node:22-alpine base (node binary, openssl, ca-certs)
 #   ~30MB   dist/bundle.js (entire app JS, bundled with esbuild)
-#   ~35MB   node_modules (isolated: sharp + @img, argon2 + helpers,
-#           @prisma/client JS shell, @prisma/client-runtime-utils)
+#   ~60MB   native runtime dependencies + Prisma client and CLI
 #   ~6MB    .prisma/client (libquery_engine-linux-musl binary, from build stage)
 #   <1MB    prisma/schema.prisma + package.json
 #   ------
-#   ~195MB total
+#   ~220MB total
 ################################################################
 FROM node:${NODE_VERSION}-alpine AS final
 
@@ -277,13 +272,13 @@ COPY --chown=nestjs:nodejs --from=build /usr/src/app/dist/bundle.js ./dist/main.
 #    and their real transitive runtime deps) — see Stage 4 for rationale ────
 COPY --chown=nestjs:nodejs --from=prod-deps /prod-deps/node_modules ./node_modules
 
-# ── Prisma query engine binary — generated client + linux-musl engine only
-#    exist in the `build` stage (prod-deps deliberately has no schema/CLI) ──
+# ── Prisma query engine binary — generated client + linux-musl engine ─────────
 COPY --chown=nestjs:nodejs --from=build /usr/src/app/node_modules/.prisma/client ./node_modules/.prisma/client
 
-# ── App metadata ──────────────────────────────────────────────────────────────
-# Copy ONLY schema (needed for runtime introspection if any); skip migrations
+# ── Prisma schema, config, and migrations for startup `migrate deploy` ────────
 COPY --chown=nestjs:nodejs --from=build /usr/src/app/prisma/schema.prisma ./prisma/
+COPY --chown=nestjs:nodejs --from=build /usr/src/app/prisma/migrations ./prisma/migrations
+COPY --chown=nestjs:nodejs --from=build /usr/src/app/prisma.config.ts ./
 COPY --chown=nestjs:nodejs --from=build /usr/src/app/package.json ./
 
 # ── Proto files — the gRPC module resolves these at runtime, not bundle-time ──
@@ -295,6 +290,9 @@ COPY --chmod=755 start-services.sh /usr/local/bin/start-services.sh
 USER nestjs
 
 EXPOSE 10000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+  CMD ["node", "-e", "const http=require('node:http');const req=http.get('http://127.0.0.1:'+process.env.PORT+'/health',res=>{res.resume();process.exitCode=res.statusCode===200?0:1});req.on('error',()=>process.exit(1))"]
 
 ENTRYPOINT ["/sbin/tini", "-g", "--"]
 CMD ["/usr/local/bin/start-services.sh"]

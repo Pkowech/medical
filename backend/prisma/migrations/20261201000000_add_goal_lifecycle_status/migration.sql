@@ -19,7 +19,9 @@ UPDATE "learning_goals"
 SET "lifecycle_status" = CASE
   WHEN "status" = 'completed' THEN 'completed'::"GoalLifecycleStatus"
   WHEN "status" = 'dropped' THEN 'cancelled'::"GoalLifecycleStatus"
-  WHEN "status" = 'paused' THEN 'paused'::"GoalLifecycleStatus"
+  -- ProgressStatus receives `paused` in a later migration. Compare as text
+  -- here so PostgreSQL does not cast this value to the earlier enum type.
+  WHEN "status"::text = 'paused' THEN 'paused'::"GoalLifecycleStatus"
   WHEN "status" = 'in_progress' THEN 'active'::"GoalLifecycleStatus"
   WHEN "status" = 'active' THEN 'active'::"GoalLifecycleStatus"
   WHEN "status" = 'not_started' THEN 'planned'::"GoalLifecycleStatus"

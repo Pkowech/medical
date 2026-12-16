@@ -187,7 +187,7 @@ reviewed changes.
 
 ### Deploy backend and Rust analytics together on Render
 
-The [backend Dockerfile](./Dockerfile) builds both services into one image. Configure the Render web service with the repository root (`.`) as its root directory and `backend/Dockerfile` as its Dockerfile path. Set the service environment variables required by the backend and Rust analytics, including `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `RUST_ANALYTICS_API_KEY`.
+The [backend Dockerfile](./Dockerfile) builds both services into one image. Its entrypoint applies pending Prisma migrations before starting either service, so production must provide valid `DATABASE_URL` and `DIRECT_URL` values. Configure the Render web service with the repository root (`.`) as its root directory and `backend/Dockerfile` as its Dockerfile path. Set the service environment variables required by the backend and Rust analytics, including `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `RUST_ANALYTICS_API_KEY`.
 
 Keep `ENABLE_GRPC=true`. The image starts Rust analytics first and configures the backend to call it at `127.0.0.1:50051`; do not expose port `50051` publicly. Render should route HTTP to the backend on its `PORT`. The frontend can remain on Vercel, and managed database, Redis, and file-storage services can remain external. Configure the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the frontend and backend environments for Google sign-in and personal Drive links.
 
