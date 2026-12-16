@@ -2239,7 +2239,7 @@ mod tests {
 
     #[test]
     fn test_compute_average_session_length() {
-        let sessions = vec![
+        let sessions = [
             StudySession::new("user1", 30, "Anatomy", 85.0).unwrap(),
             StudySession::new("user1", 60, "Anatomy", 90.0).unwrap(),
         ];

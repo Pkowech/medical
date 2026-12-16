@@ -2,11 +2,14 @@ use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let invocation_dir = std::env::current_dir()?;
 
     // Try to find analytics.proto in order of preference.
     let proto_paths = [
         manifest_dir.join("protos/analytics.proto"),
         manifest_dir.join("../protos/analytics.proto"),
+        invocation_dir.join("protos/analytics.proto"),
+        invocation_dir.join("../protos/analytics.proto"),
         PathBuf::from("/protos/analytics.proto"),
     ];
 

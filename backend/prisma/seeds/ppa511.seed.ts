@@ -962,7 +962,9 @@ function requiredEnv(name: string): string {
 }
 
 const legacyR2Key = (material: (typeof MATERIALS)[number]): string =>
-  `courses/ppa-511/${String(material.topicOrder ?? 0).padStart(2, '0')}-${slugify(material.filename)}`;
+  `courses/ppa-511/${String(
+    'topicOrder' in material ? material.topicOrder : 0,
+  ).padStart(2, '0')}-${slugify(material.filename)}`;
 
 async function main(): Promise<void> {
   if (process.argv.includes('--expand-topic-quizzes')) {
@@ -1340,6 +1342,7 @@ async function main(): Promise<void> {
 
       const materialIds = MATERIALS.map(({ id }) => id);
       const legacyFileIds = MATERIALS.map(({ legacyFileId }) => legacyFileId);
+      const legacyFileIdSet = new Set<string>(legacyFileIds);
       const materials = await prisma.material.findMany({
         where: { courseId: course.id, id: { in: materialIds } },
         select: {
@@ -1365,9 +1368,9 @@ async function main(): Promise<void> {
         if (
           !materialSpec ||
           metadata.driveFileId !== materialSpec.driveFileId ||
-          (record.fileId && !legacyFileIds.includes(record.fileId)) ||
+          (record.fileId && !legacyFileIdSet.has(record.fileId)) ||
           (record.previewFileId &&
-            !legacyFileIds.includes(record.previewFileId))
+            !legacyFileIdSet.has(record.previewFileId))
         ) {
           throw new Error(
             `Refusing to remove R2 copies: material ${record.id} is not linked to its expected Drive source or legacy R2 files.`,
@@ -1384,7 +1387,7 @@ async function main(): Promise<void> {
           previewMaterials: { select: { id: true } },
         },
       });
-      const expectedMaterialIds = new Set(materialIds);
+      const expectedMaterialIds = new Set<string>(materialIds);
       for (const file of files) {
         const materialSpec = MATERIALS.find(
           ({ legacyFileId }) => legacyFileId === file.id,

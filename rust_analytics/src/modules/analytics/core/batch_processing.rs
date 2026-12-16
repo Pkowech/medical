@@ -114,6 +114,23 @@ pub async fn process_analytics_for_users(
     })
 }
 
+// Compute average p_known per skill across the given user set (or full DB if empty) and set gauge
+pub async fn update_bkt_skill_avg_metrics(pool: &Pool<Postgres>) -> Result<(), String> {
+    // Query average p_known by skill
+    let rows: Vec<(String, f64)> = sqlx::query_as(
+        "SELECT skill_id, AVG(p_known) as avg_p_known FROM user_skill_states GROUP BY skill_id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("DB error fetching skill averages: {}", e))?;
+
+    for (skill_id, avg_p) in rows.into_iter() {
+        obs_metrics::set_bkt_skill_avg(&skill_id, avg_p);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{canonicalize_user_ids, BatchProcessingError};
@@ -147,21 +164,4 @@ mod tests {
             Err(BatchProcessingError::InvalidArgument(_))
         ));
     }
-}
-
-// Compute average p_known per skill across the given user set (or full DB if empty) and set gauge
-pub async fn update_bkt_skill_avg_metrics(pool: &Pool<Postgres>) -> Result<(), String> {
-    // Query average p_known by skill
-    let rows: Vec<(String, f64)> = sqlx::query_as(
-        "SELECT skill_id, AVG(p_known) as avg_p_known FROM user_skill_states GROUP BY skill_id",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|e| format!("DB error fetching skill averages: {}", e))?;
-
-    for (skill_id, avg_p) in rows.into_iter() {
-        obs_metrics::set_bkt_skill_avg(&skill_id, avg_p);
-    }
-
-    Ok(())
 }

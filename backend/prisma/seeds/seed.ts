@@ -819,14 +819,27 @@ async function main() {
     // Create Progress for kerichomogul
     const cardiacEpCourseUnits = await prisma.unit.findMany({ where: { courseId: cardiacEpCourse.id }, include: { topics: true } });
     if (cardiacEpCourseUnits.length > 0) {
-      await prisma.progress.upsert({
-        where: { userId_topicId_materialId_unitId_courseId: { userId: kerichomogulUser.id, topicId: '', materialId: '', unitId: cardiacEpCourseUnits[0].id, courseId: cardiacEpCourse.id } },
-        update: {},
-        create: {
+      const unit = cardiacEpCourseUnits[0];
+      const topicId = unit.topics[0]?.id ?? null;
+      const existingProgress = await prisma.progress.findFirst({
+        where: {
           userId: kerichomogulUser.id,
           courseId: cardiacEpCourse.id,
-          unitId: cardiacEpCourseUnits[0].id,
-          topicId: cardiacEpCourseUnits[0].topics[0]?.id, // Just the first topic
+          unitId: unit.id,
+          topicId,
+          materialId: null,
+        },
+        select: { id: true },
+      });
+      await prisma.progress.upsert({
+        where: { id: existingProgress?.id ?? 'seed-progress-kerichomogul-cardiac-ep' },
+        update: {},
+        create: {
+          id: 'seed-progress-kerichomogul-cardiac-ep',
+          userId: kerichomogulUser.id,
+          courseId: cardiacEpCourse.id,
+          unitId: unit.id,
+          topicId, // Just the first topic
           status: ProgressStatus.inProgress,
           progressPercentage: 60,
           completionPercentage: 60,
@@ -839,18 +852,31 @@ async function main() {
 
     const aclsCourseUnits = await prisma.unit.findMany({ where: { courseId: aclsCourse.id }, include: { topics: true } });
     if (aclsCourseUnits.length > 0) {
-      await prisma.progress.upsert({
-        where: { userId_topicId_materialId_unitId_courseId: { userId: kerichomogulUser.id, topicId: '', materialId: '', unitId: aclsCourseUnits[0].id, courseId: aclsCourse.id } },
-        update: {},
-        create: {
+      const unit = aclsCourseUnits[0];
+      const topicId = unit.topics[0]?.id ?? null;
+      const existingProgress = await prisma.progress.findFirst({
+        where: {
           userId: kerichomogulUser.id,
           courseId: aclsCourse.id,
-          unitId: aclsCourseUnits[0].id,
-          topicId: aclsCourseUnits[0].topics[0]?.id,
+          unitId: unit.id,
+          topicId,
+          materialId: null,
+        },
+        select: { id: true },
+      });
+      await prisma.progress.upsert({
+        where: { id: existingProgress?.id ?? 'seed-progress-kerichomogul-acls' },
+        update: {},
+        create: {
+          id: 'seed-progress-kerichomogul-acls',
+          userId: kerichomogulUser.id,
+          courseId: aclsCourse.id,
+          unitId: unit.id,
+          topicId,
           status: ProgressStatus.inProgress,
           progressPercentage: 87,
           completionPercentage: 87,
-          timeTaken: 1800,
+          timeSpent: 1800,
           startedAt: new Date('2025-08-15T00:00:00Z'),
           lastAccessedAt: new Date(),
         },

@@ -30,6 +30,16 @@ def _http_get(url: str):
     return requests.get(url, timeout=10)
 
 
+def _prometheus_counter(metrics_url: str, name: str) -> float:
+    requests = pytest.importorskip("requests")
+    response = requests.get(metrics_url, timeout=10)
+    response.raise_for_status()
+    for line in response.text.splitlines():
+        if line.startswith(f"{name} "):
+            return float(line.split()[1])
+    raise AssertionError(f"{name} was not exposed")
+
+
 @pytest.mark.integration
 @pytest.mark.grpc
 def test_rust_analytics_grpc_metrics_refresh():
@@ -88,6 +98,7 @@ def test_rust_analytics_polars_batch_returns_user_summary():
     target = _rust_grpc_target()
     api_key = _required_env("RUST_ANALYTICS_API_KEY")
     user_id = _required_env("RUST_ANALYTICS_TEST_USER_ID")
+    metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
     grpc = pytest.importorskip("grpc")
     try:
         import analytics_pb2
@@ -95,6 +106,7 @@ def test_rust_analytics_polars_batch_returns_user_summary():
     except (ImportError, RuntimeError) as error:
         pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
 
+    before = _prometheus_counter(metrics_url, "polars_batch_users_total")
     channel = grpc.insecure_channel(target)
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
@@ -115,6 +127,10 @@ def test_rust_analytics_polars_batch_returns_user_summary():
         assert summary.study_days >= 0
     finally:
         channel.close()
+
+    assert _prometheus_counter(metrics_url, "polars_batch_users_total") >= (
+        before + response.processed_users
+    )
 
 
 @pytest.mark.integration
@@ -159,6 +175,7 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
     target = _rust_grpc_target()
     api_key = _required_env("RUST_ANALYTICS_API_KEY")
     user_id = _required_env("RUST_ANALYTICS_BURN_TEST_USER_ID")
+    metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
     grpc = pytest.importorskip("grpc")
     try:
         import analytics_pb2
@@ -166,6 +183,7 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
     except (ImportError, RuntimeError) as error:
         pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
 
+    before = _prometheus_counter(metrics_url, "burn_prediction_total")
     channel = grpc.insecure_channel(target)
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
@@ -178,6 +196,8 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
         assert response.model_version
     finally:
         channel.close()
+
+    assert _prometheus_counter(metrics_url, "burn_prediction_total") >= before + 1
 
 
 @pytest.mark.integration
@@ -216,7 +236,6 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
     api_key = _required_env("RUST_ANALYTICS_API_KEY")
     user_id = _required_env("RUST_ANALYTICS_LINFA_TEST_USER_ID")
     metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
-    requests = pytest.importorskip("requests")
     grpc = pytest.importorskip("grpc")
     try:
         import analytics_pb2
@@ -224,15 +243,7 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
     except (ImportError, RuntimeError) as error:
         pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
 
-    def linfa_predictions() -> float:
-        response = requests.get(metrics_url, timeout=10)
-        response.raise_for_status()
-        for line in response.text.splitlines():
-            if line.startswith("linfa_prediction_total "):
-                return float(line.split()[1])
-        raise AssertionError("linfa_prediction_total was not exposed")
-
-    before = linfa_predictions()
+    before = _prometheus_counter(metrics_url, "linfa_prediction_total")
     channel = grpc.insecure_channel(target)
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
@@ -248,7 +259,7 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
     finally:
         channel.close()
 
-    assert linfa_predictions() > before
+    assert _prometheus_counter(metrics_url, "linfa_prediction_total") > before
 
 
 @pytest.mark.integration

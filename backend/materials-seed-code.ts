@@ -1,4 +1,4 @@
-≡ƒöì Fetching complete R2 materials list for seed data generation...
+// Generated reference data from the R2 materials inventory.
 
 
 // ========================================
@@ -6,7 +6,7 @@
 // ========================================
 // Copy this into courses.seed.ts for the PPB-422 course topics
 
-const PPB422_MATERIALS = {
+export const PPB422_MATERIALS = {
   // COURSE-LEVEL MATERIALS
   course: [
     { 
@@ -86,7 +86,7 @@ const PPB422_MATERIALS = {
     {
       title: 'Goodman & Gilman\'s The Pharmacological Basis of Therapeutics - 13th Ed.pdf',
       type: 'pdf',
-      content: 'Pharmacy/PHARMACOLOGY/PHARMACOLOGY/Goodman & Gilman's The Pharmacological Basis of Therapeutics - 13th Ed.pdf',
+      content: 'Pharmacy/PHARMACOLOGY/PHARMACOLOGY/Goodman & Gilman\'s The Pharmacological Basis of Therapeutics - 13th Ed.pdf',
       description: 'Pharmacology reference for topical therapy'
     },
   ],
@@ -151,13 +151,6 @@ const PPB422_MATERIALS = {
 // MATERIAL STATISTICS
 // ========================================
 
-PPB-422 Specific Materials: 3
-Anatomy References: 18
-Physiology References: 6
-Pharmacology References: 13
-Pathology References: 3
-Biochemistry References: 18
-Antibiotics References: 1
-Protocols/Guidelines: 7
-
-Total: 93 objects in R2
+// Inventory totals: PPB-422 3; anatomy 18; physiology 6; pharmacology 13;
+// pathology 3; biochemistry 18; antibiotics 1; protocols/guidelines 7;
+// total 93 objects in R2.
