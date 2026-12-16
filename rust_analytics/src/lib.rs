@@ -1234,7 +1234,7 @@ fn model_deployment_readiness() -> serde_json::Value {
         let path = crate::config::model_paths::linfa_model_path();
         match path.to_str() {
             Some(path) => {
-                match crate::modules::analytics::performance::prediction::load_performance_model(
+                match crate::modules::analytics::performance::prediction::load_verified_performance_model(
                     path,
                 ) {
                     Ok(_) => "available",

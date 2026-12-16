@@ -128,7 +128,7 @@ export const StudyPreferencesPanel: React.FC = () => {
   };
 
   return (
-    <div className="mb-10 grid grid-cols-1 gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -286,7 +286,7 @@ export const StudyPreferencesPanel: React.FC = () => {
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-muted/40 p-4">
               <p className="text-sm text-muted-foreground">
-                No exact match yet. Check your healthcare profile or browse all published paths.
+                No exact match yet. Check your healthcare profile to improve recommendations.
               </p>
               <Link
                 href="/learning-paths"
@@ -296,12 +296,14 @@ export const StudyPreferencesPanel: React.FC = () => {
               </Link>
             </div>
           )}
-          <Link
-            href="/learning-paths"
-            className="inline-flex items-center text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            Browse all paths <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
+          {starterPaths.length > 0 && (
+            <Link
+              href="/learning-paths"
+              className="inline-flex items-center text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              Browse all paths <ArrowRight className="ml-1 h-4 w-4" />
+            </Link>
+          )}
         </CardContent>
       </Card>
     </div>

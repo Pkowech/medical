@@ -7,6 +7,7 @@ use ndarray::Array1;
 use ndarray::Array2;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -22,10 +23,11 @@ pub struct PerformanceModel {
     pub feature_names: Vec<String>,
 }
 
-pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v3";
+pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v4";
+const PERFORMANCE_MODEL_V3: &str = "linfa-linear-v3";
 const PERFORMANCE_MODEL_V2: &str = "linfa-linear-v2";
 
-type CachedModel<T> = (SystemTime, u64, T);
+type CachedModel<T> = (SystemTime, u64, String, T);
 
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<PerformanceModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(8).unwrap())));
@@ -125,7 +127,7 @@ pub fn predict_with_performance_model(
     let legacy = model.model_version == "linfa-linear-v1";
     let scaled = matches!(
         model.model_version.as_str(),
-        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_VERSION
+        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
     );
     if (!legacy && !scaled)
         || model.coefficients.is_empty()
@@ -138,15 +140,17 @@ pub fn predict_with_performance_model(
     if !legacy
         && (model.feature_means.len() != model.coefficients.len()
             || model.feature_scales.len() != model.coefficients.len()
-            || (model.model_version == PERFORMANCE_MODEL_VERSION
-                && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
-                    && model.feature_names
-                        != MODEL_FEATURE_NAMES
-                            .iter()
-                            .map(|name| (*name).to_string())
-                            .collect::<Vec<_>>())
-                    || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
-                        && !model.feature_names.is_empty())))
+            || (matches!(
+                model.model_version.as_str(),
+                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+            ) && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
+                && model.feature_names
+                    != MODEL_FEATURE_NAMES
+                        .iter()
+                        .map(|name| (*name).to_string())
+                        .collect::<Vec<_>>())
+                || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
+                    && !model.feature_names.is_empty())))
             || (model.model_version == PERFORMANCE_MODEL_V2 && !model.feature_names.is_empty())
             || model.feature_means.iter().any(|value| !value.is_finite())
             || model
@@ -193,22 +197,27 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
         .map_err(|error| format!("Failed to inspect model artifact: {error}"))?;
     let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let file_len = metadata.len();
+    let contents =
+        std::fs::read(&path_buf).map_err(|error| format!("Failed to read model: {error}"))?;
+    let fingerprint = format!("{:x}", Sha256::digest(&contents));
     if let Ok(mut cache) = MODEL_CACHE.lock() {
-        if let Some((cached_modified, cached_len, model)) = cache.get(&path_buf) {
-            if *cached_modified == modified && *cached_len == file_len {
+        if let Some((cached_modified, cached_len, cached_fingerprint, model)) = cache.get(&path_buf)
+        {
+            if *cached_modified == modified
+                && *cached_len == file_len
+                && *cached_fingerprint == fingerprint
+            {
                 return Ok(model.clone());
             }
         }
     }
 
-    let contents =
-        std::fs::read(&path_buf).map_err(|error| format!("Failed to read model: {error}"))?;
     let model: PerformanceModel = serde_json::from_slice(&contents)
         .map_err(|error| format!("Invalid Linfa model artifact: {error}"))?;
     let legacy = model.model_version == "linfa-linear-v1";
     let scaled = matches!(
         model.model_version.as_str(),
-        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_VERSION
+        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
     );
     if (!legacy && !scaled)
         || model.coefficients.is_empty()
@@ -220,15 +229,17 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     if !legacy
         && (model.feature_means.len() != model.coefficients.len()
             || model.feature_scales.len() != model.coefficients.len()
-            || (model.model_version == PERFORMANCE_MODEL_VERSION
-                && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
-                    && model.feature_names
-                        != MODEL_FEATURE_NAMES
-                            .iter()
-                            .map(|name| (*name).to_string())
-                            .collect::<Vec<_>>())
-                    || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
-                        && !model.feature_names.is_empty())))
+            || (matches!(
+                model.model_version.as_str(),
+                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+            ) && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
+                && model.feature_names
+                    != MODEL_FEATURE_NAMES
+                        .iter()
+                        .map(|name| (*name).to_string())
+                        .collect::<Vec<_>>())
+                || (model.coefficients.len() != MODEL_FEATURE_NAMES.len()
+                    && !model.feature_names.is_empty())))
             || (model.model_version == PERFORMANCE_MODEL_V2 && !model.feature_names.is_empty())
             || model.feature_means.iter().any(|value| !value.is_finite())
             || model
@@ -239,7 +250,38 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
         return Err("Invalid Linfa feature scaling metadata".to_string());
     }
     if let Ok(mut cache) = MODEL_CACHE.lock() {
-        cache.put(path_buf, (modified, file_len, model.clone()));
+        cache.put(path_buf, (modified, file_len, fingerprint, model.clone()));
+    }
+    Ok(model)
+}
+
+/// Load a Linfa artifact and verify its metadata checksum for v4 artifacts.
+/// Earlier versions remain readable while existing deployments are upgraded.
+pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, String> {
+    let model = load_performance_model(path)?;
+    if model.model_version != PERFORMANCE_MODEL_VERSION {
+        return Ok(model);
+    }
+
+    let artifact_path = PathBuf::from(path);
+    let metadata_path = artifact_path.with_extension("metadata.json");
+    let metadata_bytes = std::fs::read(&metadata_path).map_err(|error| {
+        format!(
+            "Missing Linfa v4 metadata sidecar {}: {error}",
+            metadata_path.display()
+        )
+    })?;
+    let metadata: serde_json::Value = serde_json::from_slice(&metadata_bytes)
+        .map_err(|error| format!("Invalid Linfa metadata sidecar: {error}"))?;
+    let expected = metadata
+        .get("artifact_sha256")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "Linfa v4 metadata has no artifact_sha256".to_string())?;
+    let artifact = std::fs::read(&artifact_path)
+        .map_err(|error| format!("Failed to read Linfa artifact: {error}"))?;
+    let actual = format!("{:x}", Sha256::digest(artifact));
+    if expected != actual {
+        return Err("Linfa artifact checksum does not match its metadata".to_string());
     }
     Ok(model)
 }
@@ -313,5 +355,51 @@ mod tests {
         let mut mismatched = model;
         mismatched.feature_names.swap(0, 1);
         assert!(predict_with_performance_model(&mismatched, &x).is_err());
+    }
+
+    #[test]
+    fn checksum_bound_linfa_artifact_rejects_tampering_even_at_same_size() {
+        let path =
+            std::env::temp_dir().join(format!("linfa-verified-{}.json", uuid::Uuid::new_v4()));
+        let metadata_path = path.with_extension("metadata.json");
+        let path_str = path.to_str().expect("temp path is UTF-8");
+        let x = Array2::from_shape_fn((24, MODEL_FEATURE_NAMES.len()), |(row, column)| {
+            ((row * (column + 1) + column) % 17) as f64 / 17.0
+        });
+        let y = Array1::from_iter((0..24).map(|row| (row % 10) as f64 / 10.0));
+        let model = train_performance_model(&x, &y).expect("valid training data");
+        save_performance_model(&model, path_str).expect("save model");
+        let artifact = std::fs::read(&path).expect("read model");
+        let digest = format!("{:x}", Sha256::digest(&artifact));
+        std::fs::write(
+            &metadata_path,
+            serde_json::json!({ "artifact_sha256": digest }).to_string(),
+        )
+        .expect("write metadata");
+
+        assert!(load_verified_performance_model(path_str).is_ok());
+
+        let mut tampered = artifact.clone();
+        let coefficients = b"\"coefficients\"";
+        let start = tampered
+            .windows(coefficients.len())
+            .position(|window| window == coefficients)
+            .expect("coefficients field")
+            + coefficients.len();
+        let digit = (start..tampered.len())
+            .find(|&index| tampered[index].is_ascii_digit())
+            .expect("coefficient digit");
+        tampered[digit] = if tampered[digit] == b'9' {
+            b'8'
+        } else {
+            tampered[digit] + 1
+        };
+        assert_eq!(tampered.len(), artifact.len());
+        std::fs::write(&path, tampered).expect("tamper model at same size");
+
+        let error = load_verified_performance_model(path_str).unwrap_err();
+        assert!(error.contains("checksum"));
+        std::fs::remove_file(path).expect("remove model");
+        std::fs::remove_file(metadata_path).expect("remove metadata");
     }
 }

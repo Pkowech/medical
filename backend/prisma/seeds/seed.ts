@@ -1020,13 +1020,18 @@ async function main() {
     // Create Questions
     const question1 = await prisma.question.upsert({
       where: { id: 'question-brady-prefix' },
-      update: {},
+      update: {
+        conceptsCovered: [],
+        tags: ['brady', 'prefix'],
+      },
       create: {
         id: 'question-brady-prefix',
         text: 'What does the prefix "brady-" mean?',
         type: QuestionType.multiple_choice,
         difficulty: QuestionDifficulty.easy,
         category: QuestionCategory.general,
+        conceptsCovered: [],
+        tags: ['brady', 'prefix'],
         points: 1,
         options: {
           create: [
@@ -1043,13 +1048,18 @@ async function main() {
 
     const question2 = await prisma.question.upsert({
       where: { id: 'question-itis-suffix' },
-      update: {},
+      update: {
+        conceptsCovered: [],
+        tags: ['itis', 'suffix'],
+      },
       create: {
         id: 'question-itis-suffix',
         text: 'The suffix "-itis" indicates:',
         type: QuestionType.multiple_choice,
         difficulty: QuestionDifficulty.medium,
         category: QuestionCategory.general,
+        conceptsCovered: [],
+        tags: ['itis', 'suffix'],
         points: 1,
         options: {
           create: [

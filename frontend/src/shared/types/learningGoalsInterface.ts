@@ -99,7 +99,7 @@ export interface RecommendedGoalsResponse {
 export interface GoalCreationWizardProps {
   isOpen: boolean;
   onClose: () => void;
-  onGoalCreated: () => void;
+  onGoalCreated: (status?: 'active' | 'planned') => void;
   initialData?: Partial<LearningGoal>;
 }
 

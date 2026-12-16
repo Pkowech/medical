@@ -769,9 +769,7 @@ impl PerformanceService {
             return None;
         }
 
-        let model = match crate::modules::analytics::performance::prediction::load_performance_model(
-            path,
-        ) {
+        let model = match crate::modules::analytics::performance::prediction::load_verified_performance_model(path) {
             Ok(model) => model,
             Err(error) => {
                 tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");

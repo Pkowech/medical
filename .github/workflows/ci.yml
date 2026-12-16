@@ -323,6 +323,7 @@ jobs:
           ./rust_analytics/target/debug/train_model linfa "$RUNNER_TEMP/linfa-smoke.csv" "$LINFA_MODEL_PATH"
           python - <<'PY'
           import json
+          import hashlib
           import os
           import shutil
           from pathlib import Path
@@ -332,6 +333,14 @@ jobs:
           source_user = os.environ["RUST_ANALYTICS_BURN_TEST_USER_ID"]
           fallback_user = os.environ["RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID"]
           linfa_user = os.environ["RUST_ANALYTICS_LINFA_TEST_USER_ID"]
+          linfa_active = Path(os.environ["LINFA_MODEL_PATH"])
+          linfa_artifact = json.loads(linfa_active.read_text())
+          linfa_metadata = json.loads(linfa_active.with_suffix(".metadata.json").read_text())
+          linfa_digest = hashlib.sha256(linfa_active.read_bytes()).hexdigest()
+          assert linfa_artifact["model_version"] == "linfa-linear-v4"
+          assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
+          assert linfa_metadata["validation_learner_count"] >= 1
+          assert linfa_metadata["artifact_sha256"] == linfa_digest
           metadata_path = next(
               path for path in (root / "logistic_regression" / source_user).glob("*.json")
               if path.name != "active.json"

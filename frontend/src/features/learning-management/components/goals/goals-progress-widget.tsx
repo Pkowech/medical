@@ -239,7 +239,12 @@ export const GoalsProgressWidget: React.FC = () => {
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
-                    <h4 className="mb-1 font-medium text-foreground">{goal.title}</h4>
+                    <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
+                      <h4 className="font-medium text-foreground">{goal.title}</h4>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                        {goal.status}
+                      </span>
+                    </div>
                     <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-medium ${getPriorityColor(goal.priority)}`}

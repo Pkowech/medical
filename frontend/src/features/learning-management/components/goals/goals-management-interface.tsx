@@ -179,6 +179,16 @@ export const GoalsManagementInterface: React.FC = () => {
     }
   };
 
+  const isGoalNeedingAttention = (goal: LearningGoal) => {
+    if (goal.status === 'blocked') return true;
+    if (!['active', 'planned', 'paused'].includes(goal.status) || !goal.targetDate) {
+      return false;
+    }
+
+    const daysRemaining = daysUntilDateOnly(goal.targetDate);
+    return daysRemaining !== null && daysRemaining <= 7;
+  };
+
   const viewGoalAnalytics = async (goal: LearningGoal) => {
     try {
       setGoalAnalytics(await learningGoalsService.getGoalAnalytics(goal.id));
@@ -283,13 +293,19 @@ export const GoalsManagementInterface: React.FC = () => {
       (typeof goal.metadata?.courseId === 'string'
         ? goal.metadata.courseId
         : undefined);
+    const shouldTrackDeadline = ![
+      'completed',
+      'cancelled',
+      'abandoned',
+      'expired',
+    ].includes(goal.status);
     const isOverdue =
-      daysRemaining !== null && daysRemaining < 0 && goal.status === 'active';
+      shouldTrackDeadline && daysRemaining !== null && daysRemaining < 0;
     const isDueSoon =
+      shouldTrackDeadline &&
       daysRemaining !== null &&
       daysRemaining <= 7 &&
-      daysRemaining >= 0 &&
-      goal.status === 'active';
+      daysRemaining >= 0;
 
     return (
       <div
@@ -437,9 +453,13 @@ export const GoalsManagementInterface: React.FC = () => {
               <span>
                 {daysRemaining === null
                   ? 'No deadline'
-                  : isOverdue
-                  ? `${Math.abs(daysRemaining)} days overdue`
-                  : `${daysRemaining} days left`}
+                  : daysRemaining < 0
+                    ? `${Math.abs(daysRemaining)} days overdue`
+                    : daysRemaining === 0
+                      ? 'Due today'
+                      : daysRemaining === 1
+                        ? 'Due tomorrow'
+                        : `${daysRemaining} days left`}
               </span>
             </div>
           </div>
@@ -642,7 +662,17 @@ export const GoalsManagementInterface: React.FC = () => {
         </div>
       </div>
 
-      <StudyPreferencesPanel />
+      <details className="mb-8 rounded-xl border border-border bg-card p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-foreground">
+          Personalize study preferences
+          <span className="ml-2 font-normal text-muted-foreground">
+            Optional — tailor learning path suggestions
+          </span>
+        </summary>
+        <div className="pt-4">
+          <StudyPreferencesPanel />
+        </div>
+      </details>
 
       {renderAnalyticsCards()}
       {analyticsLoadError && (
@@ -662,12 +692,7 @@ export const GoalsManagementInterface: React.FC = () => {
         </p>
       )}
 
-      {goals.some(goal =>
-        goal.status === 'blocked' ||
-        (goal.status === 'active' &&
-          goal.targetDate &&
-          (daysUntilDateOnly(goal.targetDate) ?? 1) <= 7),
-      ) && (
+      {goals.some(goal => isGoalNeedingAttention(goal)) && (
         <section
           aria-labelledby="goal-attention-heading"
           className="mb-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/20"
@@ -677,12 +702,7 @@ export const GoalsManagementInterface: React.FC = () => {
           </h2>
           <div className="mt-3 grid gap-2 md:grid-cols-2">
             {goals
-              .filter(goal =>
-                goal.status === 'blocked' ||
-                (goal.status === 'active' &&
-                  goal.targetDate &&
-                  (daysUntilDateOnly(goal.targetDate) ?? 1) <= 7),
-              )
+              .filter(goal => isGoalNeedingAttention(goal))
               .slice(0, 4)
               .map(goal => {
                 const daysRemaining = goal.targetDate
@@ -703,13 +723,21 @@ export const GoalsManagementInterface: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setProgressGoal(goal);
-                        setProgressValue(String(goal.targetCriteria?.currentValue ?? 0));
-                        setProgressNotes('');
+                        if (goal.status === 'planned' || goal.status === 'blocked') {
+                          setGoalToEdit(goal);
+                          setRecommendationToAccept(null);
+                          setShowCreateModal(true);
+                        } else {
+                          setProgressGoal(goal);
+                          setProgressValue(String(goal.targetCriteria?.currentValue ?? 0));
+                          setProgressNotes('');
+                        }
                       }}
                       className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
                     >
-                      Update
+                      {goal.status === 'planned' || goal.status === 'blocked'
+                        ? 'Review goal'
+                        : 'Update progress'}
                     </button>
                   </div>
                 );
@@ -920,9 +948,13 @@ export const GoalsManagementInterface: React.FC = () => {
           setRecommendationToAccept(null);
           setGoalToEdit(null);
         }}
-        onGoalCreated={() => {
-          fetchGoals();
-          fetchAnalytics();
+        onGoalCreated={(status) => {
+          if (status && status !== activeTab) {
+            setActiveTab(status);
+          } else {
+            void fetchGoals();
+            void fetchAnalytics();
+          }
         } }
         initialData={goalToEdit || recommendationToAccept || undefined}
       />

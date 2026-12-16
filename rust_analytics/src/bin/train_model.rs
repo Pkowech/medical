@@ -645,6 +645,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         temporary.to_str().ok_or("invalid artifact path")?,
     )?;
     atomic_replace(&temporary, &versioned_artifact)?;
+    let artifact_sha256 = format!("{:x}", Sha256::digest(fs::read(&versioned_artifact)?));
     let validation_learner_count = validation_indices
         .iter()
         .map(|&index| user_ids[index].as_str())
@@ -655,6 +656,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         "algorithm": "linfa_linear_regression",
         "split_strategy": "grouped_learner_holdout_v1",
         "training_data_sha256": format!("{:x}", Sha256::digest(&bytes)),
+        "artifact_sha256": artifact_sha256,
         "seed": SEED,
         "training_samples": training_indices.len(),
         "validation_samples": validation_indices.len(),
@@ -835,6 +837,10 @@ fn rollback_linfa_model(active_path: &str, version: &str) -> Result<(), Box<dyn 
         )
         .into());
     }
+    rust_analytics::modules::analytics::performance::prediction::load_verified_performance_model(
+        candidate.to_str().ok_or("invalid Linfa artifact path")?,
+    )
+    .map_err(std::io::Error::other)?;
     let active_tmp = active.with_extension("rollback.json.tmp");
     fs::copy(&candidate, &active_tmp)?;
     atomic_replace(&active_tmp, active)?;

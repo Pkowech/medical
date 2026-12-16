@@ -65,6 +65,7 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
 }) => {
   const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
+  const [startImmediately, setStartImmediately] = useState(false);
   const [goalData, setGoalData] = useState({
     title: '',
     description: '',
@@ -116,6 +117,7 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
   useEffect(() => {
     if (isOpen && initialData) {
       setCurrentStep(1);
+      setStartImmediately(false);
       const metadata = initialData.metadata;
       const storedTargetCriteria =
         initialData.targetCriteria ??
@@ -425,11 +427,16 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
           Reflect.deleteProperty(updatePayload, 'type');
         }
         await learningGoalsService.updateGoal(initialData.id, updatePayload);
+        onGoalCreated();
       } else {
-        await learningGoalsService.createGoal({ ...payload, status: 'active' });
+        const status = startImmediately ? 'active' : 'planned';
+        await learningGoalsService.createGoal({
+          ...payload,
+          status,
+        });
+        onGoalCreated(status);
       }
 
-      onGoalCreated();
       onClose();
       resetForm();
     } catch (err: unknown) {
@@ -442,6 +449,7 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
 
   const resetForm = () => {
     setCurrentStep(1);
+    setStartImmediately(false);
     setGoalData({
       title: '',
       description: '',
@@ -1273,6 +1281,46 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
         </div>
       </div>
 
+      {!initialData?.id && (
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold text-foreground">
+            When should this goal begin?
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/60 dark:has-[:checked]:bg-indigo-950/20">
+              <input
+                type="radio"
+                name="goal-start-timing"
+                checked={!startImmediately}
+                onChange={() => setStartImmediately(false)}
+                className="mt-1 accent-indigo-600"
+              />
+              <span>
+                <span className="block text-sm font-medium text-foreground">Plan for later</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Save as planned; start it when you are ready.
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-4 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/60 dark:has-[:checked]:bg-indigo-950/20">
+              <input
+                type="radio"
+                name="goal-start-timing"
+                checked={startImmediately}
+                onChange={() => setStartImmediately(true)}
+                className="mt-1 accent-indigo-600"
+              />
+              <span>
+                <span className="block text-sm font-medium text-foreground">Start now</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Add this goal to your active goals.
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+      )}
+
       {errors.general && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <div className="flex items-start space-x-3">
@@ -1393,7 +1441,13 @@ export const GoalCreationWizard: React.FC<GoalCreationWizardProps> = ({
                   ) : (
                     <CheckCircle className="w-4 h-4" />
                   )}
-                  <span>{initialData?.id ? 'Save Changes' : 'Create Goal'}</span>
+                  <span>
+                    {initialData?.id
+                      ? 'Save Changes'
+                      : startImmediately
+                        ? 'Create & Start'
+                        : 'Save as Planned'}
+                  </span>
                 </button>
               )}
             </div>
