@@ -338,8 +338,8 @@ model ExaminationDefinition {
   isActive          Boolean  @default(true) @map("is_active")
   officialUrl       String?  @map("official_url")
   metadata          Json?
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   institution       Institution?       @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   programme         AcademicProgramme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
   blueprints        ExaminationBlueprint[]
@@ -359,16 +359,16 @@ model ExaminationBlueprint {
   examinationId   String   @map("examination_id")
   version         Int
   title           String   @db.VarChar(255)
-  effectiveFrom   DateTime? @map("effective_from")
-  effectiveTo     DateTime? @map("effective_to")
+  effectiveFrom   DateTime? @map("effective_from") @db.Timestamptz(6)
+  effectiveTo     DateTime? @map("effective_to") @db.Timestamptz(6)
   status          String   @default("draft") @db.VarChar(32)
   publicationStatus String  @default("draft") @map("publication_status") @db.VarChar(32)
   provenance      Json?
   description     String?
   metadata        Json?
   institutionId   String?  @map("institution_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   examination     ExaminationDefinition @relation(fields: [examinationId], references: [id], onDelete: Cascade)
   institution     Institution?          @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   mappings        BlueprintMapping[]
@@ -904,8 +904,8 @@ model ProgressionStage {
   sortOrder         Int      @default(0) @map("sort_order")
   isActive          Boolean  @default(true) @map("is_active")
   metadata          Json?
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   profiles          UserProgressionProfile[]
 
   programme         AcademicProgramme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
@@ -927,12 +927,12 @@ model UserProgressionProfile {
   programmeId    String?  @map("programme_id")
   specialization String?  @db.VarChar(120)
   jurisdiction   String?  @db.VarChar(100)
-  startDate      DateTime? @map("start_date")
-  endDate        DateTime? @map("end_date")
+  startDate      DateTime? @map("start_date") @db.Timestamptz(6)
+  endDate        DateTime? @map("end_date") @db.Timestamptz(6)
   isPrimary      Boolean  @default(true) @map("is_primary")
   metadata       Json?
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   stage          ProgressionStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
   institution    Institution?     @relation(fields: [institutionId], references: [id], onDelete: SetNull)
@@ -1017,6 +1017,7 @@ model Course {
   curriculumCourses   CurriculumCourse[]
 
   @@index([categoryId])
+  @@index([name])
   @@index([status])
   @@index([fts], type: Gin)
   @@index([difficulty])
@@ -1776,7 +1777,7 @@ model LearningGoal {
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   status                  ProgressStatus         @default(notStarted)
-  lifecycleStatus         GoalLifecycleStatus    @default(planned)
+  lifecycleStatus         GoalLifecycleStatus    @default(planned) @map("lifecycle_status")
   estimatedRemainingHours Float?                 @map("estimated_remaining_hours")
   escalationLevel         Int                    @default(0) @map("escalation_level")
   lastEscalatedAt         DateTime?              @map("last_escalated_at")
@@ -1932,6 +1933,7 @@ model ScheduleEvent {
   user              User?    @relation(fields: [userId], references: [id])
 
   @@index([userId])
+  @@index([userId, seriesId], map: "schedule_events_user_series_idx")
   @@index([userId, date], map: "schedule_events_user_date_idx")
   @@index([date, endDate])
   @@index([status])
@@ -2375,6 +2377,7 @@ model UserLearningAnalytics {
   updatedAt            DateTime @updatedAt
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
   @@map("user_learning_analytics")
 }
 
