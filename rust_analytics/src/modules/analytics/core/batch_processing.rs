@@ -74,7 +74,7 @@ pub async fn process_analytics_for_users(
                     "Missing batched analytics rows for user {user_id}"
                 ))
             })?;
-        let summary = data_processor::process_user_data(&progress_df, &quizzes_df, &study_time_df)
+        let summary = data_processor::process_user_data(progress_df, quizzes_df, study_time_df)
             .map_err(|error| {
                 BatchProcessingError::Internal(format!(
                     "Failed to process analytics for user {user_id}: {error}"

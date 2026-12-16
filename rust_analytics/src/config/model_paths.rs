@@ -64,6 +64,18 @@ fn publish_burn_model_in(
         .strip_prefix(&root)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
         .to_path_buf();
+    let current_artifact = PathBuf::from("logistic_regression")
+        .join(&user_id)
+        .join(format!("{version}.mdl"));
+    let legacy_artifact = PathBuf::from("burn")
+        .join(&user_id)
+        .join(format!("{version}.mdl"));
+    if relative_artifact != current_artifact && relative_artifact != legacy_artifact {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Burn model artifact must be stored in its user's versioned model directory",
+        ));
+    }
     let manifest = ActiveBurnArtifact {
         version: version.to_string(),
         artifact_path: relative_artifact,
@@ -117,9 +129,10 @@ fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io::Result<Pat
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
         .to_string();
     let root = model_root;
+    let canonical_root = root.canonicalize()?;
     let manifest_path = root
         .join("logistic_regression")
-        .join(user_id)
+        .join(&user_id)
         .join("active.json");
     let manifest: ActiveBurnArtifact = serde_json::from_slice(&fs::read(manifest_path)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
@@ -138,8 +151,27 @@ fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io::Result<Pat
             "Invalid active Burn model manifest",
         ));
     }
+    let current_artifact = PathBuf::from("logistic_regression")
+        .join(&user_id)
+        .join(format!("{}.mdl", manifest.version));
+    let legacy_artifact = PathBuf::from("burn")
+        .join(&user_id)
+        .join(format!("{}.mdl", manifest.version));
+    if manifest.artifact_path != current_artifact && manifest.artifact_path != legacy_artifact {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Active Burn model manifest does not point to this user's versioned artifact",
+        ));
+    }
     let artifact = root.join(manifest.artifact_path);
-    if !artifact.is_file() {
+    let canonical_artifact = artifact.canonicalize()?;
+    if !canonical_artifact.starts_with(&canonical_root) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Active Burn model artifact resolves outside the model volume",
+        ));
+    }
+    if !canonical_artifact.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "Active Burn model artifact is missing",
@@ -230,6 +262,45 @@ mod tests {
             r#"{"version":"v1-seed42-7","artifact_path":"../../outside.mdl"}"#,
         )
         .expect("write invalid manifest");
+        assert!(active_burn_model_path_in(&temp, user_id).is_err());
+        let other_user_id = "00000000-0000-0000-0000-000000000003";
+        let other_user_dir = temp.join("logistic_regression").join(other_user_id);
+        fs::create_dir_all(&other_user_dir).expect("create other user directory");
+        fs::write(
+            other_user_dir.join("v1-seed42-7.mdl"),
+            b"other user artifact",
+        )
+        .expect("write other user artifact");
+        fs::write(
+            user_dir.join("active.json"),
+            r#"{"version":"v1-seed42-7","artifact_path":"logistic_regression/00000000-0000-0000-0000-000000000003/v1-seed42-7.mdl"}"#,
+        )
+        .expect("write cross-user manifest");
+        assert!(active_burn_model_path_in(&temp, user_id).is_err());
+        fs::remove_dir_all(temp).expect("remove temporary model root");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn burn_manifest_rejects_symlinks_outside_model_volume() {
+        let temp = std::env::temp_dir().join(format!(
+            "rust-analytics-burn-symlink-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&temp).expect("create temporary model root");
+        let user_id = "00000000-0000-0000-0000-000000000002";
+        let user_dir = temp.join("logistic_regression").join(user_id);
+        fs::create_dir_all(&user_dir).expect("create model directory");
+        let outside = temp.join("outside.mdl");
+        fs::write(&outside, b"outside artifact").expect("write outside artifact");
+        std::os::unix::fs::symlink(&outside, user_dir.join("v1-seed42-9.mdl"))
+            .expect("create artifact symlink");
+        fs::write(
+            user_dir.join("active.json"),
+            r#"{"version":"v1-seed42-9","artifact_path":"logistic_regression/00000000-0000-0000-0000-000000000002/v1-seed42-9.mdl"}"#,
+        )
+        .expect("write symlink manifest");
+
         assert!(active_burn_model_path_in(&temp, user_id).is_err());
         fs::remove_dir_all(temp).expect("remove temporary model root");
     }

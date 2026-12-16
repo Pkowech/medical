@@ -619,6 +619,14 @@ export class GoogleAuthDto {
   @IsOptional()
   @IsBoolean()
   acceptTerms?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Whether to keep this trusted device signed in longer',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  rememberMe?: boolean;
 }
 
 // Define Login/Register DTOs LAST (no dependencies on auth response DTOs)

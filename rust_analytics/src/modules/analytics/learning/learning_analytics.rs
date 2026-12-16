@@ -419,7 +419,7 @@ impl CourseProgress {
         if user_id_str.is_empty() || course_id_str.is_empty() {
             return Err(AnalyticsError::InvalidUserId);
         }
-        if progress_percentage < 0.0 || progress_percentage > 100.0 {
+        if !(0.0..=100.0).contains(&progress_percentage) {
             return Err(AnalyticsError::InvalidScore);
         }
 
@@ -453,7 +453,7 @@ impl LearningPathProgress {
         if user_id_str.is_empty() || path_id_str.is_empty() {
             return Err(AnalyticsError::InvalidUserId);
         }
-        if overall_progress_percentage < 0.0 || overall_progress_percentage > 100.0 {
+        if !(0.0..=100.0).contains(&overall_progress_percentage) {
             return Err(AnalyticsError::InvalidScore);
         }
 
@@ -484,7 +484,7 @@ impl LearningGoalProgress {
         if user_id_str.is_empty() || goal_id_str.is_empty() {
             return Err(AnalyticsError::InvalidUserId);
         }
-        if progress_percentage < 0.0 || progress_percentage > 100.0 {
+        if !(0.0..=100.0).contains(&progress_percentage) {
             return Err(AnalyticsError::InvalidScore);
         }
 
@@ -1547,10 +1547,7 @@ fn normalized_lifecycle(goal: &Goal) -> Option<String> {
 }
 
 fn is_completed_goal(goal: &Goal) -> bool {
-    match effective_lifecycle(goal).as_str() {
-        "completed" => true,
-        _ => false,
-    }
+    matches!(effective_lifecycle(goal).as_str(), "completed")
 }
 
 fn is_active_goal(goal: &Goal) -> bool {

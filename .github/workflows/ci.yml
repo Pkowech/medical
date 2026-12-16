@@ -237,11 +237,11 @@ jobs:
 
       - name: Clippy
         working-directory: rust_analytics
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --features ml --locked -- -D warnings
 
       - name: Tests
         working-directory: rust_analytics
-        run: cargo test
+        run: cargo test --features ml --locked
 
       - name: Build Rust Analytics gRPC service
         working-directory: rust_analytics
@@ -252,7 +252,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install gRPC integration test dependencies
-        run: python -m pip install "grpcio>=1.76.0,<2" "protobuf>=5.28.0,<7" "pytest>=8.2.2,<10"
+        run: python -m pip install "grpcio>=1.76.0,<2" "protobuf>=5.28.0,<7" "pytest>=8.2.2,<10" "requests>=2.31,<3" "psycopg2-binary>=2.9.9,<3"
 
       - name: Exercise Polars gRPC path against migrated Prisma schema
         env:
@@ -269,6 +269,8 @@ jobs:
           RUST_ANALYTICS_TEST_USER_ID: 00000000-0000-0000-0000-000000000001
           RUST_ANALYTICS_BURN_TEST_USER_ID: 00000000-0000-0000-0000-000000000001
           RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID: 00000000-0000-0000-0000-000000000002
+          RUST_ANALYTICS_LINFA_TEST_USER_ID: 00000000-0000-0000-0000-000000000003
+          RUST_ANALYTICS_METRICS_URL: http://127.0.0.1:18000/metrics
         run: |
           mkdir -p "$RUST_ANALYTICS_MODEL_DIR"
           python - <<'PY'
@@ -321,19 +323,36 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import shutil
           from pathlib import Path
+          import psycopg2
 
           root = Path(os.environ["RUST_ANALYTICS_MODEL_DIR"])
           source_user = os.environ["RUST_ANALYTICS_BURN_TEST_USER_ID"]
           fallback_user = os.environ["RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID"]
-          metadata_path = next((root / "logistic_regression" / source_user).glob("*.json"))
+          linfa_user = os.environ["RUST_ANALYTICS_LINFA_TEST_USER_ID"]
+          metadata_path = next(
+              path for path in (root / "logistic_regression" / source_user).glob("*.json")
+              if path.name != "active.json"
+          )
           version = metadata_path.stem
+          fallback_dir = root / "logistic_regression" / fallback_user
+          fallback_dir.mkdir(parents=True, exist_ok=True)
+          source_dir = root / "logistic_regression" / source_user
+          shutil.copy2(source_dir / f"{version}.mdl", fallback_dir / f"{version}.mdl")
+          shutil.copy2(metadata_path, fallback_dir / f"{version}.json")
           manifest_dir = root / "logistic_regression" / fallback_user
-          manifest_dir.mkdir(parents=True, exist_ok=True)
           (manifest_dir / "active.json").write_text(json.dumps({
               "version": version,
-              "artifact_path": f"logistic_regression/{source_user}/{version}.mdl",
+              "artifact_path": f"logistic_regression/{fallback_user}/{version}.mdl",
           }))
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as connection:
+              with connection.cursor() as cursor:
+                  cursor.execute(
+                      "INSERT INTO users (id, email, created_at, updated_at) "
+                      "VALUES (%s, %s, NOW(), NOW()) ON CONFLICT (id) DO NOTHING",
+                      (linfa_user, "rust-analytics-linfa-smoke@example.invalid"),
+                  )
           PY
           ./rust_analytics/target/debug/rust_analytics > "$RUNNER_TEMP/rust-analytics.log" 2>&1 &
           service_pid=$!
@@ -352,7 +371,7 @@ jobs:
           readiness=$(curl --fail --silent http://127.0.0.1:18000/ready)
           echo "$readiness" | jq -e '.models.linfa.artifact_status == "available" and .models.burn.volume_active_models == 2' >/dev/null
           python -m pytest backend/tests/test_analytics_service_checks.py -q \
-            -k 'polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_uses_volume_manifest_without_registry_row'
+            -k 'polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc'
 
   docker-build-check:
     name: Docker build smoke check (no push)

@@ -6,7 +6,7 @@ import AuthSynchronizer from './AuthSynchronizer';
 
 export default function SessionWrapper({ children }: { children: ReactNode }) {
   return (
-    <SessionProvider refetchInterval={0} refetchOnWindowFocus={false}>
+    <SessionProvider refetchInterval={0} refetchOnWindowFocus>
       <AuthSynchronizer>{children}</AuthSynchronizer>
     </SessionProvider>
   );

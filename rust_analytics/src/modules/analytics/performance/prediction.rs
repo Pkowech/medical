@@ -25,7 +25,9 @@ pub struct PerformanceModel {
 pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v3";
 const PERFORMANCE_MODEL_V2: &str = "linfa-linear-v2";
 
-static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, PerformanceModel)>>> =
+type CachedModel<T> = (SystemTime, u64, T);
+
+static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<PerformanceModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(8).unwrap())));
 
 fn validate_training_data(

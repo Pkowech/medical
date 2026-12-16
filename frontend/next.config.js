@@ -20,6 +20,10 @@ const ALLOWED_DEV_ORIGINS = [
 
 const configuredBackendUrl = process.env.BACKEND_URL || '';
 const BACKEND_URL = configuredBackendUrl.replace(/\/v1\/?$/, '');
+const nextAuthUrl =
+  process.env.NEXTAUTH_URL ||
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (isDev ? 'http://localhost:3000' : undefined);
 
 // ============================================================================
 // PWA CONFIGURATION
@@ -285,10 +289,7 @@ const nextConfig = {
   outputFileTracingRoot: projectRoot,
 
   // ========== RUNTIME ENV ==========
-  env: {
-    NEXTAUTH_URL:
-      process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-  },
+  env: nextAuthUrl ? { NEXTAUTH_URL: nextAuthUrl } : {},
 
   // ========== COMPILER & LINTING ==========
   compiler: {

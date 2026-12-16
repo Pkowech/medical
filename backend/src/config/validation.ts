@@ -75,7 +75,9 @@ export const validationSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('24h'),
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
+  JWT_REFRESH_EXPIRES_IN: Joi.string()
+    .pattern(/^[1-9]\d*[smhd]$/)
+    .default('7d'),
   JWT_ISSUER: Joi.string().default('medtrack-hub'),
   JWT_AUDIENCE: Joi.string().default('medtrack-users'),
 

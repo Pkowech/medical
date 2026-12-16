@@ -37,6 +37,31 @@ class GoogleTermsRequiredError extends GoogleAuthError {
 }
 
 const GOOGLE_PENDING_TOKEN_COOKIE = 'google-pending-id-token';
+const GOOGLE_REMEMBER_DEVICE_COOKIE = 'google-remember-device';
+const GOOGLE_PENDING_REMEMBER_COOKIE = 'google-pending-remember-device';
+
+function getCookieValue(cookieHeader: string, name: string): string | undefined {
+  const prefix = `${name}=`;
+  return cookieHeader
+    .split(';')
+    .map(cookie => cookie.trim())
+    .find(cookie => cookie.startsWith(prefix))
+    ?.slice(prefix.length);
+}
+
+async function clearGoogleFlowCookies(): Promise<void> {
+  const cookieStore = await cookies();
+  const options = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/api/auth',
+    maxAge: 0,
+  };
+  cookieStore.set(GOOGLE_PENDING_TOKEN_COOKIE, '', options);
+  cookieStore.set(GOOGLE_REMEMBER_DEVICE_COOKIE, '', options);
+  cookieStore.set(GOOGLE_PENDING_REMEMBER_COOKIE, '', options);
+}
 
 // This function will handle token refreshing
 async function refreshAccessToken(token: JWT): Promise<JWT> {
@@ -135,6 +160,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
 async function exchangeGoogleCredential(
   idToken: string,
   acceptTerms: boolean,
+  rememberMe = false,
 ): Promise<User> {
   const raw =
     process.env.BACKEND_URL ||
@@ -170,7 +196,7 @@ async function exchangeGoogleCredential(
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ idToken, acceptTerms }),
+      body: JSON.stringify({ idToken, acceptTerms, rememberMe }),
       cache: 'no-store',
       signal: controller.signal,
     });
@@ -303,6 +329,7 @@ export const authOptions: NextAuthOptions = {
         identifier: { label: 'Email or Username', type: 'text' },
         password: { label: 'Password', type: 'password' },
         twoFactorToken: { label: 'Authenticator code', type: 'text' },
+        rememberMe: { label: 'Keep me signed in', type: 'text' },
       },
       async authorize(credentials) {
         if (!credentials?.identifier || !credentials?.password) {
@@ -343,6 +370,7 @@ export const authOptions: NextAuthOptions = {
           ...(credentials.twoFactorToken
             ? { twoFactorToken: credentials.twoFactorToken }
             : {}),
+          rememberMe: credentials.rememberMe === 'true',
           ...(String(credentials.identifier).includes('@')
             ? { email: credentials.identifier }
             : { username: credentials.identifier }),
@@ -543,22 +571,23 @@ export const authOptions: NextAuthOptions = {
         }
 
         const cookieHeader = request.headers?.cookie ?? '';
-        const pendingToken = cookieHeader
-          .split(';')
-          .map((cookie: string) => cookie.trim())
-          .find((cookie: string) => cookie.startsWith(`${GOOGLE_PENDING_TOKEN_COOKIE}=`))
-          ?.slice(`${GOOGLE_PENDING_TOKEN_COOKIE}=`.length);
+        const pendingToken = getCookieValue(cookieHeader, GOOGLE_PENDING_TOKEN_COOKIE);
 
         if (!pendingToken) {
           throw new Error('Your Google sign-up session expired. Please try again.');
         }
 
-        const user = await exchangeGoogleCredential(
-          decodeURIComponent(pendingToken),
-          true,
-        );
-        (await cookies()).delete(GOOGLE_PENDING_TOKEN_COOKIE);
-        return user;
+        const rememberMe =
+          getCookieValue(cookieHeader, GOOGLE_PENDING_REMEMBER_COOKIE) === '1';
+        try {
+          return await exchangeGoogleCredential(
+            decodeURIComponent(pendingToken),
+            true,
+            rememberMe,
+          );
+        } finally {
+          await clearGoogleFlowCookies();
+        }
       },
     }),
 
@@ -579,7 +608,7 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account }) {
       if (account?.provider !== 'google') {
         if (account?.provider === 'google-consent') {
-          (await cookies()).delete(GOOGLE_PENDING_TOKEN_COOKIE);
+          await clearGoogleFlowCookies();
         }
         return true;
       }
@@ -588,16 +617,22 @@ export const authOptions: NextAuthOptions = {
         return '/login?error=google-signin-failed&reason=identity';
       }
 
+      const cookieStore = await cookies();
+      const rememberMe =
+        cookieStore.get(GOOGLE_REMEMBER_DEVICE_COOKIE)?.value === '1';
+
       try {
         const authenticatedUser = await exchangeGoogleCredential(
           account.id_token,
           false,
+          rememberMe,
         );
         Object.assign(user, authenticatedUser);
+        await clearGoogleFlowCookies();
         return true;
       } catch (error) {
         if (error instanceof GoogleTermsRequiredError) {
-          (await cookies()).set(
+          cookieStore.set(
             GOOGLE_PENDING_TOKEN_COOKIE,
             account.id_token,
             {
@@ -608,8 +643,27 @@ export const authOptions: NextAuthOptions = {
               maxAge: 10 * 60,
             },
           );
+          cookieStore.set(
+            GOOGLE_PENDING_REMEMBER_COOKIE,
+            rememberMe ? '1' : '0',
+            {
+              httpOnly: true,
+              secure: process.env.NODE_ENV === 'production',
+              sameSite: 'lax',
+              path: '/api/auth',
+              maxAge: 10 * 60,
+            },
+          );
+          cookieStore.set(GOOGLE_REMEMBER_DEVICE_COOKIE, '', {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path: '/api/auth',
+            maxAge: 0,
+          });
           return '/google-consent';
         }
+        await clearGoogleFlowCookies();
         const failure =
           error instanceof GoogleAuthError ? error.failure : 'unknown';
         const status =

@@ -69,6 +69,7 @@ class AuthService {
         identifier,
         password: credentials.password,
         twoFactorToken: credentials.twoFactorToken,
+        rememberMe: credentials.rememberMe ?? false,
         redirect: false,
       });
 

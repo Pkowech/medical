@@ -29,18 +29,34 @@ export class RefreshTokenService {
     expiresInSeconds?: number,
     deferAudit = false,
     sessionId?: string,
+    rememberMe = false,
   ): Promise<string> {
     const refreshToken = uuidv4();
-    const configuredExpiry = Number.parseInt(
-      this.configService.get('JWT_REFRESH_EXPIRATION', '604800'),
-      10,
+    const configuredDuration = this.configService.get<string>(
+      'JWT_REFRESH_EXPIRES_IN',
+      '7d',
     );
+    const durationMatch = configuredDuration.match(/^([1-9]\d*)([smhd])$/);
+    if (!durationMatch) {
+      throw new Error(
+        'JWT_REFRESH_EXPIRES_IN must be a positive duration such as 30m or 7d.',
+      );
+    }
+    const durationMultipliers: Record<string, number> = {
+      s: 1,
+      m: 60,
+      h: 60 * 60,
+      d: 24 * 60 * 60,
+    };
+    const configuredExpiry =
+      Number(durationMatch[1]) * durationMultipliers[durationMatch[2]];
     const refreshTokenExpiry = expiresInSeconds ?? configuredExpiry;
 
     const tokenData: TokenData = {
       token: refreshToken,
       userId,
       sessionId,
+      rememberMe,
       expiresAt: new Date(Date.now() + refreshTokenExpiry * 1000),
     };
 
@@ -122,6 +138,16 @@ export class RefreshTokenService {
       return null;
     }
     return tokenData.sessionId ?? null;
+  }
+
+  async getRememberMe(refreshToken: string): Promise<boolean> {
+    const tokenData = await this.redisService.get<TokenData>(
+      `${this.tokenPrefix}${refreshToken}`,
+    );
+    if (!tokenData || new Date(tokenData.expiresAt) < new Date()) {
+      return false;
+    }
+    return tokenData.rememberMe === true;
   }
 
   async validateRefreshToken(

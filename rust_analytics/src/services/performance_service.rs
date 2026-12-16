@@ -769,17 +769,17 @@ impl PerformanceService {
             return None;
         }
 
-        let model =
-            match crate::modules::analytics::performance::prediction::load_performance_model(&path)
-            {
-                Ok(model) => model,
-                Err(error) => {
-                    tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");
-                    crate::observability::metrics::inc_linfa_failure();
-                    crate::observability::metrics::inc_linfa_fallback();
-                    return None;
-                }
-            };
+        let model = match crate::modules::analytics::performance::prediction::load_performance_model(
+            path,
+        ) {
+            Ok(model) => model,
+            Err(error) => {
+                tracing::warn!(%error, "Linfa model unavailable; using BKT/history prediction");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
         let features =
             match crate::modules::analytics::core::feature_extraction::extract_user_features(
                 user_id.to_string(),

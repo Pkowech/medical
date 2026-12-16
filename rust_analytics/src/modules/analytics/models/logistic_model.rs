@@ -25,7 +25,9 @@ pub struct SavedLogisticModel {
     pub feature_names: Vec<String>,
 }
 
-static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, (SystemTime, u64, SavedLogisticModel)>>> =
+type CachedModel<T> = (SystemTime, u64, T);
+
+static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<SavedLogisticModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(256).unwrap())));
 
 /// Train a simple linear model (weights + bias) using batch gradient descent.

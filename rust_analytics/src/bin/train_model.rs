@@ -19,6 +19,8 @@ struct ArtifactMetadata {
     model_id: String,
     version: String,
     training_data_sha256: String,
+    #[serde(default)]
+    artifact_sha256: String,
     algorithm: String,
     seed: u64,
     training_samples: usize,
@@ -201,11 +203,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &feature_scales,
     )?;
     fs::rename(&temp_path, &artifact_path)?;
+    let artifact_sha256 = format!("{:x}", Sha256::digest(fs::read(&artifact_path)?));
 
     let mut metadata = ArtifactMetadata {
         model_id: user_id.clone(),
         version: version.clone(),
         training_data_sha256,
+        artifact_sha256,
         algorithm: "logistic_regression_sgd".to_string(),
         seed: SEED,
         training_samples: train.len(),
@@ -303,6 +307,11 @@ fn validate_burn_candidate_metadata(
             .training_data_sha256
             .chars()
             .all(|character| character.is_ascii_hexdigit());
+    let valid_artifact_hash = metadata.artifact_sha256.len() == 64
+        && metadata
+            .artifact_sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit());
     let finite_metrics = [
         metadata.validation_accuracy,
         metadata.majority_class_baseline_accuracy,
@@ -320,6 +329,7 @@ fn validate_burn_candidate_metadata(
         || metadata.training_samples < MINIMUM_LOGISTIC_CLASS_SAMPLES * 2
         || metadata.validation_samples == 0
         || !valid_hash
+        || !valid_artifact_hash
         || !finite_metrics
         || !(0.0..=1.0).contains(&metadata.validation_accuracy)
         || !(0.0..=1.0).contains(&metadata.majority_class_baseline_accuracy)
@@ -358,6 +368,20 @@ async fn promote_burn_candidate(user_id: &str, version: &str) -> Result<(), Box<
     }
     let mut metadata: ArtifactMetadata = serde_json::from_slice(&fs::read(&metadata_path)?)?;
     validate_burn_candidate_metadata(&metadata, &user_id, version)?;
+    let actual_artifact_sha256 = format!("{:x}", Sha256::digest(fs::read(&artifact_path)?));
+    if actual_artifact_sha256 != metadata.artifact_sha256 {
+        return Err(
+            "Burn candidate artifact checksum does not match its evaluation metadata".into(),
+        );
+    }
+    let artifact_path_str = artifact_path
+        .to_str()
+        .ok_or("Burn candidate path is not valid UTF-8")?;
+    rust_analytics::modules::analytics::models::logistic_model::predict_with_saved_model(
+        vec![0.0; FEATURE_COUNT],
+        artifact_path_str,
+    )
+    .map_err(|error| format!("Burn candidate artifact failed its inference check: {error}"))?;
 
     let database_url = env::var("DATABASE_URL")?;
     let pool = sqlx::PgPool::connect(&database_url).await?;
@@ -442,10 +466,7 @@ fn normalize_features(row: &[f32], means: &[f32], scales: &[f32]) -> Vec<f32> {
 
 fn validate_csv_headers(headers: &csv::StringRecord, target: &str) -> Result<(), String> {
     let mut expected =
-        rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
-            .iter()
-            .copied()
-            .collect::<Vec<_>>();
+        rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES.to_vec();
     expected.push(target);
     if headers.len() != expected.len()
         || headers
@@ -695,7 +716,16 @@ fn stage_burn_artifact_in(
     let destination_dir = model_root.join("logistic_regression").join(&user_id);
     fs::create_dir_all(&destination_dir)?;
     let canonical_root = model_root.canonicalize()?;
-    if source.starts_with(&canonical_root) {
+    let source_relative = source.strip_prefix(&canonical_root).ok();
+    let current_relative = Path::new("logistic_regression")
+        .join(&user_id)
+        .join(format!("{version}.mdl"));
+    let legacy_relative = Path::new("burn")
+        .join(&user_id)
+        .join(format!("{version}.mdl"));
+    if source_relative
+        .is_some_and(|relative| relative == current_relative || relative == legacy_relative)
+    {
         return Ok(source);
     }
 

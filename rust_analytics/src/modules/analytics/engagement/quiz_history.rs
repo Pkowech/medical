@@ -116,7 +116,7 @@ pub async fn get_quiz_attempt_history(
          JOIN quizzes q ON q.id = qa.quiz_id
          WHERE qa.user_id = $1
            AND ($3 = false OR qa.completed_at IS NOT NULL)";
-    let stats = sqlx::query_as::<_, QuizAttemptHistoryStats>(&stats_query)
+    let stats = sqlx::query_as::<_, QuizAttemptHistoryStats>(stats_query)
         .bind(user_id)
         .bind(enforce_results_visibility)
         .bind(completed_only)
@@ -136,7 +136,7 @@ pub async fn get_quiz_attempt_history(
          JOIN quizzes q ON q.id = qa.quiz_id
          WHERE qa.user_id = $1
            AND ($3 = false OR qa.completed_at IS NOT NULL)";
-    let recent_scores = sqlx::query(&recent_scores_query)
+    let recent_scores = sqlx::query(recent_scores_query)
         .bind(user_id)
         .bind(enforce_results_visibility)
         .bind(completed_only)

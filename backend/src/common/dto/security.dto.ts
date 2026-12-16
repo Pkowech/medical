@@ -39,6 +39,7 @@ export interface TokenData {
   userId: string;
   sessionId?: string;
   deviceId?: string;
+  rememberMe?: boolean;
   expiresAt: Date;
 }
 

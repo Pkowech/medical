@@ -62,6 +62,7 @@ function LoginContent() {
   const [success, setSuccess] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [twoFactorToken, setTwoFactorToken] = useState('');
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -82,6 +83,8 @@ function LoginContent() {
     setSocialLoading('google');
 
     try {
+      const secureAttribute = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `google-remember-device=${rememberMe ? '1' : '0'}; Path=/api/auth; Max-Age=600; SameSite=Lax${secureAttribute}`;
       await nextAuthSignIn('google', {
         callbackUrl: `/google-consent?returnTo=${encodeURIComponent(
           getSafeCallbackUrl(requestedCallbackUrl),
@@ -212,7 +215,12 @@ function LoginContent() {
     const slowRequestTimer = window.setTimeout(() => setShowSlowRequestHint(true), 8000);
 
     try {
-      const result = await login(identifier, password, twoFactorToken || undefined);
+      const result = await login(
+        identifier,
+        password,
+        twoFactorToken || undefined,
+        rememberMe,
+      );
 
       if (result?.error) {
         const authError = getAuthErrorDetails(result.error, 'Could not sign in. Please try again.');
@@ -488,7 +496,21 @@ function LoginContent() {
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-4">
+          <label className="flex items-start gap-2 text-sm text-[#aebbd0] dark:text-[#aebbd0]">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={event => setRememberMe(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-[#3a4759] text-blue-600 focus:ring-blue-500"
+            />
+            <span>
+              Keep me signed in on this personal device
+              <span className="mt-1 block text-xs text-[#8796ac]">
+                Uses the configured remember-device limit (7 days by default).
+              </span>
+            </span>
+          </label>
           <div className="text-sm font-medium">
             <Link
               href="/forgot-password"

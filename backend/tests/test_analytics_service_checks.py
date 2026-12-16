@@ -210,6 +210,49 @@ def test_rust_analytics_burn_uses_volume_manifest_without_registry_row():
 
 @pytest.mark.integration
 @pytest.mark.grpc
+def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
+    """A deployed Linfa artifact must contribute to the gRPC prediction."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_LINFA_TEST_USER_ID")
+    metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
+    requests = pytest.importorskip("requests")
+    grpc = pytest.importorskip("grpc")
+    try:
+        import analytics_pb2
+        import analytics_pb2_grpc
+    except (ImportError, RuntimeError) as error:
+        pytest.skip(f"Generated gRPC helpers are unavailable: {error}")
+
+    def linfa_predictions() -> float:
+        response = requests.get(metrics_url, timeout=10)
+        response.raise_for_status()
+        for line in response.text.splitlines():
+            if line.startswith("linfa_prediction_total "):
+                return float(line.split()[1])
+        raise AssertionError("linfa_prediction_total was not exposed")
+
+    before = linfa_predictions()
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.PredictPerformance(
+            analytics_pb2.PredictPerformanceRequest(
+                user_id=user_id,
+                skill_id="ci-linfa-smoke-skill",
+            ),
+            metadata=(("x-api-key", api_key),),
+            timeout=30,
+        )
+        assert 0.0 <= response.score <= 1.0
+    finally:
+        channel.close()
+
+    assert linfa_predictions() > before
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
 def test_rust_analytics_cannot_update_authoritative_quiz_attempts():
     target = _rust_grpc_target()
     api_key = _required_env("RUST_ANALYTICS_API_KEY")

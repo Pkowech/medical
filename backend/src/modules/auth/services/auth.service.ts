@@ -96,6 +96,7 @@ type AuthResponseUser = Prisma.UserGetPayload<{
 
 type AuthResponseOptions = {
   forceMfaSetup?: boolean;
+  rememberMe?: boolean;
   user?: AuthResponseUser;
   systemSettings?: Awaited<
     ReturnType<AdminSettingsService['getSettings']>
@@ -227,6 +228,17 @@ export class AuthService {
     return numValue * (multipliers[unit] || 1);
   }
 
+  private getRefreshTokenLifetimeMs(
+    accessTokenLifetimeMs: number,
+    rememberMe: boolean,
+  ): number {
+    if (!rememberMe) return accessTokenLifetimeMs;
+    const configuredLifetime = this.parseDurationToMilliseconds(
+      this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'),
+    );
+    return Math.max(accessTokenLifetimeMs, configuredLifetime);
+  }
+
   private async getTwoFactorEnabled(
     userId: string,
     user?: { securitySettings?: { twoFactorEnabled?: boolean } | null },
@@ -302,6 +314,13 @@ export class AuthService {
           this.parseDurationToMilliseconds(this.JWT_EXPIRES_IN),
           sessionTimeoutMinutes * 60 * 1000,
         );
+    const refreshTokenLifetimeMs = mfaSetupRequired
+      ? accessTokenLifetimeMs
+      : this.getRefreshTokenLifetimeMs(
+          accessTokenLifetimeMs,
+          options.rememberMe === true,
+        );
+    const sessionExpiresAt = new Date(Date.now() + refreshTokenLifetimeMs);
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -320,9 +339,10 @@ export class AuthService {
       : await this.measureAuthStage('refresh_token_write', () =>
           this.refreshTokenService.createRefreshToken(
             user.id,
-            Math.ceil(accessTokenLifetimeMs / 1000),
+            Math.ceil(refreshTokenLifetimeMs / 1000),
             true,
             sessionId,
+            options.rememberMe === true,
           ),
         );
 
@@ -366,7 +386,7 @@ export class AuthService {
       ipAddress,
       userAgent,
       createdAt: new Date(),
-      expiresAt,
+      expiresAt: sessionExpiresAt,
       isActive: true,
     });
 
@@ -520,7 +540,7 @@ export class AuthService {
     ipAddress?: string,
     userAgent?: string,
   ): Promise<AuthResponse> {
-    const { email, username, password, deviceId, twoFactorToken } = loginDto;
+    const { email, username, password, deviceId, twoFactorToken, rememberMe } = loginDto;
     const identifier = email || username || 'unknown';
     const logContext = { identifier, ipAddress, userAgent };
     const loginStartedAt = performance.now();
@@ -695,6 +715,7 @@ export class AuthService {
             deviceId,
             {
               forceMfaSetup: true,
+              rememberMe,
               user,
               systemSettings,
               isEmailVerified,
@@ -753,7 +774,7 @@ export class AuthService {
           ipAddress,
           userAgent,
           deviceId,
-          { user, systemSettings, isEmailVerified },
+          { user, systemSettings, isEmailVerified, rememberMe },
         ),
       );
       loginOutcome = 'success';
@@ -882,7 +903,9 @@ export class AuthService {
       },
     });
 
-    return this.issueAuthResponse(user.id, ipAddress, userAgent);
+    return this.issueAuthResponse(user.id, ipAddress, userAgent, undefined, {
+      rememberMe: googleAuthDto.rememberMe === true,
+    });
   }
 
   /**
@@ -1047,6 +1070,14 @@ export class AuthService {
       this.parseDurationToMilliseconds(this.JWT_EXPIRES_IN),
       sessionTimeoutMinutes * 60 * 1000,
     );
+    const rememberMe = await this.refreshTokenService.getRememberMe(
+      refreshToken,
+    );
+    const refreshTokenLifetimeMs = this.getRefreshTokenLifetimeMs(
+      accessTokenLifetimeMs,
+      rememberMe,
+    );
+    const sessionExpiresAt = new Date(Date.now() + refreshTokenLifetimeMs);
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -1065,9 +1096,10 @@ export class AuthService {
       randomUUID();
     const newRefreshToken = await this.refreshTokenService.createRefreshToken(
       user.id,
-      Math.ceil(accessTokenLifetimeMs / 1000),
+      Math.ceil(refreshTokenLifetimeMs / 1000),
       true,
       sessionId,
+      rememberMe,
     );
     const expiresAt = new Date(Date.now() + accessTokenLifetimeMs);
     await this.sessionTrackingService.trackSession(sessionId, {
@@ -1075,7 +1107,7 @@ export class AuthService {
       userId: user.id,
       role: userRole,
       token: accessToken,
-      expiresAt,
+      expiresAt: sessionExpiresAt,
       createdAt: new Date(),
       isActive: true,
     });

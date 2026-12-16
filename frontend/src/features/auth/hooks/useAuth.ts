@@ -14,13 +14,15 @@ export const useAuth = () => {
   const login = async (
     identifier: string,
     password: string,
-    twoFactorToken?: string
+    twoFactorToken?: string,
+    rememberMe = false,
   ) => {
     return authService.login({
       identifier,
       email: identifier,
       password,
       twoFactorToken,
+      rememberMe,
     });
   };
 
