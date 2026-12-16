@@ -12,6 +12,7 @@ const FEATURE_COUNT: usize =
     rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES.len();
 const MINIMUM_LOGISTIC_CLASS_SAMPLES: usize = 50;
 const MINIMUM_LINFA_SAMPLES: usize = 100;
+const MINIMUM_LINFA_GROUPS: usize = 5;
 const SEED: u64 = 42;
 
 #[derive(Serialize, serde::Deserialize)]
@@ -62,7 +63,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(true)
         .from_reader(dataset.as_slice());
-    validate_csv_headers(reader.headers()?, "label")?;
+    validate_csv_headers(reader.headers()?, "label", &[])?;
     let rows = reader.records().collect::<Result<Vec<_>, _>>()?;
 
     let mut features = Vec::with_capacity(rows.len());
@@ -464,10 +465,15 @@ fn normalize_features(row: &[f32], means: &[f32], scales: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn validate_csv_headers(headers: &csv::StringRecord, target: &str) -> Result<(), String> {
+fn validate_csv_headers(
+    headers: &csv::StringRecord,
+    target: &str,
+    metadata_columns: &[&str],
+) -> Result<(), String> {
     let mut expected =
         rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES.to_vec();
     expected.push(target);
+    expected.extend_from_slice(metadata_columns);
     if headers.len() != expected.len()
         || headers
             .iter()
@@ -482,19 +488,55 @@ fn validate_csv_headers(headers: &csv::StringRecord, target: &str) -> Result<(),
     Ok(())
 }
 
-/// Train an offline global Linfa performance model from eight numeric features
-/// and a continuous target in [0, 1]. The artifact is promoted only when its
-/// holdout MAE strictly beats the training-set mean baseline.
-fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn Error>> {
-    use ndarray::{Array1, Array2};
+fn grouped_holdout_indices(
+    user_ids: &[String],
+    seed: u64,
+) -> Result<(Vec<usize>, Vec<usize>), String> {
     use rand::{seq::SliceRandom, SeedableRng};
 
+    let mut unique_users = user_ids
+        .iter()
+        .cloned()
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    unique_users.sort();
+    if unique_users.len() < MINIMUM_LINFA_GROUPS {
+        return Err(format!(
+            "Linfa grouped evaluation requires at least {MINIMUM_LINFA_GROUPS} distinct learners"
+        ));
+    }
+
+    unique_users.shuffle(&mut rand::rngs::StdRng::seed_from_u64(seed));
+    let validation_user_count = (unique_users.len() / 5).max(1);
+    let validation_users = unique_users[..validation_user_count]
+        .iter()
+        .cloned()
+        .collect::<std::collections::HashSet<_>>();
+    let mut training_indices = Vec::new();
+    let mut validation_indices = Vec::new();
+    for (index, user_id) in user_ids.iter().enumerate() {
+        if validation_users.contains(user_id) {
+            validation_indices.push(index);
+        } else {
+            training_indices.push(index);
+        }
+    }
+    Ok((training_indices, validation_indices))
+}
+
+/// Train an offline global Linfa performance model from eight numeric features
+/// and a continuous target in [0, 1]. Its holdout keeps each learner entirely
+/// in one split. The artifact is promoted only when holdout MAE strictly beats
+/// the training-set mean baseline.
+fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn Error>> {
+    use ndarray::{Array1, Array2};
     const SEED: u64 = 42;
     let bytes = fs::read(csv_path)?;
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(true)
         .from_reader(bytes.as_slice());
-    validate_csv_headers(reader.headers()?, "target")?;
+    validate_csv_headers(reader.headers()?, "target", &["user_id"])?;
     let rows = reader.records().collect::<Result<Vec<_>, _>>()?;
     if rows.len() < MINIMUM_LINFA_SAMPLES {
         return Err(format!("Linfa training requires at least {MINIMUM_LINFA_SAMPLES} labeled rows for a useful holdout" ).into());
@@ -502,16 +544,18 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
 
     let mut x_rows = Vec::with_capacity(rows.len());
     let mut targets = Vec::with_capacity(rows.len());
+    let mut user_ids = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
-        if row.len() != FEATURE_COUNT + 1 {
+        if row.len() != FEATURE_COUNT + 2 {
             return Err(format!(
-                "row {} must contain {FEATURE_COUNT} features and one target",
+                "row {} must contain {FEATURE_COUNT} features, one target, and one user_id",
                 index + 1
             )
             .into());
         }
         let values = row
             .iter()
+            .take(FEATURE_COUNT + 1)
             .map(str::parse::<f64>)
             .collect::<Result<Vec<_>, _>>()?;
         let target = values[FEATURE_COUNT];
@@ -524,12 +568,26 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         }
         x_rows.push(values[..FEATURE_COUNT].to_vec());
         targets.push(target);
+        let user_id = row.get(FEATURE_COUNT + 1).unwrap_or_default();
+        user_ids.push(
+            uuid::Uuid::parse_str(user_id)
+                .map_err(|error| format!("row {} has an invalid user_id: {error}", index + 1))?
+                .to_string(),
+        );
     }
 
-    let mut indices: Vec<usize> = (0..rows.len()).collect();
-    indices.shuffle(&mut rand::rngs::StdRng::seed_from_u64(SEED));
-    let validation_count = (rows.len() / 5).clamp(1, rows.len() - 1);
-    let (validation_indices, training_indices) = indices.split_at(validation_count);
+    let (training_indices, validation_indices) =
+        grouped_holdout_indices(&user_ids, SEED).map_err(std::io::Error::other)?;
+    if training_indices.len() < MINIMUM_LINFA_SAMPLES * 4 / 5
+        || validation_indices.len() < MINIMUM_LINFA_SAMPLES / 5
+    {
+        return Err(format!(
+            "Grouped learner holdout needs at least {} training and {} validation rows",
+            MINIMUM_LINFA_SAMPLES * 4 / 5,
+            MINIMUM_LINFA_SAMPLES / 5
+        )
+        .into());
+    }
     let training_x = Array2::from_shape_vec(
         (training_indices.len(), FEATURE_COUNT),
         training_indices
@@ -587,9 +645,15 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         temporary.to_str().ok_or("invalid artifact path")?,
     )?;
     atomic_replace(&temporary, &versioned_artifact)?;
+    let validation_learner_count = validation_indices
+        .iter()
+        .map(|&index| user_ids[index].as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
     let metadata = serde_json::json!({
         "model_version": model.model_version,
         "algorithm": "linfa_linear_regression",
+        "split_strategy": "grouped_learner_holdout_v1",
         "training_data_sha256": format!("{:x}", Sha256::digest(&bytes)),
         "seed": SEED,
         "training_samples": training_indices.len(),
@@ -598,6 +662,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         "training_mean_baseline_mae": baseline_mae,
         "feature_count": FEATURE_COUNT,
         "feature_names": rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES,
+        "validation_learner_count": validation_learner_count,
     });
     let metadata_path = versioned_artifact.with_extension("metadata.json");
     let metadata_tmp = metadata_path.with_extension("json.tmp");
@@ -877,7 +942,10 @@ async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{atomic_replace, linfa_version_path, stage_burn_artifact_in, validate_csv_headers};
+    use super::{
+        atomic_replace, grouped_holdout_indices, linfa_version_path, stage_burn_artifact_in,
+        validate_csv_headers, MINIMUM_LINFA_GROUPS,
+    };
     use csv::StringRecord;
     use std::fs;
 
@@ -894,7 +962,7 @@ mod tests {
             "material_interaction",
             "label",
         ]);
-        assert!(validate_csv_headers(&valid, "label").is_ok());
+        assert!(validate_csv_headers(&valid, "label", &[]).is_ok());
 
         let swapped = StringRecord::from(vec![
             "average_score",
@@ -907,8 +975,57 @@ mod tests {
             "material_interaction",
             "label",
         ]);
-        assert!(validate_csv_headers(&swapped, "label").is_err());
-        assert!(validate_csv_headers(&valid, "target").is_err());
+        assert!(validate_csv_headers(&swapped, "label", &[]).is_err());
+        assert!(validate_csv_headers(&valid, "target", &[]).is_err());
+
+        let linfa = StringRecord::from(vec![
+            "completed_materials",
+            "average_score",
+            "study_time",
+            "difficulty_preference",
+            "learning_style",
+            "engagement_level",
+            "quiz_performance",
+            "material_interaction",
+            "target",
+            "user_id",
+        ]);
+        assert!(validate_csv_headers(&linfa, "target", &["user_id"]).is_ok());
+        assert!(validate_csv_headers(&linfa, "target", &[]).is_err());
+    }
+
+    #[test]
+    fn grouped_holdout_keeps_each_learner_in_exactly_one_split() {
+        let user_ids = (0..10)
+            .flat_map(|group| {
+                std::iter::repeat_n(format!("00000000-0000-4000-8000-{group:012}"), 3)
+            })
+            .collect::<Vec<_>>();
+        let (training, validation) = grouped_holdout_indices(&user_ids, 42).unwrap();
+        let training_users = training
+            .iter()
+            .map(|&index| user_ids[index].as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let validation_users = validation
+            .iter()
+            .map(|&index| user_ids[index].as_str())
+            .collect::<std::collections::HashSet<_>>();
+        assert!(training_users.is_disjoint(&validation_users));
+        assert_eq!(training.len() + validation.len(), user_ids.len());
+        assert!(!training.is_empty());
+        assert!(!validation.is_empty());
+    }
+
+    #[test]
+    fn grouped_holdout_is_deterministic_and_requires_enough_learners() {
+        let user_ids = (0..MINIMUM_LINFA_GROUPS)
+            .map(|group| format!("00000000-0000-4000-8000-{group:012}"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            grouped_holdout_indices(&user_ids, 42).unwrap(),
+            grouped_holdout_indices(&user_ids, 42).unwrap()
+        );
+        assert!(grouped_holdout_indices(&user_ids[..MINIMUM_LINFA_GROUPS - 1], 42).is_err());
     }
 
     #[test]

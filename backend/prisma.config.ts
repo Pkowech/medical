@@ -10,7 +10,7 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    seed: 'tsx prisma/seeds/seed.ts',
+    seed: 'tsx prisma/seeds/seed_roles.ts && tsx prisma/seeds/seed.ts && tsx prisma/seeds/courses.seed.ts',
   },
   datasource: {
     url: env<Env>('DATABASE_URL'),

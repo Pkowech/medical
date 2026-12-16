@@ -28,7 +28,7 @@ The compatibility RPC `PredictBurnModel` loads the registered logistic artifact 
 
 ## Linfa performance model
 
-Prepare a CSV with the same eight ordered feature names followed by `target`. Include at least 100 rows. Targets must be finite and in `[0, 1]`. The deterministic trainer uses an 80/20 holdout (seed `42`), learns normalization from the training split, and compares holdout MAE with the training-mean baseline. Promotion requires strictly lower MAE. It writes a versioned v3 artifact and matching metadata, then atomically replaces the configured active artifact and its active metadata sidecar. Existing v1/v2 artifacts remain readable, and the prior active file is archived on promotion. Versioned files are retained for rollback:
+Prepare a CSV with the same eight ordered feature names followed by `target,user_id`. `user_id` must be a valid learner UUID. Include at least 100 rows from at least five distinct learners; every learner's rows stay together in the deterministic 80/20 grouped holdout (seed `42`), preventing learner leakage between training and validation. Targets must be finite and in `[0, 1]`. The trainer compares holdout MAE with the training-mean baseline. Promotion requires strictly lower MAE. Metadata records the grouped split strategy and number of held-out learners. It writes a versioned v3 artifact and matching metadata, then atomically replaces the configured active artifact and its active metadata sidecar. Existing v1/v2 artifacts remain readable, and the prior active file is archived on promotion. Versioned files are retained for rollback:
 
 ```sh
 /usr/local/bin/train_model linfa performance.csv /var/lib/rust_analytics/models/linfa/performance.json

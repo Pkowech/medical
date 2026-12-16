@@ -70,7 +70,9 @@ async function main() {
       },
     });
 
-    console.log(`Created roles: ${adminRole.name}, ${studentRole.name}, ${moderatorRole.name}, ${instructorRole.name}`);
+    console.log(
+      `Created roles: ${adminRole.name}, ${studentRole.name}, ${moderatorRole.name}, ${instructorRole.name}`,
+    );
   } catch (error) {
     console.error('Error seeding roles:', error);
     throw error;
@@ -78,62 +80,131 @@ async function main() {
 
   try {
     // Define Permissions
+    // Keep this development seed aligned with RoleInitializationService and
+    // the Permission resource/action columns in schema.prisma.
     const allPermissions = [
-      'access_courses',
-      'join_study_groups',
-      'view_progress',
-      'take_assessments',
-      'view_personal_analytics',
-      'manage_profile',
-      'manage_students',
-      'manage_study_groups',
-      'moderate_content',
-      'view_community_analytics',
-      'create_content',
-      'manage_courses',
-      'view_analytics',
-      'approve_content',
-      'manage_assessments',
-      'view_content_analytics',
-      'manage_users',
-      'manage_content',
-      'manage_settings',
-      'manage_roles',
-      'manage_system',
-      'view_audit_logs',
-    ];
+      ['manage_users', 'users', 'manage', 'users'],
+      ['manage_content', 'content', 'manage', 'content'],
+      ['manage_courses', 'courses', 'manage', 'courses'],
+      ['view_analytics', 'analytics', 'read', 'analytics'],
+      ['manage_settings', 'settings', 'manage', 'settings'],
+      ['manage_roles', 'roles', 'manage', 'roles'],
+      ['create_content', 'content', 'create', 'content'],
+      ['manage_students', 'students', 'manage', 'users'],
+      ['access_courses', 'courses', 'read', 'courses'],
+      ['manage_study_groups', 'groups', 'manage', 'groups'],
+      ['join_study_groups', 'groups', 'read', 'groups'],
+      ['create_study_group', 'groups', 'create', 'groups'],
+      ['manage_own_study_groups', 'groups', 'manage_own', 'groups'],
+      ['view_progress', 'analytics', 'read', 'analytics'],
+      ['approve_content', 'content', 'update', 'content'],
+      ['view_public_courses', 'courses', 'read', 'courses'],
+      ['view_course_previews', 'courses', 'read', 'courses'],
+      ['view_public_content', 'content', 'read', 'content'],
+      ['take_assessments', 'assessments', 'create', 'assessments'],
+      ['view_personal_analytics', 'analytics', 'read', 'analytics'],
+      ['manage_profile', 'profile', 'manage', 'users'],
+      ['moderate_content', 'content', 'update', 'content'],
+      ['view_community_analytics', 'analytics', 'read', 'analytics'],
+      ['manage_assessments', 'assessments', 'manage', 'assessments'],
+      ['view_content_analytics', 'analytics', 'read', 'analytics'],
+      ['manage_system', 'system', 'manage', 'system'],
+      ['view_audit_logs', 'audit', 'read', 'system'],
+      ['read_users', 'users', 'read', 'users'],
+      ['read_own_profile', 'profile', 'read', 'users'],
+    ] as const;
 
     const createdPermissions: { [key: string]: Permission } = {};
-    for (const permName of allPermissions) {
-      const [resource, action] = permName.includes('_')
-        ? permName.split(/_(.*)/s).filter(Boolean) // Split on first underscore, keep both parts
-        : ['general', permName]; // Default if no underscore
-
+    for (const [permName, resource, action, category] of allPermissions) {
       const permission = await prisma.permission.upsert({
         where: { name: permName },
-        update: {},
+        update: { resource, action, category, isActive: true },
         create: {
           name: permName,
           description: `Permission to ${permName.replace(/_/g, ' ')}`,
-          resource: resource,
-          action: action,
+          resource,
+          action,
+          category,
         },
       });
       createdPermissions[permName] = permission;
     }
 
+    const permissionNames = allPermissions.map(([name]) => name);
+    const permissionsForRole = {
+      admin: permissionNames,
+      student: [
+        'access_courses',
+        'join_study_groups',
+        'view_progress',
+        'take_assessments',
+        'view_personal_analytics',
+        'manage_profile',
+        'view_public_content',
+        'view_course_previews',
+        'view_public_courses',
+        'create_study_group',
+        'manage_own_study_groups',
+        'read_own_profile',
+      ],
+      moderator: [
+        'manage_students',
+        'access_courses',
+        'join_study_groups',
+        'view_progress',
+        'moderate_content',
+        'view_community_analytics',
+        'manage_study_groups',
+        'read_own_profile',
+        'view_personal_analytics',
+        'manage_profile',
+        'view_public_content',
+        'view_course_previews',
+        'view_public_courses',
+        'create_study_group',
+        'manage_own_study_groups',
+        'take_assessments',
+      ],
+      instructor: [
+        'create_content',
+        'manage_courses',
+        'view_analytics',
+        'manage_students',
+        'approve_content',
+        'manage_assessments',
+        'view_content_analytics',
+        'create_study_group',
+        'manage_own_study_groups',
+        'read_own_profile',
+        'access_courses',
+        'join_study_groups',
+        'view_progress',
+        'take_assessments',
+        'view_personal_analytics',
+        'manage_profile',
+        'view_public_content',
+        'view_course_previews',
+        'view_public_courses',
+      ],
+    } as const;
+
     // Update Roles with Permissions
     console.log('Assigning permissions to roles...');
 
     // Admin Role Permissions
-    const adminRole = await prisma.role.findUnique({ where: { name: 'admin' }, include: { permissions: true } });
+    const adminRole = await prisma.role.findUnique({
+      where: { name: 'admin' },
+      include: { permissions: true },
+    });
     if (adminRole) {
       // Delete existing permissions for admin role
-      await prisma.rolePermission.deleteMany({ where: { roleId: adminRole.id } });
-      
+      await prisma.rolePermission.deleteMany({
+        where: { roleId: adminRole.id },
+      });
+
       // Create new permissions
       await prisma.rolePermission.createMany({
-        data: allPermissions.map(permName => ({
+        data: permissionsForRole.admin.map((permName) => ({
           roleId: adminRole.id,
           permissionId: createdPermissions[permName].id,
           assignedAt: new Date(),
@@ -142,19 +213,17 @@ async function main() {
     }
 
     // Student Role Permissions
-    const studentRole = await prisma.role.findUnique({ where: { name: 'student' }, include: { permissions: true } });
+    const studentRole = await prisma.role.findUnique({
+      where: { name: 'student' },
+      include: { permissions: true },
+    });
     if (studentRole) {
-      await prisma.rolePermission.deleteMany({ where: { roleId: studentRole.id } });
-      
+      await prisma.rolePermission.deleteMany({
+        where: { roleId: studentRole.id },
+      });
+
       await prisma.rolePermission.createMany({
-        data: [
-          'access_courses',
-          'join_study_groups',
-          'view_progress',
-          'take_assessments',
-          'view_personal_analytics',
-          'manage_profile',
-        ].map(permName => ({
+        data: permissionsForRole.student.map((permName) => ({
           roleId: studentRole.id,
           permissionId: createdPermissions[permName].id,
           assignedAt: new Date(),
@@ -163,20 +232,17 @@ async function main() {
     }
 
     // Moderator Role Permissions
-    const moderatorRole = await prisma.role.findUnique({ where: { name: 'moderator' }, include: { permissions: true } });
+    const moderatorRole = await prisma.role.findUnique({
+      where: { name: 'moderator' },
+      include: { permissions: true },
+    });
     if (moderatorRole) {
-      await prisma.rolePermission.deleteMany({ where: { roleId: moderatorRole.id } });
-      
+      await prisma.rolePermission.deleteMany({
+        where: { roleId: moderatorRole.id },
+      });
+
       await prisma.rolePermission.createMany({
-        data: [
-          'manage_students',
-          'access_courses',
-          'manage_study_groups',
-          'join_study_groups',
-          'view_progress',
-          'moderate_content',
-          'view_community_analytics',
-        ].map(permName => ({
+        data: permissionsForRole.moderator.map((permName) => ({
           roleId: moderatorRole.id,
           permissionId: createdPermissions[permName].id,
           assignedAt: new Date(),
@@ -185,20 +251,17 @@ async function main() {
     }
 
     // Instructor Role Permissions
-    const instructorRole = await prisma.role.findUnique({ where: { name: 'instructor' }, include: { permissions: true } });
+    const instructorRole = await prisma.role.findUnique({
+      where: { name: 'instructor' },
+      include: { permissions: true },
+    });
     if (instructorRole) {
-      await prisma.rolePermission.deleteMany({ where: { roleId: instructorRole.id } });
-      
+      await prisma.rolePermission.deleteMany({
+        where: { roleId: instructorRole.id },
+      });
+
       await prisma.rolePermission.createMany({
-        data: [
-          'create_content',
-          'manage_courses',
-          'view_analytics',
-          'manage_students',
-          'approve_content',
-          'manage_assessments',
-          'view_content_analytics',
-        ].map(permName => ({
+        data: permissionsForRole.instructor.map((permName) => ({
           roleId: instructorRole.id,
           permissionId: createdPermissions[permName].id,
           assignedAt: new Date(),

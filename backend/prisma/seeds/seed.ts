@@ -40,29 +40,57 @@ async function seedJamesBarchokUser(
   console.log('Seeding user James Barchok...');
 
   const userEmail = 'jamesbarchock@gmail.com';
+  const username = 'barchoka';
 
   const userData = {
     email: userEmail,
     firstName: 'James',
     lastName: 'Barchok',
-    username: 'barchoka',
+    username,
     password: hashedPassword,
     isActive: true,
     points: 1500,
     streakDays: 14,
     specialization: 'General Medicine',
-    userRoles: {
-      create: [{ roleId: studentRoleId }],
-    },
-    securitySettings: {
-      create: { isEmailVerified: true },
-    },
   };
 
-  const jamesBarchokUser = await prisma.user.upsert({
-    where: { email: userEmail },
-    update: { password: hashedPassword }, // Ensure password is updated
-    create: userData,
+  const jamesBarchokUser = await prisma.$transaction(async (tx) => {
+    const [userByEmail, userByUsername] = await Promise.all([
+      tx.user.findUnique({ where: { email: userEmail } }),
+      tx.user.findUnique({ where: { username } }),
+    ]);
+
+    if (
+      userByEmail &&
+      userByUsername &&
+      userByEmail.id !== userByUsername.id
+    ) {
+      throw new Error(
+        `Cannot seed James Barchok: email ${userEmail} and username ${username} belong to different users`,
+      );
+    }
+
+    const existingUser = userByEmail ?? userByUsername;
+    const user = existingUser
+      ? await tx.user.update({
+          where: { id: existingUser.id },
+          data: userData,
+        })
+      : await tx.user.create({ data: userData });
+
+    await tx.userRole.upsert({
+      where: { userId_roleId: { userId: user.id, roleId: studentRoleId } },
+      update: {},
+      create: { userId: user.id, roleId: studentRoleId },
+    });
+
+    await tx.userSecuritySettings.upsert({
+      where: { userId: user.id },
+      update: { isEmailVerified: true },
+      create: { userId: user.id, isEmailVerified: true },
+    });
+
+    return user;
   });
 
   // The specific dashboard data for James Barchok will now be handled by seedDashboardDataForUser
