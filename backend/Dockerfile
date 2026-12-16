@@ -191,6 +191,7 @@ onlyBuiltDependencies:
 allowBuilds:
   '@scarf/scarf': false
   '@prisma/engines': true
+  prisma: true
 EOF
 
 # The @prisma/client generated output is copied from the `build` stage.
@@ -200,7 +201,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
       --allow-build=argon2 \
       --allow-build=protobufjs \
       --allow-build=sharp \
-      --allow-build=@prisma/engines
+      --allow-build=@prisma/engines \
+      --allow-build=prisma
 
 # Strip sharp to runtime-only files
 RUN find node_modules/sharp -type d \( -name build -o -name docs -o -name test -o -name src \) -exec rm -rf {} + 2>/dev/null || true && \
