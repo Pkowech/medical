@@ -1,6 +1,9 @@
 -- CreateExtension
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
+-- CreateExtension
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
 -- CreateEnum
 CREATE TYPE "PathModuleType" AS ENUM ('course', 'unit', 'assessment', 'clinical_case', 'milestone', 'resource');
 
@@ -20,7 +23,10 @@ CREATE TYPE "CurriculumStatus" AS ENUM ('draft', 'under_review', 'published', 'r
 CREATE TYPE "AcademicContentStatus" AS ENUM ('draft', 'under_review', 'published', 'archived', 'withdrawn');
 
 -- CreateEnum
-CREATE TYPE "AcademicContentEntityType" AS ENUM ('course', 'unit', 'topic', 'material');
+CREATE TYPE "MaterialFolderPermission" AS ENUM ('view', 'edit');
+
+-- CreateEnum
+CREATE TYPE "AcademicContentEntityType" AS ENUM ('course', 'unit', 'topic', 'material', 'question', 'quiz', 'exam_paper');
 
 -- CreateEnum
 CREATE TYPE "AcademicReviewDecision" AS ENUM ('approved', 'changes_requested', 'rejected');
@@ -29,16 +35,22 @@ CREATE TYPE "AcademicReviewDecision" AS ENUM ('approved', 'changes_requested', '
 CREATE TYPE "AcademicReportStatus" AS ENUM ('open', 'reviewing', 'resolved', 'dismissed');
 
 -- CreateEnum
+CREATE TYPE "QuestionModerationStatus" AS ENUM ('open', 'in_review', 'resolved', 'dismissed');
+
+-- CreateEnum
 CREATE TYPE "EnrollmentStatus" AS ENUM ('active', 'completed', 'dropped', 'suspended');
 
 -- CreateEnum
-CREATE TYPE "ProgressStatus" AS ENUM ('not_started', 'in_progress', 'completed', 'active', 'skipped', 'dropped', 'reviewed');
+CREATE TYPE "ProgressStatus" AS ENUM ('not_started', 'in_progress', 'completed', 'paused', 'active', 'skipped', 'dropped', 'reviewed');
 
 -- CreateEnum
 CREATE TYPE "MaterialType" AS ENUM ('pdf', 'video', 'slide', 'quiz_guide', 'notes', 'audio', 'interactive', 'flashcard', 'other');
 
 -- CreateEnum
 CREATE TYPE "QuestionType" AS ENUM ('multiple_choice', 'multiple_select', 'true_false', 'short_answer', 'essay', 'fill_in_blank', 'matching', 'ordering');
+
+-- CreateEnum
+CREATE TYPE "QuestionSourceType" AS ENUM ('instructor_created', 'past_paper_original', 'past_paper_adapted', 'course_aligned_supplement', 'ai_generated');
 
 -- CreateEnum
 CREATE TYPE "QuestionDifficulty" AS ENUM ('easy', 'medium', 'hard');
@@ -113,6 +125,12 @@ CREATE TYPE "TimeRange" AS ENUM ('day', 'week', 'month', 'quarter', 'year', 'cus
 CREATE TYPE "ExamType" AS ENUM ('USMLE_STEP_1', 'USMLE_STEP_2', 'NCLEX_RN', 'MCAT', 'OTHER');
 
 -- CreateEnum
+CREATE TYPE "ExamPaperType" AS ENUM ('cat', 'end_of_semester', 'end_of_year', 'board', 'mock');
+
+-- CreateEnum
+CREATE TYPE "ExamPaperStatus" AS ENUM ('draft', 'imported', 'structured', 'topic_mapped', 'under_review', 'approved', 'published', 'withdrawn');
+
+-- CreateEnum
 CREATE TYPE "EnrollmentType" AS ENUM ('full_time', 'part_time', 'self_paced');
 
 -- CreateEnum
@@ -185,12 +203,15 @@ CREATE TYPE "GoalPriority" AS ENUM ('low', 'medium', 'high', 'critical');
 CREATE TYPE "GoalStatus" AS ENUM ('active', 'completed', 'paused', 'cancelled', 'expired');
 
 -- CreateEnum
+CREATE TYPE "GoalLifecycleStatus" AS ENUM ('planned', 'active', 'paused', 'completed', 'cancelled', 'abandoned', 'expired', 'blocked');
+
+-- CreateEnum
 CREATE TYPE "UserActivityType" AS ENUM ('LEARNING', 'login', 'logout', 'course_enrollment', 'course_completion', 'quiz_completion', 'quiz_attempt', 'study_session', 'achievement_earned', 'profile_update', 'goal_created', 'goal_completed', 'flashcard_session', 'flashcard_review');
 
 -- CreateTable
 CREATE TABLE "questions" (
     "id" TEXT NOT NULL,
-    "text" VARCHAR(1000) NOT NULL,
+    "text" TEXT NOT NULL,
     "type" "QuestionType" NOT NULL DEFAULT 'multiple_choice',
     "difficulty" "QuestionDifficulty" NOT NULL DEFAULT 'medium',
     "category" "QuestionCategory" NOT NULL DEFAULT 'general',
@@ -208,6 +229,11 @@ CREATE TABLE "questions" (
     "guessing" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "average_score" DOUBLE PRECISION DEFAULT 0,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "source_type" "QuestionSourceType" NOT NULL DEFAULT 'instructor_created',
+    "source_label" TEXT,
+    "source_material_id" TEXT,
+    "source_page" INTEGER,
+    "original_question_number" TEXT,
     "created_by" TEXT,
     "course_id" TEXT,
     "unit_id" TEXT,
@@ -216,6 +242,14 @@ CREATE TABLE "questions" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "questions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "question_topics" (
+    "question_id" TEXT NOT NULL,
+    "topic_id" TEXT NOT NULL,
+
+    CONSTRAINT "question_topics_pkey" PRIMARY KEY ("question_id","topic_id")
 );
 
 -- CreateTable
@@ -338,6 +372,10 @@ CREATE TABLE "quiz_questions" (
     "order" INTEGER NOT NULL DEFAULT 0,
     "points" INTEGER NOT NULL DEFAULT 1,
     "is_required" BOOLEAN NOT NULL DEFAULT true,
+    "original_question_number" TEXT,
+    "section" TEXT,
+    "source_page" INTEGER,
+    "marks" DOUBLE PRECISION,
 
     CONSTRAINT "quiz_questions_pkey" PRIMARY KEY ("id")
 );
@@ -362,6 +400,89 @@ CREATE TABLE "quiz_attempts" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "quiz_attempts_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "quiz_attempt_question_snapshots" (
+    "attempt_id" TEXT NOT NULL,
+    "snapshot" JSONB NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "quiz_attempt_question_snapshots_pkey" PRIMARY KEY ("attempt_id")
+);
+
+-- CreateTable
+CREATE TABLE "exam_papers" (
+    "id" TEXT NOT NULL,
+    "quiz_id" TEXT NOT NULL,
+    "title" VARCHAR(255) NOT NULL,
+    "paper_type" "ExamPaperType" NOT NULL,
+    "course_id" TEXT,
+    "unit_id" TEXT,
+    "institution_id" TEXT,
+    "year_of_study" INTEGER,
+    "exam_year" INTEGER NOT NULL,
+    "semester" INTEGER,
+    "sequence" VARCHAR(100),
+    "duration_minutes" INTEGER,
+    "total_marks" DOUBLE PRECISION,
+    "status" "ExamPaperStatus" NOT NULL DEFAULT 'draft',
+    "source_material_id" TEXT,
+    "marking_scheme_id" TEXT,
+    "approved_by" TEXT,
+    "approved_at" TIMESTAMP(3),
+    "withdrawn_at" TIMESTAMP(3),
+    "examination_id" TEXT,
+    "examination_blueprint_id" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "exam_papers_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "examination_definitions" (
+    "id" TEXT NOT NULL,
+    "code" VARCHAR(100) NOT NULL,
+    "name" VARCHAR(255) NOT NULL,
+    "authority" VARCHAR(255),
+    "institution_id" TEXT,
+    "healthcare_field" VARCHAR(80),
+    "profession_cadre" VARCHAR(100),
+    "jurisdiction" VARCHAR(100),
+    "category" VARCHAR(100) NOT NULL,
+    "programme_id" TEXT,
+    "progression_stage" VARCHAR(64),
+    "part_or_level" VARCHAR(100),
+    "description" TEXT,
+    "eligibility" JSONB,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "official_url" TEXT,
+    "metadata" JSONB,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "examination_definitions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "examination_blueprints" (
+    "id" TEXT NOT NULL,
+    "examination_id" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "title" VARCHAR(255) NOT NULL,
+    "effective_from" TIMESTAMPTZ(6),
+    "effective_to" TIMESTAMPTZ(6),
+    "status" VARCHAR(32) NOT NULL DEFAULT 'draft',
+    "publication_status" VARCHAR(32) NOT NULL DEFAULT 'draft',
+    "provenance" JSONB,
+    "description" TEXT,
+    "metadata" JSONB,
+    "institution_id" TEXT,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "examination_blueprints_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -437,6 +558,10 @@ CREATE TABLE "users" (
     "bio" TEXT,
     "location" VARCHAR(255),
     "career_stage" VARCHAR(32),
+    "progression_stage" VARCHAR(64),
+    "programme_id" TEXT,
+    "institution_id" TEXT,
+    "jurisdiction" VARCHAR(100),
     "healthcare_field" VARCHAR(80),
     "study_year" INTEGER,
     "year_of_experience" INTEGER,
@@ -594,7 +719,7 @@ CREATE TABLE "user_security_settings" (
 CREATE TABLE "email_verification_tokens" (
     "id" TEXT NOT NULL,
     "user_id" TEXT NOT NULL,
-    "token" TEXT NOT NULL,
+    "token_hash" TEXT NOT NULL,
     "expires_at" TIMESTAMP(3) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -616,7 +741,7 @@ CREATE TABLE "password_reset_tokens" (
 CREATE TABLE "user_sessions" (
     "id" TEXT NOT NULL,
     "user_id" TEXT NOT NULL,
-    "token" TEXT NOT NULL,
+    "token_hash" TEXT NOT NULL,
     "deviceId" TEXT,
     "ip_address" TEXT,
     "user_agent" TEXT,
@@ -632,7 +757,7 @@ CREATE TABLE "user_sessions" (
 -- CreateTable
 CREATE TABLE "security_events" (
     "id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "user_id" TEXT,
     "event_type" VARCHAR(100) NOT NULL,
     "description" TEXT NOT NULL,
     "eventData" JSONB,
@@ -735,6 +860,45 @@ CREATE TABLE "academic_programmes" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "academic_programmes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "progression_stages" (
+    "id" TEXT NOT NULL,
+    "code" VARCHAR(64) NOT NULL,
+    "name" VARCHAR(255) NOT NULL,
+    "broad_career_stage" VARCHAR(32) NOT NULL,
+    "healthcare_field" VARCHAR(80),
+    "programme_id" TEXT,
+    "institution_id" TEXT,
+    "jurisdiction" VARCHAR(100),
+    "specialization" VARCHAR(120),
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "metadata" JSONB,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "progression_stages_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "user_progression_profiles" (
+    "id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "stage_id" TEXT NOT NULL,
+    "institution_id" TEXT,
+    "programme_id" TEXT,
+    "specialization" VARCHAR(120),
+    "jurisdiction" VARCHAR(100),
+    "start_date" TIMESTAMPTZ(6),
+    "end_date" TIMESTAMPTZ(6),
+    "is_primary" BOOLEAN NOT NULL DEFAULT true,
+    "metadata" JSONB,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "user_progression_profiles_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -848,6 +1012,7 @@ CREATE TABLE "topics" (
     "unit_id" TEXT NOT NULL,
     "category_id" TEXT,
     "estimated_minutes" INTEGER DEFAULT 0,
+    "quiz_question_count" INTEGER NOT NULL DEFAULT 10,
     "learning_objectives" JSONB,
     "content_version" INTEGER NOT NULL DEFAULT 1,
     "status" "AcademicContentStatus" NOT NULL DEFAULT 'published',
@@ -887,6 +1052,7 @@ CREATE TABLE "materials" (
     "unit_id" TEXT,
     "topic_id" TEXT,
     "user_id" TEXT,
+    "folder_id" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "fts" tsvector,
@@ -905,6 +1071,28 @@ CREATE TABLE "academic_content_versions" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "academic_content_versions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "material_folders" (
+    "id" TEXT NOT NULL,
+    "name" VARCHAR(255) NOT NULL,
+    "owner_id" TEXT NOT NULL,
+    "parent_id" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "material_folders_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "material_folder_shares" (
+    "folder_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "permission" "MaterialFolderPermission" NOT NULL DEFAULT 'view',
+    "shared_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "material_folder_shares_pkey" PRIMARY KEY ("folder_id","user_id")
 );
 
 -- CreateTable
@@ -1140,6 +1328,15 @@ CREATE TABLE "learning_paths" (
     "category_id" TEXT,
     "specialization" TEXT,
     "target_career_stages" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "target_progression_stages" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "healthcare_field" TEXT,
+    "programme_id" TEXT,
+    "institution_id" TEXT,
+    "jurisdiction" TEXT,
+    "prerequisites" JSONB,
+    "eligibility_metadata" JSONB,
+    "examination_id" TEXT,
+    "examination_blueprint_id" TEXT,
     "path_type" "LearningPathType" NOT NULL DEFAULT 'STANDARD_STUDY',
 
     CONSTRAINT "learning_paths_pkey" PRIMARY KEY ("id")
@@ -1152,6 +1349,7 @@ CREATE TABLE "blueprint_mappings" (
     "topic_id" TEXT NOT NULL,
     "weight" DOUBLE PRECISION NOT NULL DEFAULT 1.0,
     "focusContext" "FocusContext" NOT NULL DEFAULT 'THEORY',
+    "examination_blueprint_id" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -1164,6 +1362,7 @@ CREATE TABLE "learning_path_progress" (
     "user_id" TEXT NOT NULL,
     "learning_path_id" TEXT NOT NULL,
     "status" "ProgressStatus" NOT NULL DEFAULT 'not_started',
+    "revision" INTEGER NOT NULL DEFAULT 0,
     "overall_progress_percentage" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "total_time_spent_minutes" INTEGER NOT NULL DEFAULT 0,
     "streak_days" INTEGER NOT NULL DEFAULT 0,
@@ -1276,6 +1475,7 @@ CREATE TABLE "learning_goals" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "status" "ProgressStatus" NOT NULL DEFAULT 'not_started',
+    "lifecycle_status" "GoalLifecycleStatus" NOT NULL DEFAULT 'planned',
     "estimated_remaining_hours" DOUBLE PRECISION,
     "escalation_level" INTEGER NOT NULL DEFAULT 0,
     "last_escalated_at" TIMESTAMP(3),
@@ -1293,6 +1493,10 @@ CREATE TABLE "learning_goal_progress" (
     "id" TEXT NOT NULL,
     "learning_goal_id" TEXT NOT NULL,
     "user_id" TEXT NOT NULL,
+    "idempotency_key" TEXT,
+    "entry_type" TEXT,
+    "notes" TEXT,
+    "metadata" JSONB,
     "status" "ProgressStatus" NOT NULL DEFAULT 'not_started',
     "progress" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "completed_at" TIMESTAMP(3),
@@ -1357,6 +1561,9 @@ CREATE TABLE "study_events" (
 -- CreateTable
 CREATE TABLE "schedule_events" (
     "id" TEXT NOT NULL,
+    "source_key" TEXT,
+    "series_id" TEXT,
+    "cancelled_occurrences" JSONB,
     "user_id" TEXT,
     "title" TEXT NOT NULL,
     "description" TEXT,
@@ -1364,6 +1571,7 @@ CREATE TABLE "schedule_events" (
     "end_date" TIMESTAMP(3) NOT NULL,
     "type" TEXT,
     "location" TEXT,
+    "time_zone" TEXT,
     "instructor" TEXT,
     "completed" BOOLEAN NOT NULL DEFAULT false,
     "allDay" BOOLEAN NOT NULL DEFAULT false,
@@ -1376,6 +1584,9 @@ CREATE TABLE "schedule_events" (
     "reminders" INTEGER[] DEFAULT ARRAY[15, 1440]::INTEGER[],
     "attendees" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "metadata" JSONB,
+    "goal_id" TEXT,
+    "study_session_id" TEXT,
+    "unit_id" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "topic_id" TEXT,
@@ -1395,6 +1606,7 @@ CREATE TABLE "study_groups" (
     "max_members" INTEGER NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
+    "next_meeting" TIMESTAMP(3),
     "status" "StudyGroupStatus" NOT NULL,
     "metadata" JSONB,
     "invite_code" TEXT NOT NULL,
@@ -1696,6 +1908,23 @@ CREATE TABLE "deadlines" (
 );
 
 -- CreateTable
+CREATE TABLE "academic_plan_approvals" (
+    "id" TEXT NOT NULL,
+    "proposal_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "scope_type" TEXT NOT NULL,
+    "scope_id" TEXT NOT NULL,
+    "items_hash" TEXT NOT NULL,
+    "expires_at" TIMESTAMP(3) NOT NULL,
+    "consumed_at" TIMESTAMP(3),
+    "result" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "academic_plan_approvals_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "user_learning_analytics" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
@@ -1790,6 +2019,36 @@ CREATE TABLE "question_flags" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "question_flags_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "question_moderation_cases" (
+    "id" TEXT NOT NULL,
+    "question_id" TEXT NOT NULL,
+    "status" "QuestionModerationStatus" NOT NULL DEFAULT 'open',
+    "assigned_moderator_id" TEXT,
+    "resolution" VARCHAR(50),
+    "resolution_note" TEXT,
+    "opened_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "closed_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "question_moderation_cases_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "question_moderation_events" (
+    "id" TEXT NOT NULL,
+    "case_id" TEXT NOT NULL,
+    "actor_id" TEXT,
+    "action" VARCHAR(30) NOT NULL,
+    "from_status" "QuestionModerationStatus",
+    "to_status" "QuestionModerationStatus" NOT NULL,
+    "reason" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "question_moderation_events_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1965,6 +2224,9 @@ CREATE INDEX "questions_course_id_idx" ON "questions"("course_id");
 CREATE INDEX "questions_unit_id_idx" ON "questions"("unit_id");
 
 -- CreateIndex
+CREATE INDEX "questions_topic_ids_gin_idx" ON "questions" USING GIN ("topic_ids");
+
+-- CreateIndex
 CREATE INDEX "questions_category_idx" ON "questions"("category");
 
 -- CreateIndex
@@ -1972,6 +2234,9 @@ CREATE INDEX "questions_type_idx" ON "questions"("type");
 
 -- CreateIndex
 CREATE INDEX "questions_difficulty_idx" ON "questions"("difficulty");
+
+-- CreateIndex
+CREATE INDEX "question_topics_topic_id_idx" ON "question_topics"("topic_id");
 
 -- CreateIndex
 CREATE INDEX "question_options_question_id_idx" ON "question_options"("question_id");
@@ -2064,6 +2329,57 @@ CREATE INDEX "quiz_attempts_started_at_idx" ON "quiz_attempts"("started_at");
 CREATE INDEX "quiz_attempts_completed_at_idx" ON "quiz_attempts"("completed_at");
 
 -- CreateIndex
+CREATE INDEX "quiz_attempts_user_id_completed_at_idx" ON "quiz_attempts"("user_id", "completed_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "exam_papers_quiz_id_key" ON "exam_papers"("quiz_id");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_paper_type_idx" ON "exam_papers"("paper_type");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_course_id_idx" ON "exam_papers"("course_id");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_unit_id_idx" ON "exam_papers"("unit_id");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_institution_id_idx" ON "exam_papers"("institution_id");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_exam_year_idx" ON "exam_papers"("exam_year");
+
+-- CreateIndex
+CREATE INDEX "exam_papers_status_idx" ON "exam_papers"("status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "examination_definitions_code_key" ON "examination_definitions"("code");
+
+-- CreateIndex
+CREATE INDEX "examination_definitions_healthcare_field_idx" ON "examination_definitions"("healthcare_field");
+
+-- CreateIndex
+CREATE INDEX "examination_definitions_jurisdiction_idx" ON "examination_definitions"("jurisdiction");
+
+-- CreateIndex
+CREATE INDEX "examination_definitions_category_idx" ON "examination_definitions"("category");
+
+-- CreateIndex
+CREATE INDEX "examination_definitions_progression_stage_idx" ON "examination_definitions"("progression_stage");
+
+-- CreateIndex
+CREATE INDEX "examination_definitions_is_active_idx" ON "examination_definitions"("is_active");
+
+-- CreateIndex
+CREATE INDEX "examination_blueprints_examination_id_status_idx" ON "examination_blueprints"("examination_id", "status");
+
+-- CreateIndex
+CREATE INDEX "examination_blueprints_effective_from_effective_to_idx" ON "examination_blueprints"("effective_from", "effective_to");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "examination_blueprints_examination_id_version_key" ON "examination_blueprints"("examination_id", "version");
+
+-- CreateIndex
 CREATE INDEX "user_responses_user_id_idx" ON "user_responses"("user_id");
 
 -- CreateIndex
@@ -2076,7 +2392,7 @@ CREATE INDEX "user_responses_user_id_question_id_created_at_idx" ON "user_respon
 CREATE INDEX "user_responses_attempt_id_idx" ON "user_responses"("attempt_id");
 
 -- CreateIndex
-CREATE INDEX "flashcards_question_id_idx" ON "flashcards"("question_id");
+CREATE UNIQUE INDEX "flashcards_question_id_key" ON "flashcards"("question_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "flashcard_results_source_key_key" ON "flashcard_results"("source_key");
@@ -2106,12 +2422,6 @@ CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 CREATE UNIQUE INDEX "users_username_key" ON "users"("username");
 
 -- CreateIndex
-CREATE INDEX "users_email_idx" ON "users"("email");
-
--- CreateIndex
-CREATE INDEX "users_username_idx" ON "users"("username");
-
--- CreateIndex
 CREATE INDEX "users_created_at_idx" ON "users"("created_at");
 
 -- CreateIndex
@@ -2124,31 +2434,16 @@ CREATE UNIQUE INDEX "google_drive_connections_user_id_key" ON "google_drive_conn
 CREATE UNIQUE INDEX "roles_name_key" ON "roles"("name");
 
 -- CreateIndex
-CREATE INDEX "roles_name_idx" ON "roles"("name");
-
--- CreateIndex
 CREATE INDEX "roles_is_system_idx" ON "roles"("is_system");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "permissions_name_key" ON "permissions"("name");
 
 -- CreateIndex
-CREATE INDEX "permissions_name_idx" ON "permissions"("name");
-
--- CreateIndex
 CREATE INDEX "permissions_resource_action_idx" ON "permissions"("resource", "action");
 
 -- CreateIndex
-CREATE INDEX "role_permissions_role_id_permission_id_idx" ON "role_permissions"("role_id", "permission_id");
-
--- CreateIndex
 CREATE UNIQUE INDEX "role_permissions_role_id_permission_id_key" ON "role_permissions"("role_id", "permission_id");
-
--- CreateIndex
-CREATE INDEX "user_roles_user_id_role_id_idx" ON "user_roles"("user_id", "role_id");
-
--- CreateIndex
-CREATE INDEX "user_roles_user_id_idx" ON "user_roles"("user_id");
 
 -- CreateIndex
 CREATE INDEX "user_roles_role_id_idx" ON "user_roles"("role_id");
@@ -2169,13 +2464,7 @@ CREATE UNIQUE INDEX "user_security_settings_user_id_key" ON "user_security_setti
 CREATE UNIQUE INDEX "email_verification_tokens_user_id_key" ON "email_verification_tokens"("user_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "email_verification_tokens_token_key" ON "email_verification_tokens"("token");
-
--- CreateIndex
-CREATE INDEX "email_verification_tokens_token_idx" ON "email_verification_tokens"("token");
-
--- CreateIndex
-CREATE INDEX "email_verification_tokens_user_id_idx" ON "email_verification_tokens"("user_id");
+CREATE UNIQUE INDEX "email_verification_tokens_token_hash_key" ON "email_verification_tokens"("token_hash");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "password_reset_tokens_user_id_key" ON "password_reset_tokens"("user_id");
@@ -2187,13 +2476,10 @@ CREATE UNIQUE INDEX "password_reset_tokens_token_hash_key" ON "password_reset_to
 CREATE INDEX "password_reset_tokens_expires_at_idx" ON "password_reset_tokens"("expires_at");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "user_sessions_token_key" ON "user_sessions"("token");
+CREATE UNIQUE INDEX "user_sessions_token_hash_key" ON "user_sessions"("token_hash");
 
 -- CreateIndex
 CREATE INDEX "user_sessions_user_id_idx" ON "user_sessions"("user_id");
-
--- CreateIndex
-CREATE INDEX "user_sessions_token_idx" ON "user_sessions"("token");
 
 -- CreateIndex
 CREATE INDEX "user_sessions_expires_at_idx" ON "user_sessions"("expires_at");
@@ -2232,9 +2518,6 @@ CREATE INDEX "application_outbox_events_failed_at_processed_at_available__idx" O
 CREATE UNIQUE INDEX "course_categories_slug_key" ON "course_categories"("slug");
 
 -- CreateIndex
-CREATE INDEX "course_categories_slug_idx" ON "course_categories"("slug");
-
--- CreateIndex
 CREATE INDEX "course_categories_parent_id_idx" ON "course_categories"("parent_id");
 
 -- CreateIndex
@@ -2248,6 +2531,27 @@ CREATE UNIQUE INDEX "academic_programmes_institution_id_slug_key" ON "academic_p
 
 -- CreateIndex
 CREATE UNIQUE INDEX "academic_programmes_institution_id_code_key" ON "academic_programmes"("institution_id", "code");
+
+-- CreateIndex
+CREATE INDEX "progression_stages_broad_career_stage_idx" ON "progression_stages"("broad_career_stage");
+
+-- CreateIndex
+CREATE INDEX "progression_stages_healthcare_field_idx" ON "progression_stages"("healthcare_field");
+
+-- CreateIndex
+CREATE INDEX "progression_stages_programme_id_idx" ON "progression_stages"("programme_id");
+
+-- CreateIndex
+CREATE INDEX "progression_stages_institution_id_idx" ON "progression_stages"("institution_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "progression_stages_code_healthcare_field_institution_id_key" ON "progression_stages"("code", "healthcare_field", "institution_id");
+
+-- CreateIndex
+CREATE INDEX "user_progression_profiles_user_id_is_primary_idx" ON "user_progression_profiles"("user_id", "is_primary");
+
+-- CreateIndex
+CREATE INDEX "user_progression_profiles_stage_id_idx" ON "user_progression_profiles"("stage_id");
 
 -- CreateIndex
 CREATE INDEX "programme_curricula_programme_id_status_idx" ON "programme_curricula"("programme_id", "status");
@@ -2265,10 +2569,10 @@ CREATE UNIQUE INDEX "academic_years_curriculum_id_year_number_key" ON "academic_
 CREATE UNIQUE INDEX "courses_code_key" ON "courses"("code");
 
 -- CreateIndex
-CREATE INDEX "courses_code_idx" ON "courses"("code");
+CREATE INDEX "courses_category_id_idx" ON "courses"("category_id");
 
 -- CreateIndex
-CREATE INDEX "courses_category_id_idx" ON "courses"("category_id");
+CREATE INDEX "courses_name_idx" ON "courses"("name");
 
 -- CreateIndex
 CREATE INDEX "courses_status_idx" ON "courses"("status");
@@ -2278,9 +2582,6 @@ CREATE INDEX "courses_fts_idx" ON "courses" USING GIN ("fts");
 
 -- CreateIndex
 CREATE INDEX "courses_difficulty_idx" ON "courses"("difficulty");
-
--- CreateIndex
-CREATE INDEX "courses_name_idx" ON "courses"("name");
 
 -- CreateIndex
 CREATE INDEX "courses_title_idx" ON "courses"("title");
@@ -2304,10 +2605,10 @@ CREATE INDEX "units_course_id_idx" ON "units"("course_id");
 CREATE INDEX "units_fts_idx" ON "units" USING GIN ("fts");
 
 -- CreateIndex
-CREATE INDEX "units_title_idx" ON "units"("title");
+CREATE INDEX "units_name_idx" ON "units"("name");
 
 -- CreateIndex
-CREATE INDEX "units_name_idx" ON "units"("name");
+CREATE INDEX "units_title_idx" ON "units"("title");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "units_course_id_order_key" ON "units"("course_id", "order");
@@ -2355,6 +2656,9 @@ CREATE INDEX "materials_type_idx" ON "materials"("type");
 CREATE INDEX "materials_user_id_idx" ON "materials"("user_id");
 
 -- CreateIndex
+CREATE INDEX "materials_folder_id_idx" ON "materials"("folder_id");
+
+-- CreateIndex
 CREATE INDEX "materials_fts_idx" ON "materials" USING GIN ("fts");
 
 -- CreateIndex
@@ -2365,6 +2669,18 @@ CREATE INDEX "academic_content_versions_entity_type_entity_id_created_at_idx" ON
 
 -- CreateIndex
 CREATE UNIQUE INDEX "academic_content_versions_entity_type_entity_id_version_key" ON "academic_content_versions"("entity_type", "entity_id", "version");
+
+-- CreateIndex
+CREATE INDEX "material_folders_owner_id_idx" ON "material_folders"("owner_id");
+
+-- CreateIndex
+CREATE INDEX "material_folders_parent_id_idx" ON "material_folders"("parent_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "material_folders_owner_id_parent_id_name_key" ON "material_folders"("owner_id", "parent_id", "name");
+
+-- CreateIndex
+CREATE INDEX "material_folder_shares_user_id_idx" ON "material_folder_shares"("user_id");
 
 -- CreateIndex
 CREATE INDEX "academic_content_reviews_entity_type_entity_id_version_idx" ON "academic_content_reviews"("entity_type", "entity_id", "version");
@@ -2421,9 +2737,6 @@ CREATE INDEX "xapi_statements_occurred_at_idx" ON "xapi_statements"("occurred_at
 CREATE UNIQUE INDEX "material_engagements_user_id_material_id_key" ON "material_engagements"("user_id", "material_id");
 
 -- CreateIndex
-CREATE INDEX "topic_progress_user_id_idx" ON "topic_progress"("user_id");
-
--- CreateIndex
 CREATE INDEX "topic_progress_topic_id_idx" ON "topic_progress"("topic_id");
 
 -- CreateIndex
@@ -2449,9 +2762,6 @@ CREATE INDEX "topic_progress_user_id_last_updated_idx" ON "topic_progress"("user
 
 -- CreateIndex
 CREATE UNIQUE INDEX "topic_progress_user_id_topic_id_material_id_unit_id_course__key" ON "topic_progress"("user_id", "topic_id", "material_id", "unit_id", "course_id");
-
--- CreateIndex
-CREATE INDEX "course_enrollments_user_id_idx" ON "course_enrollments"("user_id");
 
 -- CreateIndex
 CREATE INDEX "course_enrollments_course_id_idx" ON "course_enrollments"("course_id");
@@ -2604,6 +2914,9 @@ CREATE INDEX "learning_goals_user_id_status_target_date_priority_idx" ON "learni
 CREATE INDEX "learning_goals_depends_on_goal_id_idx" ON "learning_goals"("depends_on_goal_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "learning_goal_progress_idempotency_key_key" ON "learning_goal_progress"("idempotency_key");
+
+-- CreateIndex
 CREATE INDEX "learning_goal_progress_learning_goal_id_idx" ON "learning_goal_progress"("learning_goal_id");
 
 -- CreateIndex
@@ -2646,7 +2959,16 @@ CREATE INDEX "study_events_resource_id_idx" ON "study_events"("resource_id");
 CREATE INDEX "study_events_event_type_idx" ON "study_events"("event_type");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "schedule_events_source_key_key" ON "schedule_events"("source_key");
+
+-- CreateIndex
 CREATE INDEX "schedule_events_user_id_idx" ON "schedule_events"("user_id");
+
+-- CreateIndex
+CREATE INDEX "schedule_events_user_series_idx" ON "schedule_events"("user_id", "series_id");
+
+-- CreateIndex
+CREATE INDEX "schedule_events_user_date_idx" ON "schedule_events"("user_id", "start_date");
 
 -- CreateIndex
 CREATE INDEX "schedule_events_start_date_end_date_idx" ON "schedule_events"("start_date", "end_date");
@@ -2667,6 +2989,15 @@ CREATE INDEX "schedule_events_course_id_idx" ON "schedule_events"("course_id");
 CREATE INDEX "schedule_events_learning_path_id_idx" ON "schedule_events"("learning_path_id");
 
 -- CreateIndex
+CREATE INDEX "schedule_events_goal_id_idx" ON "schedule_events"("goal_id");
+
+-- CreateIndex
+CREATE INDEX "schedule_events_study_session_id_idx" ON "schedule_events"("study_session_id");
+
+-- CreateIndex
+CREATE INDEX "schedule_events_unit_id_idx" ON "schedule_events"("unit_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "study_groups_invite_code_key" ON "study_groups"("invite_code");
 
 -- CreateIndex
@@ -2674,6 +3005,9 @@ CREATE INDEX "study_groups_status_idx" ON "study_groups"("status");
 
 -- CreateIndex
 CREATE INDEX "study_groups_type_idx" ON "study_groups"("type");
+
+-- CreateIndex
+CREATE INDEX "study_groups_next_meeting_idx" ON "study_groups"("next_meeting");
 
 -- CreateIndex
 CREATE INDEX "study_group_members_user_id_idx" ON "study_group_members"("user_id");
@@ -2710,6 +3044,9 @@ CREATE INDEX "study_sessions_material_id_idx" ON "study_sessions"("material_id")
 
 -- CreateIndex
 CREATE INDEX "study_sessions_user_id_start_time_idx" ON "study_sessions"("user_id", "start_time");
+
+-- CreateIndex
+CREATE INDEX "study_sessions_user_id_end_time_idx" ON "study_sessions"("user_id", "end_time");
 
 -- CreateIndex
 CREATE INDEX "chat_sessions_user_id_idx" ON "chat_sessions"("user_id");
@@ -2856,6 +3193,12 @@ CREATE INDEX "deadlines_course_id_idx" ON "deadlines"("course_id");
 CREATE INDEX "deadlines_unit_id_idx" ON "deadlines"("unit_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "academic_plan_approvals_proposal_id_key" ON "academic_plan_approvals"("proposal_id");
+
+-- CreateIndex
+CREATE INDEX "academic_plan_approvals_user_id_idx" ON "academic_plan_approvals"("user_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "user_learning_analytics_userId_key" ON "user_learning_analytics"("userId");
 
 -- CreateIndex
@@ -2898,6 +3241,21 @@ CREATE INDEX "question_flags_issueType_idx" ON "question_flags"("issueType");
 CREATE INDEX "question_flags_question_id_issueType_idx" ON "question_flags"("question_id", "issueType");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "question_moderation_cases_question_id_key" ON "question_moderation_cases"("question_id");
+
+-- CreateIndex
+CREATE INDEX "question_moderation_cases_status_updated_at_idx" ON "question_moderation_cases"("status", "updated_at");
+
+-- CreateIndex
+CREATE INDEX "question_moderation_cases_assigned_moderator_id_status_idx" ON "question_moderation_cases"("assigned_moderator_id", "status");
+
+-- CreateIndex
+CREATE INDEX "question_moderation_events_case_id_created_at_idx" ON "question_moderation_events"("case_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "question_moderation_events_actor_id_created_at_idx" ON "question_moderation_events"("actor_id", "created_at");
+
+-- CreateIndex
 CREATE INDEX "prediction_audits_user_id_idx" ON "prediction_audits"("user_id");
 
 -- CreateIndex
@@ -2908,6 +3266,9 @@ CREATE INDEX "prediction_audits_prediction_type_idx" ON "prediction_audits"("pre
 
 -- CreateIndex
 CREATE INDEX "prediction_validations_user_id_idx" ON "prediction_validations"("user_id");
+
+-- CreateIndex
+CREATE INDEX "prediction_validations_topic_id_idx" ON "prediction_validations"("topic_id");
 
 -- CreateIndex
 CREATE INDEX "prediction_validations_prediction_date_idx" ON "prediction_validations"("prediction_date");
@@ -2970,9 +3331,6 @@ CREATE INDEX "global_search_index_fts_idx" ON "global_search_index" USING GIN ("
 CREATE UNIQUE INDEX "medical_synonyms_term_key" ON "medical_synonyms"("term");
 
 -- CreateIndex
-CREATE INDEX "medical_synonyms_term_idx" ON "medical_synonyms"("term");
-
--- CreateIndex
 CREATE INDEX "notes_user_id_idx" ON "notes"("user_id");
 
 -- CreateIndex
@@ -2989,6 +3347,15 @@ ALTER TABLE "questions" ADD CONSTRAINT "questions_course_id_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "questions" ADD CONSTRAINT "questions_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "units"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "questions" ADD CONSTRAINT "questions_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_topics" ADD CONSTRAINT "question_topics_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_topics" ADD CONSTRAINT "question_topics_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "question_options" ADD CONSTRAINT "question_options_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3042,6 +3409,30 @@ ALTER TABLE "quiz_attempts" ADD CONSTRAINT "quiz_attempts_quiz_id_fkey" FOREIGN 
 ALTER TABLE "quiz_attempts" ADD CONSTRAINT "quiz_attempts_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "quiz_attempt_question_snapshots" ADD CONSTRAINT "quiz_attempt_question_snapshots_attempt_id_fkey" FOREIGN KEY ("attempt_id") REFERENCES "quiz_attempts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_quiz_id_fkey" FOREIGN KEY ("quiz_id") REFERENCES "quizzes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_examination_id_fkey" FOREIGN KEY ("examination_id") REFERENCES "examination_definitions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_examination_blueprint_id_fkey" FOREIGN KEY ("examination_blueprint_id") REFERENCES "examination_blueprints"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "examination_definitions" ADD CONSTRAINT "examination_definitions_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "examination_definitions" ADD CONSTRAINT "examination_definitions_programme_id_fkey" FOREIGN KEY ("programme_id") REFERENCES "academic_programmes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "examination_blueprints" ADD CONSTRAINT "examination_blueprints_examination_id_fkey" FOREIGN KEY ("examination_id") REFERENCES "examination_definitions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "examination_blueprints" ADD CONSTRAINT "examination_blueprints_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "user_responses" ADD CONSTRAINT "user_responses_attempt_id_fkey" FOREIGN KEY ("attempt_id") REFERENCES "quiz_attempts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3087,6 +3478,9 @@ ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_role_id_fkey" FOREIGN KEY ("
 ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_assigned_by_fkey" FOREIGN KEY ("assigned_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "files" ADD CONSTRAINT "files_uploaded_by_id_fkey" FOREIGN KEY ("uploaded_by_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3102,16 +3496,34 @@ ALTER TABLE "password_reset_tokens" ADD CONSTRAINT "password_reset_tokens_user_i
 ALTER TABLE "user_sessions" ADD CONSTRAINT "user_sessions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "security_events" ADD CONSTRAINT "security_events_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "security_events" ADD CONSTRAINT "security_events_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "security_audits" ADD CONSTRAINT "security_audits_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "security_audits" ADD CONSTRAINT "security_audits_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "course_categories" ADD CONSTRAINT "course_categories_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "course_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "academic_programmes" ADD CONSTRAINT "academic_programmes_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "progression_stages" ADD CONSTRAINT "progression_stages_programme_id_fkey" FOREIGN KEY ("programme_id") REFERENCES "academic_programmes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "progression_stages" ADD CONSTRAINT "progression_stages_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_progression_profiles" ADD CONSTRAINT "user_progression_profiles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_progression_profiles" ADD CONSTRAINT "user_progression_profiles_stage_id_fkey" FOREIGN KEY ("stage_id") REFERENCES "progression_stages"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_progression_profiles" ADD CONSTRAINT "user_progression_profiles_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_progression_profiles" ADD CONSTRAINT "user_progression_profiles_programme_id_fkey" FOREIGN KEY ("programme_id") REFERENCES "academic_programmes"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "programme_curricula" ADD CONSTRAINT "programme_curricula_programme_id_fkey" FOREIGN KEY ("programme_id") REFERENCES "academic_programmes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3169,6 +3581,21 @@ ALTER TABLE "materials" ADD CONSTRAINT "materials_unit_id_fkey" FOREIGN KEY ("un
 
 -- AddForeignKey
 ALTER TABLE "materials" ADD CONSTRAINT "materials_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "materials" ADD CONSTRAINT "materials_folder_id_fkey" FOREIGN KEY ("folder_id") REFERENCES "material_folders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "material_folders" ADD CONSTRAINT "material_folders_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "material_folders" ADD CONSTRAINT "material_folders_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "material_folders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "material_folder_shares" ADD CONSTRAINT "material_folder_shares_folder_id_fkey" FOREIGN KEY ("folder_id") REFERENCES "material_folders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "material_folder_shares" ADD CONSTRAINT "material_folder_shares_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "academic_content_reviews" ADD CONSTRAINT "academic_content_reviews_reviewer_id_fkey" FOREIGN KEY ("reviewer_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3255,10 +3682,19 @@ ALTER TABLE "case_attempts" ADD CONSTRAINT "case_attempts_user_id_fkey" FOREIGN 
 ALTER TABLE "learning_paths" ADD CONSTRAINT "learning_paths_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "course_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "learning_paths" ADD CONSTRAINT "learning_paths_examination_id_fkey" FOREIGN KEY ("examination_id") REFERENCES "examination_definitions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "learning_paths" ADD CONSTRAINT "learning_paths_examination_blueprint_id_fkey" FOREIGN KEY ("examination_blueprint_id") REFERENCES "examination_blueprints"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "blueprint_mappings" ADD CONSTRAINT "blueprint_mappings_learning_path_id_fkey" FOREIGN KEY ("learning_path_id") REFERENCES "learning_paths"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "blueprint_mappings" ADD CONSTRAINT "blueprint_mappings_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "blueprint_mappings" ADD CONSTRAINT "blueprint_mappings_examination_blueprint_id_fkey" FOREIGN KEY ("examination_blueprint_id") REFERENCES "examination_blueprints"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "learning_path_progress" ADD CONSTRAINT "learning_path_progress_learning_path_id_fkey" FOREIGN KEY ("learning_path_id") REFERENCES "learning_paths"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3337,6 +3773,21 @@ ALTER TABLE "study_events" ADD CONSTRAINT "study_events_user_id_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_course_id_fkey" FOREIGN KEY ("course_id") REFERENCES "courses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "units"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_goal_id_fkey" FOREIGN KEY ("goal_id") REFERENCES "learning_goals"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_study_session_id_fkey" FOREIGN KEY ("study_session_id") REFERENCES "study_sessions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_learning_path_id_fkey" FOREIGN KEY ("learning_path_id") REFERENCES "learning_paths"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "schedule_events" ADD CONSTRAINT "schedule_events_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -3444,6 +3895,9 @@ ALTER TABLE "deadlines" ADD CONSTRAINT "deadlines_unit_id_fkey" FOREIGN KEY ("un
 ALTER TABLE "deadlines" ADD CONSTRAINT "deadlines_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "academic_plan_approvals" ADD CONSTRAINT "academic_plan_approvals_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "user_learning_analytics" ADD CONSTRAINT "user_learning_analytics_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3468,10 +3922,25 @@ ALTER TABLE "question_flags" ADD CONSTRAINT "question_flags_question_id_fkey" FO
 ALTER TABLE "question_flags" ADD CONSTRAINT "question_flags_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "question_moderation_cases" ADD CONSTRAINT "question_moderation_cases_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_moderation_cases" ADD CONSTRAINT "question_moderation_cases_assigned_moderator_id_fkey" FOREIGN KEY ("assigned_moderator_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_moderation_events" ADD CONSTRAINT "question_moderation_events_case_id_fkey" FOREIGN KEY ("case_id") REFERENCES "question_moderation_cases"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_moderation_events" ADD CONSTRAINT "question_moderation_events_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "prediction_audits" ADD CONSTRAINT "prediction_audits_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "prediction_validations" ADD CONSTRAINT "prediction_validations_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "prediction_validations" ADD CONSTRAINT "prediction_validations_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "experiment_assignments" ADD CONSTRAINT "experiment_assignments_experiment_id_fkey" FOREIGN KEY ("experiment_id") REFERENCES "intervention_experiments"("id") ON DELETE CASCADE ON UPDATE CASCADE;
