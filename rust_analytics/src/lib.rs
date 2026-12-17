@@ -1248,24 +1248,115 @@ fn model_deployment_readiness() -> serde_json::Value {
     #[cfg(not(feature = "ml"))]
     let linfa_status = "ml_feature_disabled";
 
-    let burn_root = crate::config::model_paths::model_root().join("logistic_regression");
-    let burn_volume_active_models = std::fs::read_dir(burn_root)
-        .ok()
-        .into_iter()
-        .flatten()
-        .filter_map(std::result::Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter(|entry| {
-            entry.file_name().to_str().is_some_and(|user_id| {
-                crate::config::model_paths::active_burn_model_path(user_id).is_ok()
-            })
-        })
-        .count();
+    #[cfg(feature = "ml")]
+    let (burn_volume_active_models, burn_invalid_active_models) =
+        burn_model_volume_readiness(&crate::config::model_paths::model_root());
+    #[cfg(not(feature = "ml"))]
+    let (burn_volume_active_models, burn_invalid_active_models) = (0, 0);
 
     serde_json::json!({
         "linfa": { "enabled": linfa_enabled, "artifact_status": linfa_status },
-        "burn": { "volume_active_models": burn_volume_active_models }
+        "burn": {
+            "volume_active_models": burn_volume_active_models,
+            "invalid_active_models": burn_invalid_active_models
+        }
     })
+}
+
+#[cfg(feature = "ml")]
+fn burn_model_volume_readiness(model_root: &std::path::Path) -> (usize, usize) {
+    let burn_root = model_root.join("logistic_regression");
+    let Ok(entries) = std::fs::read_dir(burn_root) else {
+        return (0, 0);
+    };
+
+    let mut active = 0;
+    let mut invalid = 0;
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let Some(user_id) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Ok(artifact_path) = crate::config::model_paths::active_burn_model_path(&user_id) else {
+            if entry.path().join("active.json").is_file() {
+                invalid += 1;
+            }
+            continue;
+        };
+        let artifact_path = artifact_path.to_string_lossy();
+        let loadable =
+            crate::modules::analytics::models::logistic_model::load_model_artifact(&artifact_path)
+                .is_some_and(|artifact| {
+                    crate::modules::analytics::models::logistic_model::predict_with_artifact(
+                        vec![0.0; artifact.feature_count],
+                        &artifact,
+                    )
+                    .is_ok()
+                });
+        if loadable {
+            active += 1;
+        } else {
+            invalid += 1;
+        }
+    }
+    (active, invalid)
+}
+
+#[cfg(all(test, feature = "ml"))]
+mod model_readiness_tests {
+    use super::burn_model_volume_readiness;
+    use sha2::{Digest, Sha256};
+    use std::fs;
+
+    #[test]
+    fn burn_readiness_requires_loadable_artifact_and_matching_checksum() {
+        let model_root = std::env::temp_dir().join(format!(
+            "rust-analytics-model-readiness-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&model_root).expect("create model root");
+        let user_id = "00000000-0000-0000-0000-000000000021";
+        let user_dir = model_root.join("logistic_regression").join(user_id);
+        fs::create_dir_all(&user_dir).expect("create user model directory");
+        let artifact_path = user_dir.join("v1-test-1.mdl");
+        let artifact_path_str = artifact_path.to_str().expect("artifact path is UTF-8");
+        crate::modules::analytics::models::logistic_model::save_model_with_scaling(
+            artifact_path_str,
+            &[0.0; 8],
+            0.0,
+            &[0.0; 8],
+            &[1.0; 8],
+        )
+        .expect("save valid Burn artifact");
+        let artifact_hash = format!("{:x}", Sha256::digest(fs::read(&artifact_path).unwrap()));
+        fs::write(
+            artifact_path.with_extension("json"),
+            serde_json::json!({ "artifact_sha256": artifact_hash }).to_string(),
+        )
+        .expect("write artifact metadata");
+        fs::write(
+            user_dir.join("active.json"),
+            serde_json::json!({
+                "version": "v1-test-1",
+                "artifact_path": format!("logistic_regression/{user_id}/v1-test-1.mdl")
+            })
+            .to_string(),
+        )
+        .expect("publish active model manifest");
+
+        assert_eq!(burn_model_volume_readiness(&model_root), (1, 0));
+
+        fs::write(
+            artifact_path.with_extension("json"),
+            r#"{"artifact_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+        )
+        .expect("tamper with artifact checksum");
+        assert_eq!(burn_model_volume_readiness(&model_root), (0, 1));
+
+        fs::remove_dir_all(model_root).expect("remove temporary model root");
+    }
 }
 
 async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Responder {
