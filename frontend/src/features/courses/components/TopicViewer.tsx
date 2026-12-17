@@ -664,7 +664,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   return (
     <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
       {/* Main Content */}
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-8 md:py-8">
+      <div className="mx-auto w-full max-w-screen-2xl space-y-6 px-4 py-6 md:px-8 md:py-8">
         {isOffline && (
           <div
             role="status"
@@ -712,7 +712,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         )}
 
         {showNotes ? (
-          <section id="topic-notes" aria-labelledby="topic-notes-heading" className="mx-auto w-full max-w-4xl">
+          <section id="topic-notes" aria-labelledby="topic-notes-heading" className="w-full">
             <div className="mb-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">Active recall</p>
               <h2 id="topic-notes-heading" className="mt-1 text-xl font-semibold text-foreground">Notes for {topic.title}</h2>
@@ -737,7 +737,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               {topic.isMandatory && <Badge variant="secondary">Mandatory</Badge>}
               {isCompleted && <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"><CheckCircle aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Completed</Badge>}
             </div>
-            {topic.description && <p className="mt-3 max-w-3xl text-base leading-7 text-foreground/85">{topic.description}</p>}
+            {topic.description && <p className="mt-3 max-w-4xl text-base leading-7 text-foreground/85">{topic.description}</p>}
           </section>
         )}
 
@@ -752,7 +752,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <Badge variant="outline">{materials.length} {materials.length === 1 ? 'resource' : 'resources'}</Badge>
           </div>
           {materials.length > 0 ? (
-            <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <ul className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {materials.map(material => (
                 <li
                   key={material.id}
