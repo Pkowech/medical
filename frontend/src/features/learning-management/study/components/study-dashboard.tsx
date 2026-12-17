@@ -104,7 +104,7 @@ export const StudyDashboard: React.FC = () => {
             Schedule focused sessions, keep goals on track, and organize your resources.
           </p>
         </div>
-        <nav aria-label="Study planner tools" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+        <nav aria-label="Study planner tools" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 sm:gap-3">
           {[
             {
               href: '/study-planner/schedule',
@@ -156,6 +156,24 @@ export const StudyDashboard: React.FC = () => {
           ))}
         </nav>
       </section>
+
+      {scheduleAnalytics && (
+        <section aria-label="Schedule analytics" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2.5 sm:gap-3">
+          {[
+            ['Completion', `${scheduleAnalytics.completionRate}%`],
+            ['Missed', String(scheduleAnalytics.missedSessions)],
+            ['Goal-linked', String(scheduleAnalytics.goalLinkedSessions)],
+            [
+              'Actual / planned',
+              `${scheduleAnalytics.actualMinutes}m / ${scheduleAnalytics.plannedMinutes}m`,
+            ],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
+            </div>
+          ))}
+        </section>
 
       <section
         aria-labelledby="today-learning"
@@ -216,23 +234,7 @@ export const StudyDashboard: React.FC = () => {
         )}
       </section>
 
-      {scheduleAnalytics && (
-        <section aria-label="Schedule analytics" className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
-          {[
-            ['Completion', `${scheduleAnalytics.completionRate}%`],
-            ['Missed', String(scheduleAnalytics.missedSessions)],
-            ['Goal-linked', String(scheduleAnalytics.goalLinkedSessions)],
-            [
-              'Actual / planned',
-              `${scheduleAnalytics.actualMinutes}m / ${scheduleAnalytics.plannedMinutes}m`,
-            ],
-          ].map(([label, value]) => (
-            <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
-              <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
-            </div>
-          ))}
-        </section>
+
       )}
 
       {/* AI-Generated Practice Quizzes */}

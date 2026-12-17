@@ -332,8 +332,8 @@ const MedicalEducationDashboard = () => {
   return (
     <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background py-2 sm:py-3 md:py-4">
       <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4">
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-12" aria-label="Study overview">
-          <div className="relative isolate overflow-hidden rounded-2xl border border-border bg-linear-to-br from-white via-blue-50 to-slate-50 p-5 text-foreground shadow-sm dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 sm:p-6 lg:p-7 md:col-span-8">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-label="Study overview">
+          <div className="relative isolate overflow-hidden rounded-2xl border border-border bg-linear-to-br from-white via-blue-50 to-slate-50 p-5 text-foreground shadow-sm dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 sm:p-6 lg:col-span-8 lg:p-7">
             <div className="pointer-events-none absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-32 right-1/4 -z-10 h-64 w-64 rounded-full bg-sky-400/10 blur-3xl" />
             <div className="flex h-full flex-col justify-between gap-6 lg:gap-8">
@@ -409,7 +409,7 @@ const MedicalEducationDashboard = () => {
             </div>
           </div>
 
-            <div className="self-start rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 md:col-span-4">
+            <div className="self-start rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 lg:col-span-4">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground dark:text-muted-foreground">
                 <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -439,36 +439,6 @@ const MedicalEducationDashboard = () => {
           </div>
         </section>
 
-        <section aria-labelledby="quick-actions-heading" className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 id="quick-actions-heading" className="text-base font-semibold text-foreground sm:text-lg">Quick actions</h2>
-              <p className="text-xs text-muted-foreground sm:text-sm">Pick up a study task in one tap.</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-            {[
-              { label: 'Learning paths', icon: Map, action: () => router.push('/learning-paths'), tint: 'text-emerald-600 dark:text-emerald-400', fill: 'bg-emerald-500/10' },
-              { label: 'Practice quiz', icon: ClipboardList, action: handlePracticeQuiz, tint: 'text-blue-600 dark:text-blue-400', fill: 'bg-blue-500/10' },
-              { label: 'Plan a session', icon: Calendar, action: () => router.push('/study-planner'), tint: 'text-violet-600 dark:text-violet-400', fill: 'bg-violet-500/10' },
-              { label: 'View progress', icon: TrendingUp, action: () => router.push('/progress'), tint: 'text-amber-600 dark:text-amber-400', fill: 'bg-amber-500/10' },
-            ].map(({ label, icon: Icon, action, tint, fill }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={action}
-                className="group flex min-h-[5.5rem] min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background/60 px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-20 sm:flex-col sm:items-start sm:justify-center"
-              >
-                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${fill} ${tint}`}>
-                  <Icon aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <span className="text-sm font-medium leading-snug text-foreground">{label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Recent learning outcomes */}
         <section aria-labelledby="learning-snapshot" className="space-y-3">
           <div>
             <h2 id="learning-snapshot" className="text-lg font-semibold text-foreground">
@@ -476,7 +446,7 @@ const MedicalEducationDashboard = () => {
             </h2>
             <p className="text-sm text-muted-foreground">A quick look at your recent progress.</p>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2.5 sm:gap-4">
             <StatCard
               icon={GraduationCap}
               title="Courses"
@@ -536,6 +506,36 @@ const MedicalEducationDashboard = () => {
           </div>
         </section>
 
+        <section aria-labelledby="quick-actions-heading" className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 id="quick-actions-heading" className="text-base font-semibold text-foreground sm:text-lg">Quick actions</h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">Pick up a study task in one tap.</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+            {[
+              { label: 'Learning paths', icon: Map, action: () => router.push('/learning-paths'), tint: 'text-emerald-600 dark:text-emerald-400', fill: 'bg-emerald-500/10' },
+              { label: 'Practice quiz', icon: ClipboardList, action: handlePracticeQuiz, tint: 'text-blue-600 dark:text-blue-400', fill: 'bg-blue-500/10' },
+              { label: 'Plan a session', icon: Calendar, action: () => router.push('/study-planner'), tint: 'text-violet-600 dark:text-violet-400', fill: 'bg-violet-500/10' },
+              { label: 'View progress', icon: TrendingUp, action: () => router.push('/progress'), tint: 'text-amber-600 dark:text-amber-400', fill: 'bg-amber-500/10' },
+            ].map(({ label, icon: Icon, action, tint, fill }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={action}
+                className="group flex min-h-[5.5rem] min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background/60 px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-20 sm:flex-col sm:items-start sm:justify-center"
+              >
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${fill} ${tint}`}>
+                  <Icon aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <span className="text-sm font-medium leading-snug text-foreground">{label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Recent learning outcomes */}
         <div className={`grid grid-cols-1 items-start gap-4 ${hasFlashcardActivity ? 'lg:grid-cols-3' : ''}`}>
           {hasFlashcardActivity && (
             <div className="space-y-6 lg:col-span-2">

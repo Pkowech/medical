@@ -619,8 +619,8 @@ export const LearningPathInterface: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" role="status" aria-label="Loading pathways">
-            {Array.from({ length: 4 }, (_, index) => (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4" role="status" aria-label="Loading pathways">
+            {Array.from({ length: 3 }, (_, index) => (
               <div key={index} className="rounded-xl border border-border bg-card p-3">
                 <div className="h-24 animate-pulse rounded-lg bg-muted" />
                 <div className="mt-4 space-y-3">
@@ -641,7 +641,7 @@ export const LearningPathInterface: React.FC = () => {
                 </span>
               </div>
               {enrolledPaths.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
                   {enrolledPaths.map(path => <PathCard key={`enrolled-${path.id}`} {...cardProps(path)} />)}
                 </div>
               ) : (
@@ -680,7 +680,7 @@ export const LearningPathInterface: React.FC = () => {
                   )}
                 </div>
                 {learningPaths.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
                     {learningPaths.slice(0, 3).map(path => <PathCard key={`suggested-${path.id}`} {...cardProps(path)} />)}
                   </div>
                 ) : (
@@ -702,7 +702,7 @@ export const LearningPathInterface: React.FC = () => {
               </span>
             </div>
             {relevantRecommendedPaths.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
                 {relevantRecommendedPaths.map(path => <PathCard key={`rec-${path.id}`} {...cardProps(path)} />)}
               </div>
             ) : (
@@ -724,7 +724,7 @@ export const LearningPathInterface: React.FC = () => {
               </span>
             </div>
             {learningPaths.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
                 {learningPaths.map(path => <PathCard key={path.id} {...cardProps(path)} />)}
               </div>
             ) : (

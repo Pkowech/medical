@@ -1390,6 +1390,7 @@ async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Respon
 
 pub async fn run() -> std::io::Result<()> {
     dotenv().ok();
+    crate::observability::tracing::init()?;
 
     let pool = init_pool().await.map_err(|error| {
         std::io::Error::other(format!(
@@ -1431,7 +1432,7 @@ pub async fn run() -> std::io::Result<()> {
     let (grpc_shutdown_tx, grpc_shutdown_rx) = tokio::sync::oneshot::channel();
 
     let mut grpc_server = tokio::spawn(async move {
-        println!("gRPC server listening on {}", grpc_addr);
+        tracing::info!(address = %grpc_addr, "gRPC server listening");
         let auth_interceptor = move |request: tonic::Request<()>| {
             let supplied_key = request
                 .metadata()
@@ -1448,6 +1449,7 @@ pub async fn run() -> std::io::Result<()> {
         };
 
         Server::builder()
+            .trace_fn(|request| tracing::info_span!("grpc.request", rpc = %request.uri().path()))
             .concurrency_limit_per_connection(grpc_concurrency_limit as usize)
             .max_concurrent_streams(Some(MAX_GRPC_HTTP2_STREAMS))
             .load_shed(true)
@@ -1464,7 +1466,6 @@ pub async fn run() -> std::io::Result<()> {
     // HTTP is reserved for operational probes by default. NestJS integrates
     // through the authenticated gRPC service; legacy business HTTP routes are
     // available only when explicitly enabled for a controlled migration.
-    println!("Configuring HTTP server...");
     let legacy_http_api_enabled =
         parse_legacy_http_api_enabled(env::var("RUST_ANALYTICS_LEGACY_HTTP_API").ok().as_deref())?;
     if legacy_http_api_enabled {
@@ -1486,10 +1487,9 @@ pub async fn run() -> std::io::Result<()> {
         )
     })?;
     let http_addr = format!("{}:{}", http_host, http_port);
-    println!("HTTP server address: {}", http_addr);
+    tracing::info!(address = %http_addr, legacy_business_api = legacy_http_api_enabled, "HTTP operations server configured");
 
     let http_server = HttpServer::new(move || {
-        println!("Creating new HTTP application instance...");
         #[allow(unused_mut)]
         let mut app = App::new()
             .app_data(web::Data::new(pool.clone()))
@@ -1634,7 +1634,7 @@ pub async fn run() -> std::io::Result<()> {
         signal_result = tokio::signal::ctrl_c() => {
             match signal_result {
                 Ok(()) => {
-                    println!("Shutdown signal received; stopping HTTP and gRPC servers...");
+                    tracing::info!("Shutdown signal received; stopping HTTP and gRPC servers");
                     http_handle.stop(true).await;
                     let http_result = match http_server.await {
                         Ok(result) => result,

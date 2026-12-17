@@ -100,7 +100,7 @@ export const ProgressDashboard = () => {
       )}
       <section
         aria-label="Progress at a glance"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3"
       >
         <div className="col-span-1">
           <ProgressNextAction

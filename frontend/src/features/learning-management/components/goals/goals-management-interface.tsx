@@ -240,7 +240,7 @@ export const GoalsManagementInterface: React.FC = () => {
     if (!analytics) return null;
 
     return (
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 mb-8">
+      <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2.5 sm:mb-8 sm:gap-4">
         <StatCard 
           icon={Target} 
           title="Active Goals" 
@@ -662,6 +662,10 @@ export const GoalsManagementInterface: React.FC = () => {
         </div>
       </div>
 
+
+
+      {renderAnalyticsCards()}
+
       <details className="mb-8 rounded-xl border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-semibold text-foreground">
           Personalize study preferences
@@ -673,8 +677,6 @@ export const GoalsManagementInterface: React.FC = () => {
           <StudyPreferencesPanel />
         </div>
       </details>
-
-      {renderAnalyticsCards()}
       {analyticsLoadError && (
         <p role="alert" className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
           Goal analytics could not be loaded.{' '}
@@ -786,7 +788,7 @@ export const GoalsManagementInterface: React.FC = () => {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-4">
               {goals.map(goal => renderGoalCard(goal))}
             </div>
           )}

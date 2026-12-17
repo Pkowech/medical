@@ -32,7 +32,7 @@ export default function ProgressSummaryGrid({
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
         <StatCard
           icon={BookOpen}
           title="Published topic coverage"

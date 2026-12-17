@@ -432,7 +432,7 @@ export const CoursesDashboard = () => {
                 </button>
               </p>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2 sm:gap-3">
                 {[
                   { label: 'Active courses', value: courseStats?.inProgress },
                   { label: 'Completed', value: courseStats?.completed },
@@ -471,7 +471,7 @@ export const CoursesDashboard = () => {
           </div>
         ) : coursesLoading ? (
           <div
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4"
             role="status"
             aria-label="Loading courses"
           >
@@ -503,7 +503,7 @@ export const CoursesDashboard = () => {
               </p>
             )}
             {visibleCourses.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
                 {visibleCourses.map(course => (
                   <CourseCard 
                     key={course.id}

@@ -314,7 +314,7 @@ export function AssessmentDashboard() {
   return (
     <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 py-2 sm:space-y-6 sm:py-4">
       {/* Top Academic Summary Cards */}
-      <section aria-label="Assessment overview" className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+      <section aria-label="Assessment overview" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2.5 sm:gap-3">
         <Card className="bg-card/80 dark:bg-card/50 backdrop-blur-sm border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Academic Score</CardTitle>
