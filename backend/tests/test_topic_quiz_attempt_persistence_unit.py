@@ -7,6 +7,8 @@ def test_topic_quiz_attempt_and_answers_are_persisted_server_side():
 const assert = require('node:assert/strict');
 const { TopicQuizService } =
   require('./src/modules/education/assessment/services/topic-quiz.service.ts');
+const { QuizAttemptService } =
+  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 const attemptId = '00000000-0000-4000-8000-000000000001';
 const topicId = '00000000-0000-4000-8000-000000000002';
 const question = {
@@ -87,7 +89,9 @@ service.prisma = {
       findFirst: async () => ({ id: 'option-1' }),
     },
   });
-  const saved = await service.saveQuizAttemptAnswer(
+  const attemptService = Object.create(QuizAttemptService.prototype);
+  attemptService.prisma = service.prisma;
+  const saved = await attemptService.saveQuizAttemptAnswer(
     'user-1',
     attemptId,
     'question-1',

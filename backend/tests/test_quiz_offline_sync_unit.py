@@ -78,7 +78,6 @@ const service = new TopicQuizService(
   {},
   {},
   {},
-  {},
   masteryGate,
   {},
   {},

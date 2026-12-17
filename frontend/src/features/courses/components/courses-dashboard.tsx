@@ -333,7 +333,7 @@ export const CoursesDashboard = () => {
 
   return (
     <div className="min-w-0 bg-background py-2 sm:py-3 md:py-4">
-      <div className="mx-auto flex max-w-7xl flex-col space-y-5">
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-col space-y-5">
         {/* Search & Tabs Header */}
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-4">
           <div className="flex min-w-0 flex-col gap-2">
@@ -471,7 +471,7 @@ export const CoursesDashboard = () => {
           </div>
         ) : coursesLoading ? (
           <div
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
             role="status"
             aria-label="Loading courses"
           >
@@ -503,7 +503,7 @@ export const CoursesDashboard = () => {
               </p>
             )}
             {visibleCourses.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {visibleCourses.map(course => (
                   <CourseCard 
                     key={course.id}

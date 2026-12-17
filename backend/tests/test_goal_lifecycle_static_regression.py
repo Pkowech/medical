@@ -16,7 +16,7 @@ def test_goal_lifecycle_schema_and_migration_are_additive():
     assert "lifecycleStatus" in schema
     assert "enum GoalLifecycleStatus" in schema
     assert "idempotencyKey" in schema
-    assert 'ADD COLUMN "lifecycle_status"' in migration
+    assert 'ADD COLUMN IF NOT EXISTS "lifecycle_status"' in migration
     assert (
         'CREATE UNIQUE INDEX IF NOT EXISTS "learning_goal_progress_idempotency_key_key"'
         in migration

@@ -203,6 +203,47 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
 
 @pytest.mark.integration
 @pytest.mark.grpc
+def test_rust_analytics_burn_corrupt_sidecar_rejects_artifact():
+    """Burn must refuse a modified artifact and expose the inference failure."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_BURN_TEST_USER_ID")
+    metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
+    model_root = Path(_required_env("RUST_ANALYTICS_MODEL_DIR"))
+    manifest_path = model_root / "logistic_regression" / user_id / "active.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    artifact_path = model_root / manifest["artifact_path"]
+    metadata_path = artifact_path.with_suffix(".json")
+    original_metadata = metadata_path.read_bytes()
+    metadata = json.loads(original_metadata)
+    metadata["artifact_sha256"] = "0" * 64
+    failures_before = _prometheus_counter(metrics_url, "burn_prediction_failure_total")
+    grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+
+    channel = grpc.insecure_channel(target)
+    try:
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        with pytest.raises(grpc.RpcError) as error:
+            stub.PredictBurnModel(
+                analytics_pb2.PredictBurnRequest(user_id=user_id, features=[0.0] * 8),
+                metadata=(("x-api-key", api_key),),
+                timeout=30,
+            )
+        assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    finally:
+        try:
+            metadata_path.write_bytes(original_metadata)
+        finally:
+            channel.close()
+
+    assert _prometheus_counter(metrics_url, "burn_prediction_failure_total") >= (
+        failures_before + 1
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
 def test_rust_analytics_burn_uses_volume_manifest_without_registry_row():
     """The model-volume pointer must survive a missing active DB row."""
     target = _rust_grpc_target()

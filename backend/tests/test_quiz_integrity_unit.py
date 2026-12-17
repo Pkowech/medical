@@ -318,6 +318,11 @@ const { QuizAttemptService } =
   require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => true,
+  isQuizAvailable: () => true,
+};
 service.prisma = {
   quizAttempt: {
     findMany: async () => [{
@@ -588,7 +593,7 @@ service.prisma = {
     service.getQuestionsByAssessmentId('quiz-1', 'student-1'),
     error => error instanceof NotFoundException,
   );
-  assert.equal(query.AND.length, 3);
+  assert.equal(query.AND.length, 4);
   assert.ok(query.AND.some(condition => condition.OR?.some(
     clause => clause.availableFrom,
   )));

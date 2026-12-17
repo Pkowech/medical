@@ -583,6 +583,7 @@ export class ProgressService {
             : null;
         if (
           topicId &&
+          status !== ProgressStatus.notStarted &&
           (status === ProgressStatus.completed || progressValue >= 100)
         ) {
           const quizScores = existingProgress?.quizScores;

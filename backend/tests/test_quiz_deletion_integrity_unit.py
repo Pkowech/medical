@@ -34,6 +34,7 @@ function makeService(attemptCount) {
   service.assessmentCacheService = {
     invalidateAssessmentCaches: async () => undefined,
   };
+  service.searchSync = { syncEntity: async () => undefined };
   service.logger = { error: () => undefined, log: () => undefined };
   return { service, calls };
 }

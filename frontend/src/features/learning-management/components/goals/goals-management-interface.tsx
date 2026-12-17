@@ -637,7 +637,7 @@ export const GoalsManagementInterface: React.FC = () => {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto w-full max-w-screen-2xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/10 via-card to-card p-4 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:p-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Learning Goals</h1>
@@ -786,7 +786,7 @@ export const GoalsManagementInterface: React.FC = () => {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {goals.map(goal => renderGoalCard(goal))}
             </div>
           )}

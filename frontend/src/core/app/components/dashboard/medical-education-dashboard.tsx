@@ -409,7 +409,7 @@ const MedicalEducationDashboard = () => {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-5 rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 md:col-span-4">
+            <div className="self-start rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 md:col-span-4">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground dark:text-muted-foreground">
                 <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />

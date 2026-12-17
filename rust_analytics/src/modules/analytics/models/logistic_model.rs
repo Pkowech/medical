@@ -187,7 +187,7 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     }
 
     let data = std::str::from_utf8(&contents).ok()?;
-    let artifact = if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
+    let artifact = if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(data) {
         let supported_version = matches!(
             artifact.model_version.as_str(),
             LOGISTIC_MODEL_V1 | LOGISTIC_MODEL_V2 | LOGISTIC_MODEL_VERSION
