@@ -32,19 +32,19 @@ The compatibility RPC `PredictBurnModel` loads the registered logistic artifact 
 
 ## Linfa performance model
 
-Prepare a CSV with the same eight ordered feature names followed by `target,user_id`. `user_id` must be a valid learner UUID. Include at least 100 rows from at least five distinct learners; every learner's rows stay together in the deterministic 80/20 grouped holdout (seed `42`), preventing learner leakage between training and validation. Targets must be finite and in `[0, 1]`. The trainer compares holdout MAE with the training-mean baseline. Promotion requires strictly lower MAE. Metadata records the grouped split strategy, number of held-out learners, and SHA-256 checksum of the artifact. It writes a versioned v4 artifact and matching metadata, then atomically replaces the configured active artifact and its active metadata sidecar. Inference and readiness verify the v4 checksum; existing v1–v3 artifacts remain readable during rollout. The prior active file is archived on promotion, and versioned files are retained for rollback:
+Prepare a CSV with the same eight ordered feature names followed by `target,user_id`. `user_id` must be a valid learner UUID. Include at least 100 rows from at least five distinct learners; every learner's rows stay together in the deterministic 80/20 grouped holdout (seed `42`), preventing learner leakage between training and validation. Targets must be finite and in `[0, 1]`. The trainer compares holdout MAE with the training-mean baseline. Promotion requires strictly lower MAE. Metadata records the grouped split strategy, number of held-out learners, and SHA-256 checksum of the artifact. It writes a versioned v4 artifact and matching metadata, then atomically publishes a single active manifest that points to that immutable artifact. Inference and readiness resolve the manifest and verify the v4 checksum; existing v1–v3 active files remain readable during rollout. The prior legacy active file is archived on first promotion, and versioned files are retained for rollback:
 
 ```sh
 /usr/local/bin/train_model linfa performance.csv /var/lib/rust_analytics/models/linfa/performance.json
 ```
 
-Roll back by using a version listed in the sibling versioned artifact filename:
+Roll back by using a version listed in the sibling versioned artifact filename. Rollback atomically switches the same active manifest:
 
 ```sh
 /usr/local/bin/train_model linfa-rollback /var/lib/rust_analytics/models/linfa/performance.json <version>
 ```
 
-Set `LINFA_MODEL_PATH` to that artifact and `LINFA_ENABLED=true` to blend its clamped estimate with the BKT and recent-quiz prediction. `LINFA_WEIGHT` controls its share (default `0.4`, clamped to `[0, 1]`). Linfa v1 artifacts remain readable without a scaler. If Linfa is disabled, missing, or invalid, the gRPC prediction falls back to BKT and quiz history and increments fallback/failure metrics.
+Set `LINFA_MODEL_PATH` to the active artifact slot and `LINFA_ENABLED=true` to blend its clamped estimate with the BKT and recent-quiz prediction. `LINFA_WEIGHT` controls its share (default `0.4`, clamped to `[0, 1]`). If the sibling `<stem>.active.json` manifest is absent, the configured path is treated as a legacy active artifact. Linfa v1 artifacts remain readable without a scaler. If Linfa is disabled, missing, or invalid, the gRPC prediction falls back to BKT and quiz history and increments fallback/failure metrics.
 
 ## Rollback and audit
 

@@ -48,22 +48,15 @@ def read_backend(path: str) -> str:
     return (BACKEND_ROOT / path).read_text(encoding="utf-8")
 
 
-def test_registration_establishes_a_session_before_profile_setup():
+def test_registration_establishes_a_session_before_onboarding():
     registration = read_frontend("src/app/(auth)/register/page.tsx")
-    finish_setup = read_frontend("src/app/(auth)/finish-setup/page.tsx")
 
-    assert "router.push('/login?callbackUrl=%2Ffinish-setup')" in registration
-    assert "router.push('/onboarding')" in finish_setup
+    assert "router.push('/login?callbackUrl=%2Fonboarding')" in registration
 
 
 def test_new_user_can_skip_optional_profile_but_still_get_onboarding():
-    finish_setup = read_frontend("src/app/(auth)/finish-setup/page.tsx")
     onboarding = read_frontend("src/app/(app)/onboarding/page.tsx")
 
-    assert "Profile details are optional, but new users should still see onboarding." in finish_setup
-    assert "Specialization" not in finish_setup
-    assert "Years of Experience" not in finish_setup
-    assert "router.push('/onboarding')" in finish_setup
     assert "onboardingCompleted: true" in onboarding
     assert "setFinished(true)" in onboarding
     assert "setStep(4)" in onboarding
@@ -291,11 +284,11 @@ def test_registration_and_profile_setup_routes_render_or_require_authentication(
         default="http://localhost:3000",
     )
 
-    for path in ("/register", "/login?callbackUrl=%2Ffinish-setup"):
+    for path in ("/register", "/login?callbackUrl=%2Fonboarding"):
         status, _ = request_status(f"{base_url}{path}")
         assert status == 200, f"Public page {path} returned HTTP {status}"
 
-    for path in ("/finish-setup", "/onboarding"):
+    for path in ("/onboarding",):
         status, _ = request_status(f"{base_url}{path}", follow_redirects=False)
         assert status == 307, f"Protected page {path} should redirect, got HTTP {status}"
 

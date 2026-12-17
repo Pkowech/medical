@@ -501,7 +501,7 @@ export const LearningPathInterface: React.FC = () => {
   });
 
   return (
-    <div className="bg-background p-3 text-foreground sm:p-4 md:p-6">
+    <div className="min-w-0 bg-background p-3 text-foreground sm:p-4 md:p-6">
       <div className="mx-auto w-full max-w-screen-2xl space-y-5">
         <section aria-label="Learning path overview" className="flex flex-col gap-4 rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/10 via-card to-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div>

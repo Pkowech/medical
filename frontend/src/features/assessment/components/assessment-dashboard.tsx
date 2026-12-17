@@ -33,7 +33,6 @@ import {
 } from '@/features/assessment/services/assessmentService';
 import type { LearningPathProgress } from '@/shared/types/learningInterface';
 import { healthcareFieldLabel } from '@/shared/utils/healthcareProfile';
-import { apiService } from '@/features/auth/services/apiClient';
 
 const FIELD_ASSESSMENT_KEYWORDS: Record<string, string[]> = {
   medicine: ['medicine', 'medical', 'physician', 'clinical'],
@@ -326,13 +325,13 @@ export function AssessmentDashboard() {
       <Tabs
         value={activeTab}
         onValueChange={value => {
-          if (value === 'assessments' || value === 'analytics' || value === 'history') {
+          if (value === 'assessments' || value === 'history') {
             setActiveTab(value);
           }
         }}
         className="min-w-0 space-y-5"
       >
-        <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-muted/60 p-1 sm:flex sm:w-fit">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/60 p-1 sm:flex sm:w-fit">
           <TabsTrigger
             value="assessments"
             aria-label="Curriculum Assessments"
@@ -341,15 +340,6 @@ export function AssessmentDashboard() {
             <BookOpen className="h-4 w-4" />
             <span className="sm:hidden">Assessments</span>
             <span className="hidden sm:inline">Curriculum Assessments</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="analytics"
-            aria-label="Academic Analytics and Weak Areas"
-            className="min-h-12 min-w-0 flex-col gap-1 px-1 text-[11px] leading-tight sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm"
-          >
-            <BarChart3 className="h-4 w-4" />
-            <span className="sm:hidden">Analytics</span>
-            <span className="hidden sm:inline">Academic Analytics &amp; Weak Areas</span>
           </TabsTrigger>
           <TabsTrigger
             value="history"
@@ -558,71 +548,6 @@ export function AssessmentDashboard() {
                 </Card>
               ))}
             </div>
-          )}
-        </TabsContent>
-
-        {/* Tab 2: Academic Analytics */}
-        <TabsContent value="analytics" className="space-y-6">
-          {summaryLoading ? (
-            <Card>
-              <CardContent className="flex min-h-48 items-center justify-center p-6 text-sm text-muted-foreground" role="status">
-                Loading assessment analytics…
-              </CardContent>
-            </Card>
-          ) : summaryError ? (
-            <Card className="border-destructive/30">
-              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-foreground">Assessment analytics unavailable</h3>
-                  <p className="max-w-lg text-sm text-muted-foreground">{summaryError}</p>
-                </div>
-                <Button className="min-h-11" variant="outline" onClick={() => void retrySummary()}>
-                  <RotateCcw aria-hidden="true" className="mr-2 h-4 w-4" />
-                  Retry analytics
-                </Button>
-              </CardContent>
-            </Card>
-          ) : summary && (summary.totalAttempts ?? 0) === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-foreground">No assessment attempts yet</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Complete an assessment to see your scores, trends, and topics to focus on.
-                  </p>
-                </div>
-                <Button className="min-h-11" onClick={() => setActiveTab('assessments')}>
-                  Browse assessments
-                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          ) : summary ? (
-            <PerformanceAnalyticsContent data={summary} />
-          ) : (
-            <Card className="border-dashed">
-              <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <BarChart3 aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-foreground">Your progress starts with one assessment</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Complete an assessment to see your scores, trends, and topics to focus on.
-                  </p>
-                </div>
-                <Button className="min-h-11" onClick={() => setActiveTab('assessments')}>
-                  Browse assessments
-                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
           )}
         </TabsContent>
 

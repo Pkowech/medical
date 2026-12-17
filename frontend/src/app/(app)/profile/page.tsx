@@ -173,7 +173,7 @@ export default function ProfilePage() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Study Time</p>
                 <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
-                  {profileAnalyticsAvailable ? `${Math.round(profile.totalStudyTime / 60)}h` : '—'}
+                  {profileAnalyticsAvailable ? `${Math.round((profile.totalStudyTime ?? 0) / 60)}h` : '—'}
                 </p>
               </div>
               <Clock className="h-8 w-8 text-purple-500 opacity-20" />
@@ -187,7 +187,7 @@ export default function ProfilePage() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Avg Score</p>
                 <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
-                  {profileAnalyticsAvailable ? `${Math.round(profile.averageScore)}%` : '—'}
+                  {profileAnalyticsAvailable ? `${Math.round(profile.averageScore ?? 0)}%` : '—'}
                 </p>
               </div>
               <Target className="h-8 w-8 text-orange-500 opacity-20" />

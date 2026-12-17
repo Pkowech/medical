@@ -348,9 +348,11 @@ jobs:
           fallback_user = os.environ["RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID"]
           linfa_user = os.environ["RUST_ANALYTICS_LINFA_TEST_USER_ID"]
           linfa_active = Path(os.environ["LINFA_MODEL_PATH"])
-          linfa_artifact = json.loads(linfa_active.read_text())
-          linfa_metadata = json.loads(linfa_active.with_suffix(".metadata.json").read_text())
-          linfa_digest = hashlib.sha256(linfa_active.read_bytes()).hexdigest()
+          linfa_manifest = json.loads(linfa_active.with_suffix(".active.json").read_text())
+          linfa_artifact_path = linfa_active.parent / linfa_manifest["artifact_path"]
+          linfa_artifact = json.loads(linfa_artifact_path.read_text())
+          linfa_metadata = json.loads(linfa_artifact_path.with_suffix(".metadata.json").read_text())
+          linfa_digest = hashlib.sha256(linfa_artifact_path.read_bytes()).hexdigest()
           assert linfa_artifact["model_version"] == "linfa-linear-v4"
           assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
           assert linfa_metadata["validation_learner_count"] >= 1
@@ -378,6 +380,7 @@ jobs:
                       (linfa_user, "rust-analytics-linfa-smoke@example.invalid"),
                   )
           PY
+          python backend/tests/generate_grpc_stubs.py
           unset RUST_ANALYTICS_LEGACY_HTTP_API
           ./rust_analytics/target/debug/rust_analytics > "$RUNNER_TEMP/rust-analytics.log" 2>&1 &
           service_pid=$!

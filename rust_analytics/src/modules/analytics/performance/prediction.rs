@@ -8,7 +8,12 @@ use ndarray::Array2;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
+use std::{
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::SystemTime,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PerformanceModel {
@@ -21,6 +26,12 @@ pub struct PerformanceModel {
     pub feature_scales: Vec<f64>,
     #[serde(default)]
     pub feature_names: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ActivePerformanceArtifact {
+    version: String,
+    artifact_path: String,
 }
 
 pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v4";
@@ -258,12 +269,15 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
 /// Load a Linfa artifact and verify its metadata checksum for v4 artifacts.
 /// Earlier versions remain readable while existing deployments are upgraded.
 pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, String> {
-    let model = load_performance_model(path)?;
+    let artifact_path = resolve_active_performance_model_path(Path::new(path))?;
+    let artifact_path_str = artifact_path
+        .to_str()
+        .ok_or_else(|| "Linfa artifact path is not valid UTF-8".to_string())?;
+    let model = load_performance_model(artifact_path_str)?;
     if model.model_version != PERFORMANCE_MODEL_VERSION {
         return Ok(model);
     }
 
-    let artifact_path = PathBuf::from(path);
     let metadata_path = artifact_path.with_extension("metadata.json");
     let metadata_bytes = std::fs::read(&metadata_path).map_err(|error| {
         format!(
@@ -286,6 +300,48 @@ pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, S
     Ok(model)
 }
 
+/// Resolve a single-file active pointer to its immutable artifact version.
+/// Legacy deployments without a pointer continue to use the configured path.
+fn resolve_active_performance_model_path(path: &Path) -> Result<PathBuf, String> {
+    let manifest_path = path.with_extension("active.json");
+    if !manifest_path.is_file() {
+        return Ok(path.to_path_buf());
+    }
+
+    let manifest: ActivePerformanceArtifact = serde_json::from_slice(
+        &std::fs::read(&manifest_path)
+            .map_err(|error| format!("Failed to read Linfa active manifest: {error}"))?,
+    )
+    .map_err(|error| format!("Invalid Linfa active manifest: {error}"))?;
+    if manifest.version.is_empty()
+        || !manifest
+            .version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err("Linfa active manifest has an invalid version".to_string());
+    }
+
+    let stem = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "Linfa active path has no valid file stem".to_string())?;
+    let expected_name = format!("{stem}.{}.json", manifest.version);
+    if manifest.artifact_path != expected_name {
+        return Err("Linfa active manifest points outside the versioned artifact set".to_string());
+    }
+
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let artifact_path = parent.join(expected_name);
+    if !artifact_path.is_file() {
+        return Err(format!(
+            "Active Linfa artifact is missing: {}",
+            artifact_path.display()
+        ));
+    }
+    Ok(artifact_path)
+}
+
 /// Compatibility helper for callers migrating to explicit train/infer stages.
 pub fn predict_performance(
     training_data: &Array2<f64>,
@@ -300,6 +356,46 @@ pub fn predict_performance(
 mod tests {
     use super::*;
     use ndarray::array;
+
+    #[test]
+    fn linfa_active_manifest_resolves_versioned_artifact_and_rejects_path_escape() {
+        let directory =
+            std::env::temp_dir().join(format!("linfa-active-manifest-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).expect("create model directory");
+        let active_path = directory.join("performance.json");
+        let artifact_name = "performance.123-seed42-7.json";
+        let artifact_path = directory.join(artifact_name);
+        std::fs::write(&artifact_path, b"versioned model").expect("write versioned artifact");
+        let manifest_path = active_path.with_extension("active.json");
+        std::fs::write(
+            &manifest_path,
+            serde_json::json!({
+                "version": "123-seed42-7",
+                "artifact_path": artifact_name,
+            })
+            .to_string(),
+        )
+        .expect("write active manifest");
+
+        assert_eq!(
+            resolve_active_performance_model_path(&active_path).expect("resolve active artifact"),
+            artifact_path
+        );
+
+        std::fs::write(
+            &manifest_path,
+            serde_json::json!({
+                "version": "123-seed42-7",
+                "artifact_path": "../outside.json",
+            })
+            .to_string(),
+        )
+        .expect("write invalid active manifest");
+        assert!(resolve_active_performance_model_path(&active_path)
+            .unwrap_err()
+            .contains("outside"));
+        std::fs::remove_dir_all(directory).expect("remove model directory");
+    }
 
     #[test]
     fn test_predict_performance_basic() {

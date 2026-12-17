@@ -724,7 +724,8 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     fs::write(&metadata_tmp, serde_json::to_vec_pretty(&metadata)?)?;
     atomic_replace(&metadata_tmp, &metadata_path)?;
 
-    if artifact.is_file() {
+    let active_manifest = artifact.with_extension("active.json");
+    if artifact.is_file() && !active_manifest.is_file() {
         let previous_version = format!("previous-{version}");
         let previous_path = linfa_version_path(artifact, &previous_version);
         fs::copy(artifact, &previous_path)?;
@@ -746,16 +747,10 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         }
     }
 
-    let active_tmp = artifact.with_extension("active.json.tmp");
-    fs::copy(&versioned_artifact, &active_tmp)?;
-    atomic_replace(&active_tmp, artifact)?;
-    let active_metadata = artifact.with_extension("metadata.json");
-    let active_metadata_tmp = active_metadata.with_extension("active.json.tmp");
-    fs::copy(&metadata_path, &active_metadata_tmp)?;
-    atomic_replace(&active_metadata_tmp, &active_metadata)?;
+    publish_linfa_active_pointer(artifact, &version, &versioned_artifact)?;
     println!(
-        "Promoted Linfa version {version} to {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
-        artifact.display(),
+        "Promoted Linfa version {version} through {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
+        artifact.with_extension("active.json").display(),
     );
     Ok(())
 }
@@ -766,6 +761,50 @@ fn linfa_version_path(active_path: &Path, version: &str) -> std::path::PathBuf {
         .and_then(|name| name.to_str())
         .unwrap_or("linfa");
     active_path.with_file_name(format!("{stem}.{version}.json"))
+}
+
+fn publish_linfa_active_pointer(
+    active_path: &Path,
+    version: &str,
+    versioned_artifact: &Path,
+) -> std::io::Result<()> {
+    if version.is_empty()
+        || !version
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        || linfa_version_path(active_path, version) != versioned_artifact
+        || !versioned_artifact.is_file()
+        || !versioned_artifact.with_extension("metadata.json").is_file()
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Linfa active pointer requires a valid, complete versioned artifact",
+        ));
+    }
+
+    let artifact_name = versioned_artifact
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Linfa versioned artifact filename is invalid",
+            )
+        })?;
+    let manifest = serde_json::json!({
+        "version": version,
+        "artifact_path": artifact_name,
+    });
+    let manifest_path = active_path.with_extension("active.json");
+    let manifest_tmp =
+        active_path.with_extension(format!("active-{}.json.tmp", std::process::id()));
+    fs::write(
+        &manifest_tmp,
+        serde_json::to_vec_pretty(&manifest).map_err(|error| {
+            std::io::Error::other(format!("Failed to encode Linfa active pointer: {error}"))
+        })?,
+    )?;
+    atomic_replace(&manifest_tmp, &manifest_path)
 }
 
 fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
@@ -894,16 +933,10 @@ fn rollback_linfa_model(active_path: &str, version: &str) -> Result<(), Box<dyn 
         candidate.to_str().ok_or("invalid Linfa artifact path")?,
     )
     .map_err(std::io::Error::other)?;
-    let active_tmp = active.with_extension("rollback.json.tmp");
-    fs::copy(&candidate, &active_tmp)?;
-    atomic_replace(&active_tmp, active)?;
-    let active_metadata = active.with_extension("metadata.json");
-    let active_metadata_tmp = active_metadata.with_extension("rollback.json.tmp");
-    fs::copy(candidate_metadata, &active_metadata_tmp)?;
-    atomic_replace(&active_metadata_tmp, &active_metadata)?;
+    publish_linfa_active_pointer(active, version, &candidate)?;
     println!(
-        "Rolled Linfa artifact back to version {version} at {}",
-        active.display()
+        "Rolled Linfa artifact back to version {version} through {}",
+        active.with_extension("active.json").display()
     );
     Ok(())
 }

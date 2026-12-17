@@ -46,6 +46,25 @@ def _rust_grpc_target() -> str:
     return target
 
 
+def _linfa_active_artifact_path() -> Path:
+    configured_path = Path(_required_env("LINFA_MODEL_PATH"))
+    manifest_path = configured_path.with_suffix(".active.json")
+    if not manifest_path.is_file():
+        return configured_path
+    manifest = json.loads(manifest_path.read_bytes())
+    version = manifest.get("version")
+    artifact_name = manifest.get("artifact_path")
+    if (
+        not isinstance(version, str)
+        or not version
+        or not isinstance(artifact_name, str)
+        or Path(artifact_name).name != artifact_name
+        or artifact_name != f"{configured_path.stem}.{version}.json"
+    ):
+        raise AssertionError("Linfa active manifest does not point to its versioned artifact")
+    return configured_path.parent / artifact_name
+
+
 def _backend_auth_headers() -> dict[str, str]:
     token = _required_env("BACKEND_TEST_AUTH_TOKEN")
     return {"Authorization": f"Bearer {token}"}
@@ -323,7 +342,7 @@ def test_rust_analytics_linfa_corrupt_sidecar_falls_back():
     api_key = _required_env("RUST_ANALYTICS_API_KEY")
     user_id = _required_env("RUST_ANALYTICS_LINFA_TEST_USER_ID")
     metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
-    artifact_path = Path(_required_env("LINFA_MODEL_PATH"))
+    artifact_path = _linfa_active_artifact_path()
     metadata_path = artifact_path.with_suffix(".metadata.json")
     grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
 
