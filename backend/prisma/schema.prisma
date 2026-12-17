@@ -2531,6 +2531,8 @@ model PredictionValidation {
   predictionDate DateTime @map("prediction_date")
   predictedScore Float    @map("predicted_score")
   actualScore    Float?   @map("actual_score")
+  featureSnapshot Json?  @map("feature_snapshot")
+  featureSchemaVersion String? @map("feature_schema_version") @db.VarChar(80)
   precision      Float?
   recall         Float?
   isCalibrated   Boolean  @default(false) @map("is_calibrated")

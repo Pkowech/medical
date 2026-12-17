@@ -1171,10 +1171,17 @@ export class AssessmentAnalyticsService implements OnModuleInit {
 
       const result = { score: response.score };
       if (skillId) {
+        const captureFeatures =
+          process.env.ANALYTICS_TRAINING_DATA_CAPTURE?.trim().toLowerCase() ===
+            'true' &&
+          response.featureSchemaVersion === 'linfa_performance_features_v5' &&
+          response.featureValues.length === 8;
         await this.predictionValidator.recordPrediction(
           userId,
           skillId,
           response.score,
+          captureFeatures ? response.featureValues : undefined,
+          captureFeatures ? response.featureSchemaVersion : undefined,
         );
       }
       await this.redisService.set(

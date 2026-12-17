@@ -175,6 +175,7 @@ export const validationSchema = Joi.object({
   ANALYTICS_GRPC_URL: Joi.string().trim().allow('').optional(),
   RUST_ANALYTICS_GRPC_URL: Joi.string().trim().allow('').optional(),
   ENABLE_GRPC: Joi.boolean().default(true),
+  ANALYTICS_TRAINING_DATA_CAPTURE: Joi.boolean().default(false),
   GOTENBERG_URL: Joi.string().uri().default(''),
   RUST_ANALYTICS_URL: Joi.string().uri().allow('').optional(),
   RUST_ANALYTICS_API_KEY: Joi.string().when('ENABLE_GRPC', {

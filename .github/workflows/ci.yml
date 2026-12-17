@@ -124,6 +124,10 @@ jobs:
         working-directory: backend
         run: pnpm check:seeds
 
+      - name: Type check analytics training export
+        working-directory: backend
+        run: pnpm check:training-data
+
       - name: Unit tests
         working-directory: backend
         run: python -m pytest tests -m "not integration"

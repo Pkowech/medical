@@ -12,30 +12,30 @@ const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
   return (
     <div>
       <h2 className="text-xl font-bold mb-4">Course Progress</h2>
-      <div className="space-y-4">
+      <div className="space-y-3">
         {courses.map((course, index) => (
           <Card key={`${course.id}-${course.unitId ?? index}`}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center">
-                  <h3 className="font-medium">{course.title}</h3>
+            <CardContent className="min-w-0 p-4 sm:p-5">
+              <div className="mb-3 flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-y-1">
+                  <h3 className="min-w-0 flex-1 truncate font-semibold" title={course.title}>{course.title}</h3>
                   {course.completed && (
-                    <Badge variant="secondary" className="ml-2 bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20">
+                    <Badge variant="secondary" className="ml-2 shrink-0 bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20">
                       <CheckCircle className="h-3 w-3 mr-1" aria-hidden="true" />
                       Completed
                     </Badge>
                   )}
                   {course.courseAvailabilityState === 'archived' && (
-                    <Badge variant="outline" className="ml-2">Archived · historical</Badge>
+                    <Badge variant="outline" className="ml-2 shrink-0">Archived · historical</Badge>
                   )}
                   {course.courseAvailabilityState === 'unavailable' && (
-                    <Badge variant="outline" className="ml-2">Course unavailable</Badge>
+                    <Badge variant="outline" className="ml-2 shrink-0">Course unavailable</Badge>
                   )}
                   {course.courseAvailabilityState === 'unpublished' && (
-                    <Badge variant="outline" className="ml-2">Not currently published</Badge>
+                    <Badge variant="outline" className="ml-2 shrink-0">Not currently published</Badge>
                   )}
                 </div>
-                <span className="text-sm font-medium">
+                <span className="shrink-0 text-sm font-semibold tabular-nums">
                   {course.courseAvailabilityState === 'archived'
                     ? 'Historical progress unavailable'
                     : course.courseAvailabilityState === 'unpublished'
@@ -60,14 +60,15 @@ const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
                 </div>
               )}
 
-              <p className="mt-2 text-xs text-muted-foreground">
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                <p>
                 {course.lastAccessedAtState === 'unavailable'
                   ? 'Course access timestamp unavailable'
                   : course.lastAccessedAtState === 'empty'
                     ? 'No recorded course access yet'
                     : `Last accessed: ${formatDateSafe(course.lastAccessedAt)}`}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
+                </p>
+                <p>
                 {course.courseAvailabilityState === 'archived'
                   ? 'Published topic coverage is unavailable for archived content'
                   : course.courseAvailabilityState === 'unpublished'
@@ -76,7 +77,8 @@ const CourseProgressList = ({ courses }: { courses?: CourseProgress[] }) => {
                     course.totalTopics !== null && course.totalTopics !== undefined
                   ? `Published topics complete: ${course.completedTopics} of ${course.totalTopics}`
                   : 'Published topic counts unavailable'}
-              </p>
+                </p>
+              </div>
               {course.courseAvailabilityState === 'available' && (
                 <Link
                 href={`/courses/${encodeURIComponent(course.id)}`}

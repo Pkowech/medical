@@ -20,16 +20,16 @@ export default function ProgressDashboardHeader({
   onReset: () => void;
 }) {
   return (
-    <header className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
+    <section aria-labelledby="progress-filters-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3 shadow-sm sm:p-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
-        <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
-          Coverage, assessment results, recorded study time, mastery estimates, and recent learning activity.
+        <h2 id="progress-filters-heading" className="text-base font-semibold tracking-tight sm:text-lg">Refine your progress</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Choose a course and assessment window to focus the dashboard.
         </p>
-        <p className="mt-2 hidden text-xs text-muted-foreground sm:block">
-          Assessment window: {rangeDays} days. Study-time chart: last 7 UTC days. Study time remains learner-wide; flashcard counts follow the course filter.
+        <p className="mt-2 hidden text-xs text-muted-foreground lg:block">
+          Study time is learner-wide; course selection filters course, assessment, mastery, activity, and flashcard data.
           {dataUpdatedAt > 0
-            ? ` Last fetched ${new Date(dataUpdatedAt).toLocaleString()}.`
+            ? ` Updated ${new Date(dataUpdatedAt).toLocaleString()}.`
             : ''}
         </p>
       </div>
@@ -82,6 +82,6 @@ export default function ProgressDashboardHeader({
           </button>
         </div>
       </div>
-    </header>
+    </section>
   );
 }

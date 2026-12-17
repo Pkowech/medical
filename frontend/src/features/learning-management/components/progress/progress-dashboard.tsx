@@ -5,13 +5,13 @@ import { useSession } from 'next-auth/react';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import type { ProgressData } from '@/shared/types/progressInterface';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
-import { Card, CardContent } from '@/shared/components/ui/card';
 import ProgressExport from '@/features/learning-management/components/progress/ProgressExport';
 import ProgressActivitySection from '@/features/learning-management/components/progress/ProgressActivitySection';
 import ProgressDashboardHeader from '@/features/learning-management/components/progress/ProgressDashboardHeader';
 import ProgressInsights from '@/features/learning-management/components/progress/ProgressInsights';
 import ProgressOverview from '@/features/learning-management/components/progress/ProgressOverview';
 import PeerComparisonCard from '@/features/learning-management/components/progress/PeerComparisonCard';
+import ProgressSummaryGrid from '@/features/learning-management/components/progress/ProgressSummaryGrid';
 import MasteryTopicsSection from '@/features/learning-management/components/progress/MasteryTopicsSection';
 import {
   createProgressDashboardViewModel,
@@ -31,7 +31,7 @@ export const ProgressDashboard = () => {
   useEffect(() => {
     setHeader({
       title: 'Progress Dashboard',
-      description: 'Comprehensive overview of your academic journey and achievements',
+      description: 'Course completion, assessment results, study time, and revision activity.',
     });
     return () => setHeader(null);
   }, [setHeader]);
@@ -55,6 +55,7 @@ export const ProgressDashboard = () => {
     () => createProgressDashboardViewModel(progressData as ProgressData | undefined, selectedCourseId),
     [progressData, selectedCourseId],
   );
+  const hasDataWarnings = viewModel.dataWarnings.length > 0;
 
   if (sessionStatus === 'loading' || (userId && isPending)) {
     return (
@@ -97,40 +98,6 @@ export const ProgressDashboard = () => {
           Updating progress data...
         </p>
       )}
-      <section
-        aria-label="Progress at a glance"
-        className="grid grid-cols-2 gap-2 sm:gap-3"
-      >
-        <Card>
-          <CardContent className="min-w-0 p-3 sm:p-4">
-            <p className="text-xs font-medium text-muted-foreground">Course progress</p>
-            <p className="mt-1 break-words text-lg font-semibold leading-tight text-foreground sm:text-xl">
-              {viewModel.courseProgressValue}
-            </p>
-            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-              {viewModel.courseProgressSubtitle}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="min-w-0 p-3 sm:p-4">
-            <p className="text-xs font-medium text-muted-foreground">Assessment average</p>
-            <p className="mt-1 break-words text-lg font-semibold leading-tight text-foreground sm:text-xl">
-              {progressData?.sectionStates?.assessmentTrends === 'unavailable'
-                ? 'Unavailable'
-                : viewModel.assessmentAverage === null
-                  ? 'No attempts'
-                  : `${viewModel.assessmentAverage.toFixed(1)}%`}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {progressData?.sectionStates?.assessmentTrends === 'unavailable'
-                ? 'Assessment data unavailable'
-                : `${viewModel.assessmentSampleCount} completed attempt${viewModel.assessmentSampleCount === 1 ? '' : 's'} · last ${rangeDays} days`}
-            </p>
-          </CardContent>
-        </Card>
-      </section>
-      {!selectedCourseId && <PeerComparisonCard comparison={progressData?.peerComparison} />}
       <ProgressDashboardHeader
         courses={viewModel.allCourses}
         rangeDays={rangeDays}
@@ -144,18 +111,36 @@ export const ProgressDashboard = () => {
           setSelectedCourseId('');
         }}
       />
+      {hasDataWarnings && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/20 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between sm:p-4" role="status">
+          <p>Some progress sections are incomplete ({viewModel.dataWarnings.join(', ')}). Available data is still shown.</p>
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            className="min-h-10 shrink-0 rounded-md border border-amber-400 px-3 font-medium hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-amber-800 dark:hover:bg-amber-900/40"
+          >
+            Retry update
+          </button>
+        </div>
+      )}
+      <ProgressSummaryGrid
+        progressData={progressData}
+        viewModel={viewModel}
+        rangeDays={rangeDays}
+      />
+      {!selectedCourseId && <PeerComparisonCard comparison={progressData?.peerComparison} />}
       <Tabs
         value={activeTab}
         onValueChange={value => setActiveTab(value as ProgressTab)}
         className="space-y-4 sm:space-y-6"
       >
-        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="insights">Insights</TabsTrigger>
-          <TabsTrigger value="mastery">Mastery</TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
-        </TabsList>
-        <div className="mt-4 flex justify-end">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="grid h-auto w-full grid-cols-2 sm:w-auto sm:grid-cols-4">
+            <TabsTrigger value="overview" className="min-h-10">Overview</TabsTrigger>
+            <TabsTrigger value="insights" className="min-h-10">Insights</TabsTrigger>
+            <TabsTrigger value="mastery" className="min-h-10">Mastery</TabsTrigger>
+            <TabsTrigger value="activity" className="min-h-10">Activity</TabsTrigger>
+          </TabsList>
           <ProgressExport
             progressData={progressData}
             filters={{ rangeDays, courseId: selectedCourseId || undefined }}
@@ -169,7 +154,6 @@ export const ProgressDashboard = () => {
             selectedCourseId={selectedCourseId}
             isFlashcardsPending={flashcardQuery.isPending}
             isFlashcardsError={flashcardQuery.isError}
-            onRefresh={() => void refreshAll()}
           />
         </TabsContent>
 

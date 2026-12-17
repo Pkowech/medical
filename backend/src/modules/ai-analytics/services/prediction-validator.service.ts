@@ -161,14 +161,33 @@ export class PredictionValidatorService {
     userId: string,
     topicId: string | undefined,
     predictedScore: number,
+    featureSnapshot?: number[],
+    featureSchemaVersion?: string,
   ): Promise<void> {
     this.assertProbability(predictedScore, 'predictedScore');
+    if (featureSnapshot !== undefined) {
+      if (
+        featureSchemaVersion !== 'linfa_performance_features_v5' ||
+        featureSnapshot.length !== 8 ||
+        featureSnapshot.some((value) => !Number.isFinite(value))
+      ) {
+        throw new RangeError(
+          'Training feature snapshot must match the finite eight-value Linfa v5 contract',
+        );
+      }
+    }
     await this.prisma.predictionValidation.create({
       data: {
         userId,
         topicId,
         predictionDate: new Date(),
         predictedScore,
+        ...(featureSnapshot
+          ? {
+              featureSnapshot: featureSnapshot,
+              featureSchemaVersion,
+            }
+          : {}),
       },
     });
   }

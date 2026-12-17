@@ -1,5 +1,4 @@
-import { BookOpen, Clock, Trophy } from 'lucide-react';
-import { Card, CardContent } from '@/shared/components/ui/card';
+import { BookOpen, Clock, Target, Trophy, TrendingUp } from 'lucide-react';
 import { StatCard } from '@/shared/components/ui/StatCard';
 import type { ProgressData } from '@/shared/types/progressInterface';
 import type { ProgressDashboardViewModel } from '@/features/learning-management/hooks/progressDashboardViewModel';
@@ -7,32 +6,29 @@ import type { ProgressDashboardViewModel } from '@/features/learning-management/
 export default function ProgressSummaryGrid({
   progressData,
   viewModel,
-  onRefresh,
+  rangeDays,
 }: {
   progressData?: ProgressData;
   viewModel: ProgressDashboardViewModel;
-  onRefresh: () => void;
+  rangeDays: 30 | 90 | 365;
 }) {
   return (
-    <>
-      {viewModel.dataWarnings.length > 0 && (
-        <Card className="border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/20">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-amber-900 dark:text-amber-200">
-              Some sections are incomplete or a refresh failed ({viewModel.dataWarnings.join(', ')}). Available data is shown where possible.
-            </p>
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="shrink-0 rounded-md border border-amber-400 px-3 py-1.5 text-sm text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/40"
-            >
-              Retry
-            </button>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+    <section aria-labelledby="progress-summary-heading" className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id="progress-summary-heading" className="text-lg font-semibold tracking-tight text-foreground">Your progress at a glance</h2>
+          <p className="text-sm text-muted-foreground">Course filters apply where available; study hours and achievements are all-time totals.</p>
+        </div>
+        <p className="text-xs text-muted-foreground">Assessment window · {rangeDays} days</p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          icon={TrendingUp}
+          title="Course progress"
+          value={viewModel.courseProgressValue}
+          subtitle={viewModel.courseProgressSubtitle}
+          colorClass="bg-blue-600"
+        />
         <StatCard
           icon={BookOpen}
           title="Published topic coverage"
@@ -41,8 +37,21 @@ export default function ProgressSummaryGrid({
           colorClass="bg-teal-600"
         />
         <StatCard
+          icon={Target}
+          title="Assessment average"
+          value={progressData?.sectionStates?.assessmentTrends === 'unavailable'
+            ? 'Unavailable'
+            : viewModel.assessmentAverage === null
+              ? 'No attempts'
+              : `${viewModel.assessmentAverage.toFixed(1)}%`}
+          subtitle={progressData?.sectionStates?.assessmentTrends === 'unavailable'
+            ? 'Assessment data unavailable'
+            : `${viewModel.assessmentSampleCount} completed attempt${viewModel.assessmentSampleCount === 1 ? '' : 's'}`}
+          colorClass="bg-violet-600"
+        />
+        <StatCard
           icon={Clock}
-          title="Study Hours"
+          title="Study hours"
           value={
             progressData?.sectionStates?.studyTime === 'unavailable'
               ? 'Unavailable'
@@ -67,6 +76,6 @@ export default function ProgressSummaryGrid({
           colorClass="bg-amber-500"
         />
       </div>
-    </>
+    </section>
   );
 }

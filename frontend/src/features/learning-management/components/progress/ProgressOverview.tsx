@@ -4,7 +4,7 @@ import type { ProgressData } from '@/shared/types/progressInterface';
 import FlashcardStatsCard from '@/features/learning-management/components/progress/FlashcardStatsCard';
 import ProgressCoursePortfolio from '@/features/learning-management/components/progress/ProgressCoursePortfolio';
 import ProgressDeadlines from '@/features/learning-management/components/progress/ProgressDeadlines';
-import ProgressSummaryGrid from '@/features/learning-management/components/progress/ProgressSummaryGrid';
+import ProgressNextAction from '@/features/learning-management/components/progress/ProgressNextAction';
 import type { ProgressDashboardViewModel } from '@/features/learning-management/hooks/progressDashboardViewModel';
 
 export default function ProgressOverview({
@@ -13,24 +13,25 @@ export default function ProgressOverview({
   selectedCourseId,
   isFlashcardsPending,
   isFlashcardsError,
-  onRefresh,
 }: {
   progressData?: ProgressData;
   viewModel: ProgressDashboardViewModel;
   selectedCourseId: string;
   isFlashcardsPending: boolean;
   isFlashcardsError: boolean;
-  onRefresh: () => void;
 }) {
   const courseScoped = Boolean(selectedCourseId);
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <ProgressSummaryGrid
-        progressData={progressData}
-        viewModel={viewModel}
-        onRefresh={onRefresh}
-      />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ProgressNextAction nextCourse={viewModel.nextCourse} courseState={viewModel.courseState} />
+        <ProgressDeadlines
+          progressData={progressData}
+          deadlines={viewModel.visibleDeadlines}
+          courseScoped={courseScoped}
+        />
+      </div>
 
       <ProgressCoursePortfolio progressData={progressData} viewModel={viewModel} />
 
@@ -40,12 +41,6 @@ export default function ProgressOverview({
         isRefreshingWithError={isFlashcardsError}
         courseScoped={courseScoped}
         courseId={selectedCourseId || undefined}
-      />
-
-      <ProgressDeadlines
-        progressData={progressData}
-        deadlines={viewModel.visibleDeadlines}
-        courseScoped={courseScoped}
       />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

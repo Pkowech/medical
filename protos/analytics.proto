@@ -580,6 +580,8 @@ message PredictPerformanceRequest {
 
 message PredictPerformanceResponse {
   float score = 1;
+  repeated double feature_values = 2;
+  string feature_schema_version = 3;
 }
 
 message GetEngagementMetricsRequest {

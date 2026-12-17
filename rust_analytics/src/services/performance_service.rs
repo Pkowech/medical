@@ -740,20 +740,29 @@ impl PerformanceService {
             .map_err(|e| Status::internal(format!("Prediction failed: {}", e)))?;
 
         let mut score = result.score;
-        if let Some((linfa_score, weight)) = self.linfa_prediction_for_user(&user_id).await {
+        let mut feature_values = Vec::new();
+        let mut feature_schema_version = String::new();
+        if let Some((linfa_score, weight, values)) = self.linfa_prediction_for_user(&user_id).await
+        {
             score = (score * (1.0 - weight) + linfa_score * weight).clamp(0.0, 1.0);
+            feature_values = values;
+            feature_schema_version = crate::modules::analytics::performance::prediction::PERFORMANCE_FEATURE_SCHEMA_VERSION.to_string();
             if weight > 0.0 {
                 crate::observability::metrics::inc_linfa_prediction_blended();
             }
         }
 
-        Ok(Response::new(PredictPerformanceResponse { score }))
+        Ok(Response::new(PredictPerformanceResponse {
+            score,
+            feature_values,
+            feature_schema_version,
+        }))
     }
 
     /// Use a pre-trained, offline Linfa artifact when one is explicitly
     /// configured. The established BKT/history estimate remains available if
     /// no artifact is deployed or the optional model cannot be used.
-    async fn linfa_prediction_for_user(&self, user_id: &str) -> Option<(f32, f32)> {
+    async fn linfa_prediction_for_user(&self, user_id: &str) -> Option<(f32, f32, Vec<f64>)> {
         let settings = match crate::config::LinfaSettings::from_env() {
             Ok(settings) => settings,
             Err(error) => {
@@ -847,7 +856,11 @@ impl PerformanceService {
             crate::observability::metrics::inc_linfa_fallback();
             return None;
         };
-        Some((score.clamp(0.0, 1.0) as f32, settings.weight))
+        Some((
+            score.clamp(0.0, 1.0) as f32,
+            settings.weight,
+            values.to_vec(),
+        ))
     }
 
     pub async fn update_bkt(

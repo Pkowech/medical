@@ -6,6 +6,16 @@ Backend-to-analytics traffic uses gRPC. Model training runs offline through the 
 
 Course notes, past papers, and marking keys are learning content; they do not contain the learner activity and outcome pairs expected by the Burn and Linfa predictors. Do not turn the model's eight input features or its labels into synthetic values from question text or answer keys. Burn needs per-learner activity features paired with an observed binary outcome, and Linfa needs the same activity features paired with an observed score in `[0, 1]`. A marking key is an answer reference, not an observed learner score. Use these course files for a separate content search or question practice workflow; validate the performance models with authorized, de-identified learner records and a held-out cohort or time period.
 
+## Collecting outcome-linked training snapshots
+
+The `PredictPerformance` gRPC response carries the exact Linfa v5 feature vector used for its optional Linfa inference, tagged with `feature_schema_version`. Set `ANALYTICS_TRAINING_DATA_CAPTURE=true` on the backend to persist that vector with a prediction. Capture is off by default. After the prediction is matched to an observed assessment result, set a stable `ANALYTICS_TRAINING_PSEUDONYM_KEY` of at least 32 characters and export the labeled rows into a new, empty directory:
+
+```sh
+pnpm analytics:export-training-data ./restricted-model-data/run-001
+```
+
+The exporter writes `linfa-performance.csv` with the observed score as the normalized target and stable HMAC pseudonymous learner UUIDs for group splitting. It writes `burn/<learner-uuid>.csv` only for learners with at least 100 rows and 50 labels on each side of the existing 70% passing-score threshold; these per-learner Burn files retain application UUIDs because Burn artifacts are addressed by learner UUID. Burn still applies its stricter chronological split checks; Linfa applies its minimum sample and learner-group checks. `manifest.json` records row counts, pseudonymous Linfa learner groups, schema version, and CSV hashes. Protect the export directory because Burn files contain learner UUIDs and scores; retain the exported data with promoted model metadata as the training-data audit record. Reuse the same pseudonym key for every Linfa export in a model comparison. Apply the Prisma migration before enabling capture.
+
 ## Shared artifact storage
 
 Set `RUST_ANALYTICS_MODEL_DIR` to a persistent, writable directory. The Compose deployment mounts `analytics_models` at `/var/lib/rust_analytics/models`, which is also the default `LINFA_MODEL_PATH` parent. Keep the trainer and running service pointed at the same mounted volume. The production image includes `/usr/local/bin/train_model`; run it in an environment that can access the same durable model directory as the service. Give the job a database credential only when it needs to register a logistic model. Burn artifacts and an `active.json` pointer are both stored on the model volume; inference uses the database registry first and falls back to the volume manifest if the registry row or table is unavailable. Linfa uses its active artifact path on that same persistent volume. Changing databases therefore preserves both models only if the volume is retained or copied and the new service uses the same model directory.
