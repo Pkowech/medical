@@ -1253,7 +1253,7 @@ fn model_deployment_readiness() -> serde_json::Value {
                     path,
                 ) {
                     Ok(_) => "available",
-                    Err(_) if std::path::Path::new(path).is_file() => "invalid",
+                    Err(_) if linfa_artifact_source_exists(std::path::Path::new(path)) => "invalid",
                     Err(_) => "missing",
                 }
             }
@@ -1276,6 +1276,11 @@ fn model_deployment_readiness() -> serde_json::Value {
             "invalid_active_models": burn_invalid_active_models
         }
     })
+}
+
+#[cfg(feature = "ml")]
+fn linfa_artifact_source_exists(path: &std::path::Path) -> bool {
+    path.is_file() || path.with_extension("active.json").is_file()
 }
 
 #[cfg(feature = "ml")]
@@ -1323,7 +1328,7 @@ fn burn_model_volume_readiness(model_root: &std::path::Path) -> (usize, usize) {
 
 #[cfg(all(test, feature = "ml"))]
 mod model_readiness_tests {
-    use super::burn_model_volume_readiness;
+    use super::{burn_model_volume_readiness, linfa_artifact_source_exists};
     use sha2::{Digest, Sha256};
     use std::fs;
 
@@ -1371,6 +1376,23 @@ mod model_readiness_tests {
         )
         .expect("tamper with artifact checksum");
         assert_eq!(burn_model_volume_readiness(&model_root), (0, 1));
+
+        fs::remove_dir_all(model_root).expect("remove temporary model root");
+    }
+
+    #[test]
+    fn linfa_readiness_treats_invalid_active_manifest_as_a_present_artifact() {
+        let model_root = std::env::temp_dir().join(format!(
+            "rust-analytics-linfa-readiness-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&model_root).expect("create model root");
+        let configured_path = model_root.join("performance.json");
+
+        assert!(!linfa_artifact_source_exists(&configured_path));
+        fs::write(configured_path.with_extension("active.json"), "not json")
+            .expect("write invalid pointer");
+        assert!(linfa_artifact_source_exists(&configured_path));
 
         fs::remove_dir_all(model_root).expect("remove temporary model root");
     }

@@ -300,6 +300,23 @@ pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, S
     Ok(model)
 }
 
+/// Return the immutable artifact version selected by the active manifest, or
+/// the model format version for a legacy deployment without a manifest.
+pub fn active_performance_model_version(path: &str) -> Result<String, String> {
+    let configured_path = Path::new(path);
+    let manifest_path = configured_path.with_extension("active.json");
+    if manifest_path.is_file() {
+        resolve_active_performance_model_path(configured_path)?;
+        let manifest: ActivePerformanceArtifact = serde_json::from_slice(
+            &std::fs::read(&manifest_path)
+                .map_err(|error| format!("Failed to read Linfa active manifest: {error}"))?,
+        )
+        .map_err(|error| format!("Invalid Linfa active manifest: {error}"))?;
+        return Ok(manifest.version);
+    }
+    load_performance_model(path).map(|model| model.model_version)
+}
+
 /// Resolve a single-file active pointer to its immutable artifact version.
 /// Legacy deployments without a pointer continue to use the configured path.
 fn resolve_active_performance_model_path(path: &Path) -> Result<PathBuf, String> {
@@ -380,6 +397,11 @@ mod tests {
         assert_eq!(
             resolve_active_performance_model_path(&active_path).expect("resolve active artifact"),
             artifact_path
+        );
+        assert_eq!(
+            active_performance_model_version(active_path.to_str().expect("path is UTF-8"))
+                .expect("read active version"),
+            "123-seed42-7"
         );
 
         std::fs::write(

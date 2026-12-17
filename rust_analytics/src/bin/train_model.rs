@@ -1044,7 +1044,8 @@ async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
 mod tests {
     use super::{
         atomic_replace, chronological_holdout_indices, grouped_holdout_indices, linfa_version_path,
-        stage_burn_artifact_in, validate_csv_headers, MINIMUM_LINFA_GROUPS,
+        publish_linfa_active_pointer, stage_burn_artifact_in, train_linfa_model,
+        validate_csv_headers, MINIMUM_LINFA_GROUPS,
     };
     use csv::StringRecord;
     use std::fs;
@@ -1177,6 +1178,88 @@ mod tests {
         assert_eq!(std::fs::read(&active).unwrap(), b"new");
         assert!(!candidate.exists());
         std::fs::remove_dir_all(directory).expect("remove temporary directory");
+    }
+
+    #[test]
+    fn linfa_promotion_switches_a_single_pointer_to_a_complete_version() {
+        let directory =
+            std::env::temp_dir().join(format!("linfa-promote-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).expect("create temporary model directory");
+        let active = directory.join("performance.json");
+        let version = "123-seed42-7";
+        let artifact = linfa_version_path(&active, version);
+        fs::write(&artifact, br#"{"model_version":"linfa-linear-v4"}"#)
+            .expect("write complete versioned artifact");
+        fs::write(
+            artifact.with_extension("metadata.json"),
+            br#"{"artifact_sha256":"digest"}"#,
+        )
+        .expect("write complete versioned metadata");
+
+        publish_linfa_active_pointer(&active, version, &artifact).expect("publish active pointer");
+        let pointer: serde_json::Value = serde_json::from_slice(
+            &fs::read(active.with_extension("active.json")).expect("read active pointer"),
+        )
+        .expect("parse active pointer");
+        assert_eq!(pointer["version"], version);
+        assert_eq!(pointer["artifact_path"], "performance.123-seed42-7.json");
+        assert!(!active.exists());
+
+        fs::remove_dir_all(directory).expect("remove temporary model directory");
+    }
+
+    #[test]
+    fn linfa_training_publishes_a_loadable_checksum_verified_active_model() {
+        let directory =
+            std::env::temp_dir().join(format!("linfa-training-promotion-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).expect("create temporary model directory");
+        let csv_path = directory.join("training.csv");
+        let active_path = directory.join("performance.json");
+        let mut writer = csv::Writer::from_path(&csv_path).expect("create training CSV");
+        let mut header =
+            rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
+                .iter()
+                .map(|name| (*name).to_string())
+                .collect::<Vec<_>>();
+        header.extend(["target".to_string(), "user_id".to_string()]);
+        writer.write_record(header).expect("write training header");
+
+        for sample in 0..120 {
+            let value = sample as f64 / 119.0;
+            let user_id = format!("00000000-0000-4000-8000-{:012}", sample % 12);
+            let features = [
+                value,
+                value * value,
+                value.sin(),
+                value.cos(),
+                value.sqrt(),
+                value.ln_1p(),
+                value.powi(3),
+                (value / 2.0).exp(),
+            ];
+            let mut row = features.iter().map(ToString::to_string).collect::<Vec<_>>();
+            row.extend([(0.1 + 0.8 * value).to_string(), user_id]);
+            writer.write_record(row).expect("write training row");
+        }
+        writer.flush().expect("flush training CSV");
+
+        train_linfa_model(
+            csv_path.to_str().expect("CSV path is UTF-8"),
+            active_path.to_str().expect("active path is UTF-8"),
+        )
+        .expect("train and promote the evaluated Linfa model");
+
+        let model = rust_analytics::modules::analytics::performance::prediction::load_verified_performance_model(
+            active_path.to_str().expect("active path is UTF-8"),
+        )
+        .expect("load model through active manifest and verify checksum");
+        assert_eq!(
+            model.model_version,
+            rust_analytics::modules::analytics::performance::prediction::PERFORMANCE_MODEL_VERSION
+        );
+        assert!(!active_path.exists());
+
+        fs::remove_dir_all(directory).expect("remove temporary model directory");
     }
 
     #[test]
