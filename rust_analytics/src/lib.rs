@@ -1279,7 +1279,9 @@ fn burn_model_volume_readiness(model_root: &std::path::Path) -> (usize, usize) {
         let Some(user_id) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        let Ok(artifact_path) = crate::config::model_paths::active_burn_model_path(&user_id) else {
+        let Ok(artifact_path) =
+            crate::config::model_paths::active_burn_model_path_in(model_root, &user_id)
+        else {
             if entry.path().join("active.json").is_file() {
                 invalid += 1;
             }

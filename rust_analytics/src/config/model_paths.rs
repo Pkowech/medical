@@ -124,7 +124,7 @@ fn resolve_burn_model_path_in(
     }
 }
 
-fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io::Result<PathBuf> {
+pub(crate) fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io::Result<PathBuf> {
     let user_id = uuid::Uuid::parse_str(user_id)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
         .to_string();
