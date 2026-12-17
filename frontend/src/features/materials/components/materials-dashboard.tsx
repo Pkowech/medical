@@ -1068,7 +1068,7 @@ export default function MaterialsDashboard({
                                                 onOpenUnit
                                                   ? onOpenUnit(unitId, topicId)
                                                   : router.push(
-                                                      `/courses/${selectedCourse.id}/units/${encodeURIComponent(unitId)}?topicId=${encodeURIComponent(topicId)}`,
+                                                      `/courses/${encodeURIComponent(selectedCourse.id)}/units/${encodeURIComponent(unitId)}/topics/${encodeURIComponent(topicId)}`,
                                                     )
                                               }
                                               className="min-h-10 rounded-lg px-3"

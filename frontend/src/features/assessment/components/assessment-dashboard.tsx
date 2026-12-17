@@ -639,7 +639,7 @@ export function AssessmentDashboard() {
                         {item.topicId && item.courseId && item.unitId && (
                           <Button variant="outline" size="sm" className="min-h-11" asChild>
                             <Link
-                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}`}
+                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}/topics/${encodeURIComponent(item.topicId)}`}
                             >
                               View topic
                             </Link>
@@ -655,7 +655,7 @@ export function AssessmentDashboard() {
                         {item.topicId && item.courseId && item.unitId ? (
                           <Button size="sm" className="min-h-11" asChild>
                             <Link
-                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}?topicId=${encodeURIComponent(item.topicId)}&panel=quiz`}
+                              href={`/courses/${encodeURIComponent(item.courseId)}/units/${encodeURIComponent(item.unitId)}/topics/${encodeURIComponent(item.topicId)}?panel=quiz`}
                             >
                               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                               Practice topic again

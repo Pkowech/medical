@@ -669,12 +669,10 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         &validation_x,
     )
     .map_err(std::io::Error::other)?;
-    let model_mae = predictions
-        .iter()
-        .zip(&validation_y)
-        .map(|(prediction, target)| (prediction - target).abs())
-        .sum::<f64>()
-        / validation_y.len() as f64;
+    // The serving path clamps the Linfa estimate to [0, 1] before blending it
+    // with BKT/history. Evaluate that same output so promotion reflects the
+    // predictor users will actually receive.
+    let model_mae = clamped_mae(predictions.iter().copied(), &validation_y)?;
     let baseline = training_y.sum() / training_y.len() as f64;
     let baseline_mae = validation_y
         .iter()
@@ -753,6 +751,33 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         artifact.with_extension("active.json").display(),
     );
     Ok(())
+}
+
+fn clamped_mae(
+    predictions: impl IntoIterator<Item = f64>,
+    targets: &[f64],
+) -> Result<f64, std::io::Error> {
+    let predictions = predictions.into_iter().collect::<Vec<_>>();
+    if predictions.is_empty() || predictions.len() != targets.len() {
+        return Err(std::io::Error::other(
+            "MAE requires equally sized, non-empty prediction and target arrays",
+        ));
+    }
+    if predictions
+        .iter()
+        .chain(targets.iter())
+        .any(|value| !value.is_finite())
+    {
+        return Err(std::io::Error::other(
+            "MAE predictions and targets must be finite",
+        ));
+    }
+    Ok(predictions
+        .iter()
+        .zip(targets)
+        .map(|(prediction, target)| (prediction.clamp(0.0, 1.0) - target).abs())
+        .sum::<f64>()
+        / targets.len() as f64)
 }
 
 fn linfa_version_path(active_path: &Path, version: &str) -> std::path::PathBuf {
@@ -1043,12 +1068,19 @@ async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        atomic_replace, chronological_holdout_indices, grouped_holdout_indices, linfa_version_path,
-        publish_linfa_active_pointer, stage_burn_artifact_in, train_linfa_model,
-        validate_csv_headers, MINIMUM_LINFA_GROUPS,
+        atomic_replace, chronological_holdout_indices, clamped_mae, grouped_holdout_indices,
+        linfa_version_path, publish_linfa_active_pointer, stage_burn_artifact_in,
+        train_linfa_model, validate_csv_headers, MINIMUM_LINFA_GROUPS,
     };
     use csv::StringRecord;
     use std::fs;
+
+    #[test]
+    fn linfa_holdout_mae_matches_the_served_clamped_prediction() {
+        let mae = clamped_mae([-0.5, 0.25, 1.5], &[0.0, 0.5, 1.0]).expect("valid MAE");
+        assert!((mae - (0.0 + 0.25 + 0.0) / 3.0).abs() < 1e-12);
+        assert!(clamped_mae([0.1], &[]).is_err());
+    }
 
     #[test]
     fn trainer_requires_canonical_feature_names_and_order() {

@@ -158,7 +158,7 @@ const MedicalEducationDashboard = () => {
   }) => {
     if (course.id && course.unitId && course.nextTopicId) {
       router.push(
-        `/courses/${course.id}/units/${course.unitId}?topicId=${encodeURIComponent(course.nextTopicId)}`,
+        `/courses/${encodeURIComponent(course.id)}/units/${encodeURIComponent(course.unitId)}/topics/${encodeURIComponent(course.nextTopicId)}`,
       );
       return;
     }
@@ -200,7 +200,7 @@ const MedicalEducationDashboard = () => {
       const resumePoint = await getResumePoint(displayCourse.id);
       if (resumePoint && 'id' in resumePoint && resumePoint.unitId) {
         router.push(
-          `/courses/${displayCourse.id}/units/${resumePoint.unitId}?topicId=${encodeURIComponent(String(resumePoint.id))}`,
+          `/courses/${encodeURIComponent(displayCourse.id)}/units/${encodeURIComponent(resumePoint.unitId)}/topics/${encodeURIComponent(String(resumePoint.id))}`,
         );
         return;
       }

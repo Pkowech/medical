@@ -422,9 +422,11 @@ export function CourseOverview() {
       event.endDate > scheduleStartDate
   );
   const openUnit = (unitId: string | number, topicId?: string) => {
-    const topicQuery = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';
+    const unitPath = `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}`;
     router.push(
-      `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(String(unitId))}${topicQuery}`
+      topicId
+        ? `${unitPath}/topics/${encodeURIComponent(topicId)}`
+        : unitPath,
     );
   };
   const refreshUnitEnrollment = async () => {
@@ -683,7 +685,7 @@ export function CourseOverview() {
                         </p>
                         {topic && (
                           <Link
-                            href={`/courses/${encodeURIComponent(String(course.id))}/units/${encodeURIComponent(topic.unitId)}?topicId=${encodeURIComponent(topic.id)}&scheduledEventId=${encodeURIComponent(session.id)}`}
+                            href={`/courses/${encodeURIComponent(String(course.id))}/units/${encodeURIComponent(topic.unitId)}/topics/${encodeURIComponent(topic.id)}?scheduledEventId=${encodeURIComponent(session.id)}`}
                             className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                           >
                             Study {topic.title}

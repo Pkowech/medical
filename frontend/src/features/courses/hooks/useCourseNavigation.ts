@@ -89,13 +89,16 @@ export const useCourseNavigation = (
     setCurrentLessonIndex(lessonIndex);
 
     if (parentUnitId) {
-      const query = targetLesson
-        ? `?topicId=${encodeURIComponent(String(targetLesson.id))}`
-        : '';
-      const unitPath = courseId
-        ? `/courses/${courseId}/units/${parentUnitId}`
-        : `/unit/${parentUnitId}`;
-      router.push(`${unitPath}${query}`);
+      if (targetLesson && courseId) {
+        router.push(
+          `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(parentUnitId)}/topics/${encodeURIComponent(String(targetLesson.id))}`,
+        );
+      } else {
+        const unitPath = courseId
+          ? `/courses/${encodeURIComponent(courseId)}/units/${encodeURIComponent(parentUnitId)}`
+          : `/unit/${encodeURIComponent(parentUnitId)}`;
+        router.push(unitPath);
+      }
       return;
     }
 
