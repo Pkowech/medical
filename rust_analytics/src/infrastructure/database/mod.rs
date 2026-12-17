@@ -34,10 +34,7 @@ pub async fn init_pool() -> Result<Pool<Postgres>, Error> {
         ));
     }
 
-    eprintln!(
-        "🔗 Connecting to database at: {}",
-        database_url.split('@').next_back().unwrap_or("unknown")
-    );
+    tracing::info!(max_connections, "Connecting to analytics database");
 
     // Attempt to connect with timeout
     match tokio::time::timeout(
@@ -49,17 +46,18 @@ pub async fn init_pool() -> Result<Pool<Postgres>, Error> {
     .await
     {
         Ok(Ok(pool)) => {
-            eprintln!("✅ Database pool created successfully");
+            tracing::info!("Analytics database pool is ready");
             Ok(pool)
         }
-        Ok(Err(e)) => {
-            eprintln!("❌ Failed to connect to database: {}", e);
-            eprintln!("⚠️  Database is required; analytics service startup will fail.");
-            Err(e)
+        Ok(Err(error)) => {
+            tracing::error!(%error, "Failed to connect to required analytics database");
+            Err(error)
         }
         Err(_) => {
-            eprintln!("❌ Database connection timed out after 10s");
-            eprintln!("⚠️  Database is required; analytics service startup will fail.");
+            tracing::error!(
+                timeout_seconds = 10,
+                "Analytics database connection timed out"
+            );
             Err(Error::Configuration("Database connection timeout".into()))
         }
     }

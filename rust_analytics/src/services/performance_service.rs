@@ -751,10 +751,16 @@ impl PerformanceService {
     /// configured. The established BKT/history estimate remains available if
     /// no artifact is deployed or the optional model cannot be used.
     async fn linfa_prediction_for_user(&self, user_id: &str) -> Option<(f32, f32)> {
-        let enabled = std::env::var("LINFA_ENABLED")
-            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-            .unwrap_or(true);
-        if !enabled {
+        let settings = match crate::config::LinfaSettings::from_env() {
+            Ok(settings) => settings,
+            Err(error) => {
+                tracing::error!(%error, "Invalid Linfa configuration; using BKT/history prediction");
+                crate::observability::metrics::inc_linfa_failure();
+                crate::observability::metrics::inc_linfa_fallback();
+                return None;
+            }
+        };
+        if !settings.enabled {
             crate::observability::metrics::inc_linfa_fallback();
             return None;
         }
@@ -820,13 +826,7 @@ impl PerformanceService {
             crate::observability::metrics::inc_linfa_fallback();
             return None;
         };
-        let weight = std::env::var("LINFA_WEIGHT")
-            .ok()
-            .and_then(|value| value.parse::<f32>().ok())
-            .filter(|value| value.is_finite())
-            .unwrap_or(0.4)
-            .clamp(0.0, 1.0);
-        Some((score.clamp(0.0, 1.0) as f32, weight))
+        Some((score.clamp(0.0, 1.0) as f32, settings.weight))
     }
 
     pub async fn update_bkt(

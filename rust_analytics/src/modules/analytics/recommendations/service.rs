@@ -1,4 +1,4 @@
-use crate::config::AppConfig;
+use crate::config::BktThresholds;
 use crate::observability::metrics as obs_metrics;
 use serde::{Deserialize, Serialize};
 use sqlx::{Pool, Postgres, Row};
@@ -69,8 +69,10 @@ pub async fn get_recommendations_ai(
     pool: &Pool<Postgres>,
     limit: usize,
 ) -> Result<Vec<Recommendation>, String> {
+    let bkt_thresholds = BktThresholds::from_env()?;
+
     // Step 1: Build comprehensive user profile
-    let profile = build_user_profile(user_id, pool).await?;
+    let profile = build_user_profile(user_id, pool, bkt_thresholds).await?;
 
     // Step 2: Get published learning paths the user has not started.
     let candidates = get_candidate_paths(user_id, pool).await?;
@@ -116,7 +118,11 @@ pub async fn get_recommendations_ai(
 }
 
 /// Build comprehensive user profile from database
-async fn build_user_profile(user_id: &str, pool: &Pool<Postgres>) -> Result<UserProfile, String> {
+async fn build_user_profile(
+    user_id: &str,
+    pool: &Pool<Postgres>,
+    bkt_thresholds: BktThresholds,
+) -> Result<UserProfile, String> {
     // Query user learning analytics
     let analytics = sqlx::query!(
         r#"
@@ -207,18 +213,11 @@ async fn build_user_profile(user_id: &str, pool: &Pool<Postgres>) -> Result<User
             let name = row.topic_name.clone();
             let p = row.p_known;
             // Mark strengths when probability is high
-            let strength_threshold = AppConfig::from_env()
-                .map(|c| c.bkt_strength_threshold)
-                .unwrap_or(0.75);
-            let weakness_threshold = AppConfig::from_env()
-                .map(|c| c.bkt_weakness_threshold)
-                .unwrap_or(0.6);
-
-            if p >= strength_threshold {
+            if p >= bkt_thresholds.strength {
                 bkt_strengths.push(name.clone());
             }
             // Mark weaknesses when probability is low or uncertain
-            if p <= weakness_threshold {
+            if p <= bkt_thresholds.weakness {
                 bkt_weaknesses.push(name.clone());
             }
         }

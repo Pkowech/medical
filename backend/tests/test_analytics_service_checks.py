@@ -394,6 +394,21 @@ def test_rust_analytics_metrics_are_scrapable_without_api_key():
 
 @pytest.mark.integration
 @pytest.mark.http
+def test_rust_analytics_legacy_business_http_routes_are_disabled_by_default():
+    requests = _required_module("requests")
+    base_url = _required_env("RUST_ANALYTICS_URL").rstrip("/") + "/"
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+
+    response = requests.post(
+        urljoin(base_url, "train_model"),
+        headers={"x-api-key": api_key},
+        timeout=10,
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.integration
+@pytest.mark.http
 def test_backend_health_endpoint():
     base_url = _required_env("BACKEND_URL").rstrip("/") + "/"
     response = _http_get(urljoin(base_url, "v1/health"))

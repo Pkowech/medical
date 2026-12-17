@@ -1235,11 +1235,15 @@ async fn health_check_handler() -> impl Responder {
 }
 
 fn model_deployment_readiness() -> serde_json::Value {
-    let linfa_enabled = env::var("LINFA_ENABLED")
-        .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-        .unwrap_or(true);
+    let linfa_settings = crate::config::LinfaSettings::from_env();
+    let linfa_enabled = linfa_settings
+        .as_ref()
+        .map(|settings| settings.enabled)
+        .unwrap_or(false);
     #[cfg(feature = "ml")]
-    let linfa_status = if !linfa_enabled {
+    let linfa_status = if linfa_settings.is_err() {
+        "invalid_configuration"
+    } else if !linfa_enabled {
         "disabled"
     } else {
         let path = crate::config::model_paths::linfa_model_path();
@@ -1391,6 +1395,10 @@ async fn readiness_check_handler(pool: web::Data<Pool<Postgres>>) -> impl Respon
 pub async fn run() -> std::io::Result<()> {
     dotenv().ok();
     crate::observability::tracing::init()?;
+    crate::config::BktThresholds::from_env()
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
+    crate::config::LinfaSettings::from_env()
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
 
     let pool = init_pool().await.map_err(|error| {
         std::io::Error::other(format!(
