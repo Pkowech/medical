@@ -50,6 +50,17 @@ fn required_env(name: &str) -> std::io::Result<String> {
     })
 }
 
+fn parse_legacy_http_api_enabled(value: Option<&str>) -> std::io::Result<bool> {
+    match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        None | Some("") | Some("false") | Some("0") | Some("no") => Ok(false),
+        Some("true") | Some("1") | Some("yes") => Ok(true),
+        Some(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "RUST_ANALYTICS_LEGACY_HTTP_API must be true/false, 1/0, or yes/no",
+        )),
+    }
+}
+
 fn required_port(name: &str) -> std::io::Result<u16> {
     required_env(name)?.parse().map_err(|_| {
         std::io::Error::new(
@@ -1450,8 +1461,15 @@ pub async fn run() -> std::io::Result<()> {
             .await
     });
 
-    // Actix-web Server
+    // HTTP is reserved for operational probes by default. NestJS integrates
+    // through the authenticated gRPC service; legacy business HTTP routes are
+    // available only when explicitly enabled for a controlled migration.
     println!("Configuring HTTP server...");
+    let legacy_http_api_enabled =
+        parse_legacy_http_api_enabled(env::var("RUST_ANALYTICS_LEGACY_HTTP_API").ok().as_deref())?;
+    if legacy_http_api_enabled {
+        tracing::warn!("Legacy Rust Analytics business HTTP routes are enabled");
+    }
     let http_host = required_env("RUST_ANALYTICS_HOST")?;
     let http_port = env::var("RUST_ANALYTICS_PORT")
         .or_else(|_| env::var("PORT"))
@@ -1481,7 +1499,7 @@ pub async fn run() -> std::io::Result<()> {
             .service(web::resource("/metrics").route(web::get().to(prometheus_metrics_handler)));
 
         #[cfg(feature = "ml")]
-        {
+        if legacy_http_api_enabled {
             app = app
                 .service(
                     web::resource("/recommendations/get_recommendations_ai")
@@ -1645,7 +1663,7 @@ pub async fn run() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod grpc_runtime_config_tests {
-    use super::parse_grpc_concurrency_limit;
+    use super::{parse_grpc_concurrency_limit, parse_legacy_http_api_enabled};
 
     #[test]
     fn grpc_concurrency_limit_defaults_and_accepts_bounded_values() {
@@ -1659,6 +1677,16 @@ mod grpc_runtime_config_tests {
         assert!(parse_grpc_concurrency_limit(Some("0")).is_err());
         assert!(parse_grpc_concurrency_limit(Some("many")).is_err());
         assert!(parse_grpc_concurrency_limit(Some("257")).is_err());
+    }
+
+    #[test]
+    fn legacy_business_http_api_is_disabled_unless_explicitly_enabled() {
+        assert!(!parse_legacy_http_api_enabled(None).unwrap());
+        assert!(!parse_legacy_http_api_enabled(Some("false")).unwrap());
+        assert!(!parse_legacy_http_api_enabled(Some("0")).unwrap());
+        assert!(parse_legacy_http_api_enabled(Some("true")).unwrap());
+        assert!(parse_legacy_http_api_enabled(Some("yes")).unwrap());
+        assert!(parse_legacy_http_api_enabled(Some("enabled")).is_err());
     }
 }
 

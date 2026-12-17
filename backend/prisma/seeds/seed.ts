@@ -1211,22 +1211,24 @@ async function main() {
 
     for (const activity of integrationActivities) {
       const activityId = `activity-int-${activity.description.replace(/\s+/g, '-').toLowerCase()}`;
-      
-      // Use raw SQL to bypass Prisma validation issues
-      // Map enum to lowercase for raw SQL compatibility with Postgres enum
-      const activityType = activity.type.toLowerCase();
 
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO user_activities (id, user_id, type, description, details, created_at) 
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-         ON CONFLICT (id) DO UPDATE SET type = $3, description = $4, details = $5::jsonb, created_at = $6`,
-        activityId,
-        activity.userId,
-        activityType,
-        activity.description,
-        activity.details ? JSON.stringify(activity.details) : null,
-        activity.createdAt
-      );
+      await prisma.userActivity.upsert({
+        where: { id: activityId },
+        update: {
+          type: activity.type,
+          description: activity.description,
+          details: activity.details,
+          createdAt: activity.createdAt,
+        },
+        create: {
+          id: activityId,
+          userId: activity.userId,
+          type: activity.type,
+          description: activity.description,
+          details: activity.details,
+          createdAt: activity.createdAt,
+        },
+      });
     }
 
     // Create Course Enrollments for integration test user
@@ -1332,20 +1334,16 @@ async function main() {
       },
     ];
     for (const activity of userActivities) {
-      // Use raw SQL to bypass Prisma validation issues with enums
-      const activityType = activity.type.toLowerCase();
-      
-      await prisma.$executeRawUnsafe(
-        `INSERT INTO user_activities (id, user_id, type, description, details, created_at) 
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-         ON CONFLICT (id) DO UPDATE SET type = $3, description = $4, details = $5::jsonb, created_at = $6`,
-        activity.id,
-        activity.userId,
-        activityType,
-        activity.description,
-        activity.details ? JSON.stringify(activity.details) : null,
-        activity.createdAt
-      );
+      await prisma.userActivity.upsert({
+        where: { id: activity.id },
+        update: {
+          type: activity.type,
+          description: activity.description,
+          details: activity.details,
+          createdAt: activity.createdAt,
+        },
+        create: activity,
+      });
     }
 
     // Create Study Sessions for kerichomogul
