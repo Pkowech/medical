@@ -161,13 +161,13 @@ async function seedJamesBarchokUser(
     data: [
       {
         userId: jamesBarchokUser.id,
-        type: 'QUIZ_COMPLETION' as any,
+        type: UserActivityType.QUIZ_COMPLETION,
         description: 'Completed Cardiology Quiz',
         details: { score: 92, improvement: '+5%' },
       },
       {
         userId: jamesBarchokUser.id,
-        type: 'STUDY_SESSION' as any,
+        type: UserActivityType.STUDY_SESSION,
         description: 'Watched Emergency Procedures',
         details: { duration: '45 min' },
       },
@@ -245,7 +245,7 @@ async function seedKerichomogulUser(
       priority: 2,
       category: 'Cardiology',
       startDate: new Date('2025-09-15T00:00:00Z'),
-      type: 'COURSE_COMPLETION' as any,
+      type: 'COURSE_COMPLETION',
       streakCount: 5,
     },
     {
@@ -257,7 +257,7 @@ async function seedKerichomogulUser(
       priority: 1,
       category: 'Neurology',
       startDate: new Date('2025-10-10T00:00:00Z'),
-      type: 'LEARNING' as any,
+      type: 'LEARNING',
       streakCount: 2,
     },
     {
@@ -269,7 +269,7 @@ async function seedKerichomogulUser(
       priority: 3,
       category: 'Emergency Medicine',
       startDate: new Date('2025-08-01T00:00:00Z'),
-      type: 'LEARNING' as any,
+      type: 'LEARNING',
       streakCount: 10,
     },
   ];

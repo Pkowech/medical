@@ -15,6 +15,7 @@ import { healthcareFieldLabel } from '@/shared/utils/healthcareProfile';
 export default function ProfilePage() {
   const { isLoading, session } = useRequireAuth();
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileAnalyticsAvailable, setProfileAnalyticsAvailable] = useState<boolean | null>(null);
 
   const [profile, setProfile] = useState<LocalUserProfile>({
     username: '',
@@ -70,10 +71,12 @@ export default function ProfilePage() {
             totalStudyTime: userProfile.stats?.totalStudyTime || 0,
             averageScore: userProfile.stats?.averageScore || 0,
           });
+          setProfileAnalyticsAvailable(userProfile.analyticsAvailable);
           if (!userProfile.analyticsAvailable) {
             setProfileError('Learning statistics are temporarily unavailable.');
           }
         } catch {
+          setProfileAnalyticsAvailable(false);
           setProfileError('Unable to load your profile. Please try again.');
         }
       }
@@ -141,7 +144,9 @@ export default function ProfilePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Enrolled</p>
-                <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">{profile.coursesEnrolled || 0}</p>
+                <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
+                  {profileAnalyticsAvailable ? profile.coursesEnrolled : '—'}
+                </p>
               </div>
               <BookOpen className="h-8 w-8 text-blue-500 opacity-20" />
             </div>
@@ -153,7 +158,9 @@ export default function ProfilePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Completed</p>
-                <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">{profile.coursesCompleted || 0}</p>
+                <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
+                  {profileAnalyticsAvailable ? profile.coursesCompleted : '—'}
+                </p>
               </div>
               <TrendingUp className="h-8 w-8 text-green-500 opacity-20" />
             </div>
@@ -166,7 +173,7 @@ export default function ProfilePage() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Study Time</p>
                 <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
-                  {profile.totalStudyTime ? Math.round(profile.totalStudyTime / 60) : 0}h
+                  {profileAnalyticsAvailable ? `${Math.round(profile.totalStudyTime / 60)}h` : '—'}
                 </p>
               </div>
               <Clock className="h-8 w-8 text-purple-500 opacity-20" />
@@ -180,7 +187,7 @@ export default function ProfilePage() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground uppercase">Avg Score</p>
                 <p className="text-2xl font-bold text-foreground dark:text-foreground mt-1">
-                  {profile.averageScore ? Math.round(profile.averageScore) : 0}%
+                  {profileAnalyticsAvailable ? `${Math.round(profile.averageScore)}%` : '—'}
                 </p>
               </div>
               <Target className="h-8 w-8 text-orange-500 opacity-20" />

@@ -21,7 +21,7 @@ import { NavigationItem } from '@/shared/types/navigationInterface';
 const navigationConfig: NavigationItem[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
+    label: 'Home',
     href: '/dashboard',
     icon: LayoutDashboard,
   },

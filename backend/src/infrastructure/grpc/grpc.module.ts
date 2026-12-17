@@ -8,7 +8,11 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import { throwError } from 'rxjs';
-import { InterceptingCall } from '@grpc/grpc-js';
+import {
+  InterceptingCall,
+  type InterceptorOptions,
+  type NextCall,
+} from '@grpc/grpc-js';
 
 const resolveProtoPath = (): string => {
   const prodProto = join(
@@ -81,6 +85,44 @@ export function validateAnalyticsGrpcTarget(
   }
 }
 
+export function resolveAnalyticsGrpcMaxCallMs(value: unknown): number {
+  const timeoutMs =
+    value === undefined || value === null || value === ''
+      ? 30000
+      : Number(value);
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 100 ||
+    timeoutMs > 120000
+  ) {
+    throw new Error(
+      'RUST_GRPC_MAX_CALL_MS must be an integer between 100 and 120000 milliseconds',
+    );
+  }
+  return timeoutMs;
+}
+
+export function applyAnalyticsGrpcDeadline(
+  options: InterceptorOptions,
+  maxCallMs: number,
+  nowMs = Date.now(),
+): InterceptorOptions {
+  const maximumDeadline = nowMs + maxCallMs;
+  const configuredDeadline = options.deadline;
+  const configuredDeadlineMs =
+    configuredDeadline instanceof Date
+      ? configuredDeadline.getTime()
+      : configuredDeadline;
+
+  return {
+    ...options,
+    deadline:
+      configuredDeadlineMs === undefined
+        ? maximumDeadline
+        : Math.min(configuredDeadlineMs, maximumDeadline),
+  };
+}
+
 const createAnalyticsClient = (
   configService: ConfigService,
 ): ClientGrpc & OnApplicationShutdown => {
@@ -108,13 +150,20 @@ const createAnalyticsClient = (
     throw new Error('RUST_ANALYTICS_API_KEY is required when ENABLE_GRPC=true');
   }
 
-  const apiKeyInterceptor = (options: any, nextCall: any) =>
-    new InterceptingCall(nextCall(options), {
-      start(metadata, listener, next) {
-        metadata.set('x-api-key', apiKey);
-        next(metadata, listener);
+  const maxCallMs = resolveAnalyticsGrpcMaxCallMs(
+    configService.get<string | number>('RUST_GRPC_MAX_CALL_MS'),
+  );
+
+  const apiKeyInterceptor = (options: InterceptorOptions, nextCall: NextCall) =>
+    new InterceptingCall(
+      nextCall(applyAnalyticsGrpcDeadline(options, maxCallMs)),
+      {
+        start(metadata, listener, next) {
+          metadata.set('x-api-key', apiKey);
+          next(metadata, listener);
+        },
       },
-    });
+    );
 
   const client = ClientProxyFactory.create({
     transport: Transport.GRPC,

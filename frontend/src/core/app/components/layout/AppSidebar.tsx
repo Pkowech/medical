@@ -113,6 +113,27 @@ export function Sidebar({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSidebarOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+
+      const focusableElements = Array.from(
+        sidebarRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter(element => element.getClientRects().length > 0);
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+      const focusIsInside = sidebarRef.current?.contains(document.activeElement);
+
+      if (!firstElement || !lastElement) return;
+      if (event.shiftKey && (!focusIsInside || document.activeElement === firstElement)) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && (!focusIsInside || document.activeElement === lastElement)) {
+        event.preventDefault();
+        firstElement.focus();
       }
     };
 
@@ -179,6 +200,7 @@ export function Sidebar({
         id="app-sidebar"
         role={!isDesktop ? 'dialog' : undefined}
         aria-label={isDesktop ? 'Main navigation' : 'More navigation'}
+        aria-modal={!isDesktop && sidebarOpen ? true : undefined}
         aria-hidden={!isDesktop && !sidebarOpen}
         inert={!isDesktop && !sidebarOpen}
         className={cn(

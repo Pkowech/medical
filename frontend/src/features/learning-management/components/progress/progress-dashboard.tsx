@@ -10,7 +10,6 @@ import ProgressExport from '@/features/learning-management/components/progress/P
 import ProgressActivitySection from '@/features/learning-management/components/progress/ProgressActivitySection';
 import ProgressDashboardHeader from '@/features/learning-management/components/progress/ProgressDashboardHeader';
 import ProgressInsights from '@/features/learning-management/components/progress/ProgressInsights';
-import ProgressNextAction from '@/features/learning-management/components/progress/ProgressNextAction';
 import ProgressOverview from '@/features/learning-management/components/progress/ProgressOverview';
 import PeerComparisonCard from '@/features/learning-management/components/progress/PeerComparisonCard';
 import MasteryTopicsSection from '@/features/learning-management/components/progress/MasteryTopicsSection';
@@ -102,12 +101,6 @@ export const ProgressDashboard = () => {
         aria-label="Progress at a glance"
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3"
       >
-        <div className="col-span-1">
-          <ProgressNextAction
-            nextCourse={viewModel.nextCourse}
-            courseState={viewModel.courseState}
-          />
-        </div>
         <Card>
           <CardContent className="p-3 sm:p-4">
             <p className="text-xs font-medium text-muted-foreground">Course progress</p>

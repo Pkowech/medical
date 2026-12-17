@@ -46,7 +46,7 @@ function GoogleConsentContent() {
     try {
       const result = await signIn('google-consent', {
         acceptTerms: 'true',
-        callbackUrl: '/finish-setup',
+        callbackUrl: '/onboarding',
         redirect: false,
       });
       if (result?.error) {
@@ -56,7 +56,7 @@ function GoogleConsentContent() {
             : 'Could not complete Google sign-up. Please try again.',
         );
       }
-      window.location.assign(result?.url ?? '/finish-setup');
+      window.location.assign(result?.url ?? '/onboarding');
     } catch (submitError) {
       setError(
         submitError instanceof Error

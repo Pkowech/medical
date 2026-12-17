@@ -40,7 +40,7 @@ export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
             type="button"
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="mr-1 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-secondary lg:hidden"
-            aria-label="Open navigation sidebar"
+            aria-label={sidebarOpen ? 'Close more navigation' : 'Open more navigation'}
             aria-expanded={sidebarOpen}
             aria-controls="app-sidebar"
           >

@@ -414,8 +414,15 @@ jobs:
           ready=""
           for i in 1 2 3 4 5; do
             if ready=$(curl --fail --silent --show-error "$ready_url") \
-              && echo "$ready" | jq -e '.status == "ready" and .dependencies.database == "ready"' >/dev/null; then
-              echo "Rust analytics database readiness confirmed"
+              && echo "$ready" | jq -e '
+                .status == "ready" and
+                .dependencies.database == "ready" and
+                .models.burn.invalid_active_models == 0 and
+                .models.linfa.artifact_status != "invalid" and
+                .models.linfa.artifact_status != "invalid_path" and
+                .models.linfa.artifact_status != "invalid_configuration"
+              ' >/dev/null; then
+              echo "Rust analytics database readiness and model integrity confirmed"
               break
             fi
             if [ "$i" -eq 5 ]; then
