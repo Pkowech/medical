@@ -44,15 +44,30 @@ class AnalyticsServiceStub(object):
                 request_serializer=analytics__pb2.PredictPerformanceRequest.SerializeToString,
                 response_deserializer=analytics__pb2.PredictPerformanceResponse.FromString,
                 _registered_method=True)
+        self.AnalyzeQuestionDifficulty = channel.unary_unary(
+                '/analytics.AnalyticsService/AnalyzeQuestionDifficulty',
+                request_serializer=analytics__pb2.AnalyzeQuestionDifficultyRequest.SerializeToString,
+                response_deserializer=analytics__pb2.AnalyzeQuestionDifficultyResponse.FromString,
+                _registered_method=True)
         self.GetEngagementMetrics = channel.unary_unary(
                 '/analytics.AnalyticsService/GetEngagementMetrics',
                 request_serializer=analytics__pb2.GetEngagementMetricsRequest.SerializeToString,
                 response_deserializer=analytics__pb2.GetEngagementMetricsResponse.FromString,
                 _registered_method=True)
+        self.GetStudyPatterns = channel.unary_unary(
+                '/analytics.AnalyticsService/GetStudyPatterns',
+                request_serializer=analytics__pb2.GetStudyPatternsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetStudyPatternsResponse.FromString,
+                _registered_method=True)
         self.GetRecommendations = channel.unary_unary(
                 '/analytics.AnalyticsService/GetRecommendations',
                 request_serializer=analytics__pb2.GetRecommendationsRequest.SerializeToString,
                 response_deserializer=analytics__pb2.GetRecommendationsResponse.FromString,
+                _registered_method=True)
+        self.GetUnifiedRecommendations = channel.unary_unary(
+                '/analytics.AnalyticsService/GetUnifiedRecommendations',
+                request_serializer=analytics__pb2.UnifiedRecommendationsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.UnifiedRecommendationsResponse.FromString,
                 _registered_method=True)
         self.UpdateAttemptMetrics = channel.unary_unary(
                 '/analytics.AnalyticsService/UpdateAttemptMetrics',
@@ -89,10 +104,30 @@ class AnalyticsServiceStub(object):
                 request_serializer=analytics__pb2.GetCourseStatisticsRequest.SerializeToString,
                 response_deserializer=analytics__pb2.CourseStatsResultResponse.FromString,
                 _registered_method=True)
+        self.GetCourseAnalytics = channel.unary_unary(
+                '/analytics.AnalyticsService/GetCourseAnalytics',
+                request_serializer=analytics__pb2.GetCourseAnalyticsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.CourseAnalyticsResponse.FromString,
+                _registered_method=True)
         self.GetLearningPathStatistics = channel.unary_unary(
                 '/analytics.AnalyticsService/GetLearningPathStatistics',
                 request_serializer=analytics__pb2.GetLearningPathStatisticsRequest.SerializeToString,
                 response_deserializer=analytics__pb2.LearningPathStatsResultResponse.FromString,
+                _registered_method=True)
+        self.GetSystemAnalytics = channel.unary_unary(
+                '/analytics.AnalyticsService/GetSystemAnalytics',
+                request_serializer=analytics__pb2.GetSystemAnalyticsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetSystemAnalyticsResponse.FromString,
+                _registered_method=True)
+        self.GetProgressRecordsForPeriod = channel.unary_unary(
+                '/analytics.AnalyticsService/GetProgressRecordsForPeriod',
+                request_serializer=analytics__pb2.ProgressRecordsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.ProgressRecordsResponse.FromString,
+                _registered_method=True)
+        self.ProcessAnalyticsForUsers = channel.unary_unary(
+                '/analytics.AnalyticsService/ProcessAnalyticsForUsers',
+                request_serializer=analytics__pb2.ProcessAnalyticsForUsersRequest.SerializeToString,
+                response_deserializer=analytics__pb2.ProcessAnalyticsForUsersResponse.FromString,
                 _registered_method=True)
         self.GetDetailedLearningAnalytics = channel.unary_unary(
                 '/analytics.AnalyticsService/GetDetailedLearningAnalytics',
@@ -154,6 +189,46 @@ class AnalyticsServiceStub(object):
                 request_serializer=analytics__pb2.QuizAttemptHistoryRequest.SerializeToString,
                 response_deserializer=analytics__pb2.QuizAttemptHistoryResponse.FromString,
                 _registered_method=True)
+        self.GetAssessmentPerformanceAnalytics = channel.unary_unary(
+                '/analytics.AnalyticsService/GetAssessmentPerformanceAnalytics',
+                request_serializer=analytics__pb2.AssessmentPerformanceAnalyticsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.AssessmentPerformanceAnalyticsResponse.FromString,
+                _registered_method=True)
+        self.GetExamPaperAnalytics = channel.unary_unary(
+                '/analytics.AnalyticsService/GetExamPaperAnalytics',
+                request_serializer=analytics__pb2.GetExamPaperAnalyticsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetExamPaperAnalyticsResponse.FromString,
+                _registered_method=True)
+        self.GetTopicQuizProgress = channel.unary_unary(
+                '/analytics.AnalyticsService/GetTopicQuizProgress',
+                request_serializer=analytics__pb2.GetTopicQuizProgressRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetTopicQuizProgressResponse.FromString,
+                _registered_method=True)
+        self.SelectPersonalizedUnitQuizQuestions = channel.unary_unary(
+                '/analytics.AnalyticsService/SelectPersonalizedUnitQuizQuestions',
+                request_serializer=analytics__pb2.SelectPersonalizedUnitQuizQuestionsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.SelectPersonalizedUnitQuizQuestionsResponse.FromString,
+                _registered_method=True)
+        self.GetMaterialStats = channel.unary_unary(
+                '/analytics.AnalyticsService/GetMaterialStats',
+                request_serializer=analytics__pb2.GetMaterialStatsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetMaterialStatsResponse.FromString,
+                _registered_method=True)
+        self.GetWeakTopicScores = channel.unary_unary(
+                '/analytics.AnalyticsService/GetWeakTopicScores',
+                request_serializer=analytics__pb2.GetWeakTopicScoresRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetWeakTopicScoresResponse.FromString,
+                _registered_method=True)
+        self.GetPeerComparison = channel.unary_unary(
+                '/analytics.AnalyticsService/GetPeerComparison',
+                request_serializer=analytics__pb2.GetPeerComparisonRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetPeerComparisonResponse.FromString,
+                _registered_method=True)
+        self.GetUserCourseStats = channel.unary_unary(
+                '/analytics.AnalyticsService/GetUserCourseStats',
+                request_serializer=analytics__pb2.GetUserCourseStatsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetUserCourseStatsResponse.FromString,
+                _registered_method=True)
         self.GetRelatedResources = channel.unary_unary(
                 '/analytics.AnalyticsService/GetRelatedResources',
                 request_serializer=analytics__pb2.RelatedResourcesRequest.SerializeToString,
@@ -184,6 +259,21 @@ class AnalyticsServiceStub(object):
                 request_serializer=analytics__pb2.GetFocusRecommendationsRequest.SerializeToString,
                 response_deserializer=analytics__pb2.GetFocusRecommendationsResponse.FromString,
                 _registered_method=True)
+        self.GetDueCards = channel.unary_unary(
+                '/analytics.AnalyticsService/GetDueCards',
+                request_serializer=analytics__pb2.GetDueCardsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetDueCardsResponse.FromString,
+                _registered_method=True)
+        self.GetSpacedRepetitionStats = channel.unary_unary(
+                '/analytics.AnalyticsService/GetSpacedRepetitionStats',
+                request_serializer=analytics__pb2.GetSpacedRepetitionStatsRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetSpacedRepetitionStatsResponse.FromString,
+                _registered_method=True)
+        self.GetFocusCorrelation = channel.unary_unary(
+                '/analytics.AnalyticsService/GetFocusCorrelation',
+                request_serializer=analytics__pb2.GetFocusCorrelationRequest.SerializeToString,
+                response_deserializer=analytics__pb2.GetFocusCorrelationResponse.FromString,
+                _registered_method=True)
 
 
 class AnalyticsServiceServicer(object):
@@ -201,13 +291,31 @@ class AnalyticsServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def AnalyzeQuestionDifficulty(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetEngagementMetrics(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetStudyPatterns(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetRecommendations(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetUnifiedRecommendations(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -255,7 +363,31 @@ class AnalyticsServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetCourseAnalytics(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetLearningPathStatistics(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSystemAnalytics(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetProgressRecordsForPeriod(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ProcessAnalyticsForUsers(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -333,6 +465,54 @@ class AnalyticsServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetAssessmentPerformanceAnalytics(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetExamPaperAnalytics(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetTopicQuizProgress(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SelectPersonalizedUnitQuizQuestions(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetMaterialStats(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetWeakTopicScores(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetPeerComparison(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetUserCourseStats(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetRelatedResources(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -369,6 +549,24 @@ class AnalyticsServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetDueCards(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSpacedRepetitionStats(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetFocusCorrelation(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AnalyticsServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -382,15 +580,30 @@ def add_AnalyticsServiceServicer_to_server(servicer, server):
                     request_deserializer=analytics__pb2.PredictPerformanceRequest.FromString,
                     response_serializer=analytics__pb2.PredictPerformanceResponse.SerializeToString,
             ),
+            'AnalyzeQuestionDifficulty': grpc.unary_unary_rpc_method_handler(
+                    servicer.AnalyzeQuestionDifficulty,
+                    request_deserializer=analytics__pb2.AnalyzeQuestionDifficultyRequest.FromString,
+                    response_serializer=analytics__pb2.AnalyzeQuestionDifficultyResponse.SerializeToString,
+            ),
             'GetEngagementMetrics': grpc.unary_unary_rpc_method_handler(
                     servicer.GetEngagementMetrics,
                     request_deserializer=analytics__pb2.GetEngagementMetricsRequest.FromString,
                     response_serializer=analytics__pb2.GetEngagementMetricsResponse.SerializeToString,
             ),
+            'GetStudyPatterns': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetStudyPatterns,
+                    request_deserializer=analytics__pb2.GetStudyPatternsRequest.FromString,
+                    response_serializer=analytics__pb2.GetStudyPatternsResponse.SerializeToString,
+            ),
             'GetRecommendations': grpc.unary_unary_rpc_method_handler(
                     servicer.GetRecommendations,
                     request_deserializer=analytics__pb2.GetRecommendationsRequest.FromString,
                     response_serializer=analytics__pb2.GetRecommendationsResponse.SerializeToString,
+            ),
+            'GetUnifiedRecommendations': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUnifiedRecommendations,
+                    request_deserializer=analytics__pb2.UnifiedRecommendationsRequest.FromString,
+                    response_serializer=analytics__pb2.UnifiedRecommendationsResponse.SerializeToString,
             ),
             'UpdateAttemptMetrics': grpc.unary_unary_rpc_method_handler(
                     servicer.UpdateAttemptMetrics,
@@ -427,10 +640,30 @@ def add_AnalyticsServiceServicer_to_server(servicer, server):
                     request_deserializer=analytics__pb2.GetCourseStatisticsRequest.FromString,
                     response_serializer=analytics__pb2.CourseStatsResultResponse.SerializeToString,
             ),
+            'GetCourseAnalytics': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCourseAnalytics,
+                    request_deserializer=analytics__pb2.GetCourseAnalyticsRequest.FromString,
+                    response_serializer=analytics__pb2.CourseAnalyticsResponse.SerializeToString,
+            ),
             'GetLearningPathStatistics': grpc.unary_unary_rpc_method_handler(
                     servicer.GetLearningPathStatistics,
                     request_deserializer=analytics__pb2.GetLearningPathStatisticsRequest.FromString,
                     response_serializer=analytics__pb2.LearningPathStatsResultResponse.SerializeToString,
+            ),
+            'GetSystemAnalytics': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSystemAnalytics,
+                    request_deserializer=analytics__pb2.GetSystemAnalyticsRequest.FromString,
+                    response_serializer=analytics__pb2.GetSystemAnalyticsResponse.SerializeToString,
+            ),
+            'GetProgressRecordsForPeriod': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetProgressRecordsForPeriod,
+                    request_deserializer=analytics__pb2.ProgressRecordsRequest.FromString,
+                    response_serializer=analytics__pb2.ProgressRecordsResponse.SerializeToString,
+            ),
+            'ProcessAnalyticsForUsers': grpc.unary_unary_rpc_method_handler(
+                    servicer.ProcessAnalyticsForUsers,
+                    request_deserializer=analytics__pb2.ProcessAnalyticsForUsersRequest.FromString,
+                    response_serializer=analytics__pb2.ProcessAnalyticsForUsersResponse.SerializeToString,
             ),
             'GetDetailedLearningAnalytics': grpc.unary_unary_rpc_method_handler(
                     servicer.GetDetailedLearningAnalytics,
@@ -492,6 +725,46 @@ def add_AnalyticsServiceServicer_to_server(servicer, server):
                     request_deserializer=analytics__pb2.QuizAttemptHistoryRequest.FromString,
                     response_serializer=analytics__pb2.QuizAttemptHistoryResponse.SerializeToString,
             ),
+            'GetAssessmentPerformanceAnalytics': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetAssessmentPerformanceAnalytics,
+                    request_deserializer=analytics__pb2.AssessmentPerformanceAnalyticsRequest.FromString,
+                    response_serializer=analytics__pb2.AssessmentPerformanceAnalyticsResponse.SerializeToString,
+            ),
+            'GetExamPaperAnalytics': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetExamPaperAnalytics,
+                    request_deserializer=analytics__pb2.GetExamPaperAnalyticsRequest.FromString,
+                    response_serializer=analytics__pb2.GetExamPaperAnalyticsResponse.SerializeToString,
+            ),
+            'GetTopicQuizProgress': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetTopicQuizProgress,
+                    request_deserializer=analytics__pb2.GetTopicQuizProgressRequest.FromString,
+                    response_serializer=analytics__pb2.GetTopicQuizProgressResponse.SerializeToString,
+            ),
+            'SelectPersonalizedUnitQuizQuestions': grpc.unary_unary_rpc_method_handler(
+                    servicer.SelectPersonalizedUnitQuizQuestions,
+                    request_deserializer=analytics__pb2.SelectPersonalizedUnitQuizQuestionsRequest.FromString,
+                    response_serializer=analytics__pb2.SelectPersonalizedUnitQuizQuestionsResponse.SerializeToString,
+            ),
+            'GetMaterialStats': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetMaterialStats,
+                    request_deserializer=analytics__pb2.GetMaterialStatsRequest.FromString,
+                    response_serializer=analytics__pb2.GetMaterialStatsResponse.SerializeToString,
+            ),
+            'GetWeakTopicScores': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetWeakTopicScores,
+                    request_deserializer=analytics__pb2.GetWeakTopicScoresRequest.FromString,
+                    response_serializer=analytics__pb2.GetWeakTopicScoresResponse.SerializeToString,
+            ),
+            'GetPeerComparison': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetPeerComparison,
+                    request_deserializer=analytics__pb2.GetPeerComparisonRequest.FromString,
+                    response_serializer=analytics__pb2.GetPeerComparisonResponse.SerializeToString,
+            ),
+            'GetUserCourseStats': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetUserCourseStats,
+                    request_deserializer=analytics__pb2.GetUserCourseStatsRequest.FromString,
+                    response_serializer=analytics__pb2.GetUserCourseStatsResponse.SerializeToString,
+            ),
             'GetRelatedResources': grpc.unary_unary_rpc_method_handler(
                     servicer.GetRelatedResources,
                     request_deserializer=analytics__pb2.RelatedResourcesRequest.FromString,
@@ -521,6 +794,21 @@ def add_AnalyticsServiceServicer_to_server(servicer, server):
                     servicer.GetFocusRecommendations,
                     request_deserializer=analytics__pb2.GetFocusRecommendationsRequest.FromString,
                     response_serializer=analytics__pb2.GetFocusRecommendationsResponse.SerializeToString,
+            ),
+            'GetDueCards': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDueCards,
+                    request_deserializer=analytics__pb2.GetDueCardsRequest.FromString,
+                    response_serializer=analytics__pb2.GetDueCardsResponse.SerializeToString,
+            ),
+            'GetSpacedRepetitionStats': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSpacedRepetitionStats,
+                    request_deserializer=analytics__pb2.GetSpacedRepetitionStatsRequest.FromString,
+                    response_serializer=analytics__pb2.GetSpacedRepetitionStatsResponse.SerializeToString,
+            ),
+            'GetFocusCorrelation': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetFocusCorrelation,
+                    request_deserializer=analytics__pb2.GetFocusCorrelationRequest.FromString,
+                    response_serializer=analytics__pb2.GetFocusCorrelationResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -588,6 +876,33 @@ class AnalyticsService(object):
             _registered_method=True)
 
     @staticmethod
+    def AnalyzeQuestionDifficulty(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/AnalyzeQuestionDifficulty',
+            analytics__pb2.AnalyzeQuestionDifficultyRequest.SerializeToString,
+            analytics__pb2.AnalyzeQuestionDifficultyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def GetEngagementMetrics(request,
             target,
             options=(),
@@ -615,6 +930,33 @@ class AnalyticsService(object):
             _registered_method=True)
 
     @staticmethod
+    def GetStudyPatterns(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetStudyPatterns',
+            analytics__pb2.GetStudyPatternsRequest.SerializeToString,
+            analytics__pb2.GetStudyPatternsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def GetRecommendations(request,
             target,
             options=(),
@@ -631,6 +973,33 @@ class AnalyticsService(object):
             '/analytics.AnalyticsService/GetRecommendations',
             analytics__pb2.GetRecommendationsRequest.SerializeToString,
             analytics__pb2.GetRecommendationsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetUnifiedRecommendations(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetUnifiedRecommendations',
+            analytics__pb2.UnifiedRecommendationsRequest.SerializeToString,
+            analytics__pb2.UnifiedRecommendationsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -831,6 +1200,33 @@ class AnalyticsService(object):
             _registered_method=True)
 
     @staticmethod
+    def GetCourseAnalytics(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetCourseAnalytics',
+            analytics__pb2.GetCourseAnalyticsRequest.SerializeToString,
+            analytics__pb2.CourseAnalyticsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def GetLearningPathStatistics(request,
             target,
             options=(),
@@ -847,6 +1243,87 @@ class AnalyticsService(object):
             '/analytics.AnalyticsService/GetLearningPathStatistics',
             analytics__pb2.GetLearningPathStatisticsRequest.SerializeToString,
             analytics__pb2.LearningPathStatsResultResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSystemAnalytics(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetSystemAnalytics',
+            analytics__pb2.GetSystemAnalyticsRequest.SerializeToString,
+            analytics__pb2.GetSystemAnalyticsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetProgressRecordsForPeriod(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetProgressRecordsForPeriod',
+            analytics__pb2.ProgressRecordsRequest.SerializeToString,
+            analytics__pb2.ProgressRecordsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ProcessAnalyticsForUsers(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/ProcessAnalyticsForUsers',
+            analytics__pb2.ProcessAnalyticsForUsersRequest.SerializeToString,
+            analytics__pb2.ProcessAnalyticsForUsersResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -1182,6 +1659,222 @@ class AnalyticsService(object):
             _registered_method=True)
 
     @staticmethod
+    def GetAssessmentPerformanceAnalytics(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetAssessmentPerformanceAnalytics',
+            analytics__pb2.AssessmentPerformanceAnalyticsRequest.SerializeToString,
+            analytics__pb2.AssessmentPerformanceAnalyticsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetExamPaperAnalytics(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetExamPaperAnalytics',
+            analytics__pb2.GetExamPaperAnalyticsRequest.SerializeToString,
+            analytics__pb2.GetExamPaperAnalyticsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetTopicQuizProgress(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetTopicQuizProgress',
+            analytics__pb2.GetTopicQuizProgressRequest.SerializeToString,
+            analytics__pb2.GetTopicQuizProgressResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SelectPersonalizedUnitQuizQuestions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/SelectPersonalizedUnitQuizQuestions',
+            analytics__pb2.SelectPersonalizedUnitQuizQuestionsRequest.SerializeToString,
+            analytics__pb2.SelectPersonalizedUnitQuizQuestionsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetMaterialStats(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetMaterialStats',
+            analytics__pb2.GetMaterialStatsRequest.SerializeToString,
+            analytics__pb2.GetMaterialStatsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetWeakTopicScores(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetWeakTopicScores',
+            analytics__pb2.GetWeakTopicScoresRequest.SerializeToString,
+            analytics__pb2.GetWeakTopicScoresResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetPeerComparison(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetPeerComparison',
+            analytics__pb2.GetPeerComparisonRequest.SerializeToString,
+            analytics__pb2.GetPeerComparisonResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetUserCourseStats(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetUserCourseStats',
+            analytics__pb2.GetUserCourseStatsRequest.SerializeToString,
+            analytics__pb2.GetUserCourseStatsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
     def GetRelatedResources(request,
             target,
             options=(),
@@ -1333,6 +2026,87 @@ class AnalyticsService(object):
             '/analytics.AnalyticsService/GetFocusRecommendations',
             analytics__pb2.GetFocusRecommendationsRequest.SerializeToString,
             analytics__pb2.GetFocusRecommendationsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDueCards(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetDueCards',
+            analytics__pb2.GetDueCardsRequest.SerializeToString,
+            analytics__pb2.GetDueCardsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSpacedRepetitionStats(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetSpacedRepetitionStats',
+            analytics__pb2.GetSpacedRepetitionStatsRequest.SerializeToString,
+            analytics__pb2.GetSpacedRepetitionStatsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetFocusCorrelation(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/analytics.AnalyticsService/GetFocusCorrelation',
+            analytics__pb2.GetFocusCorrelationRequest.SerializeToString,
+            analytics__pb2.GetFocusCorrelationResponse.FromString,
             options,
             channel_credentials,
             insecure,

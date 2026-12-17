@@ -184,6 +184,11 @@ export const validationSchema = Joi.object({
   }),
   RUST_HTTP_TIMEOUT_MS: Joi.number().min(1000).default(5000),
   RUST_HTTP_RETRIES: Joi.number().min(0).max(10).default(2),
+  RUST_GRPC_MAX_CALL_MS: Joi.number()
+    .integer()
+    .min(100)
+    .max(120000)
+    .default(30000),
   RUST_GRPC_TIMEOUT_MS: Joi.number().min(1000).default(5000),
   RUST_GRPC_RETRIES: Joi.number().min(0).max(10).default(2),
   ANALYTICS_TIMEOUT: Joi.number().min(1000).default(5000),

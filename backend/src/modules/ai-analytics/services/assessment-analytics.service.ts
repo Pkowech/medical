@@ -1125,6 +1125,10 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     );
   }
 
+  private async callGrpcOnce<T>(obs: Observable<T>): Promise<T> {
+    return firstValueFrom(obs.pipe(timeout(this.grpcTimeoutMs)));
+  }
+
   /**
    * Predict performance for a user on a specific skill/assessment
    * Uses gRPC for fast prediction
@@ -1298,14 +1302,20 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     isCorrect: boolean,
     eventId?: string,
   ): Promise<void> {
-    await this.callGrpc(
-      this.analyticsServiceGrpc.updateBkt({
-        userId,
-        skillId,
-        isCorrect,
-        eventId: eventId ?? '',
-      }),
-    );
+    const stableEventId = eventId?.trim();
+    const request = this.analyticsServiceGrpc.updateBkt({
+      userId,
+      skillId,
+      isCorrect,
+      eventId: stableEventId ?? '',
+    });
+    // A timeout can happen after Rust committed the state. Retry only when the
+    // caller supplied a stable event ID, which Rust uses to deduplicate BKT updates.
+    if (stableEventId) {
+      await this.callGrpc(request);
+    } else {
+      await this.callGrpcOnce(request);
+    }
     const cacheKey = ANALYTICS_CACHE_CONFIG.ASSESSMENT.PREDICTIONS(
       userId,
       skillId,

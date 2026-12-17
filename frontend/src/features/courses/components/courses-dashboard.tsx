@@ -101,18 +101,6 @@ export const CoursesDashboard = () => {
     meta: { persist: Boolean(user?.id) },
   });
   const {
-    data: courseStats,
-    isLoading: courseStatsLoading,
-    isError: courseStatsError,
-    refetch: refetchCourseStats,
-  } = useQuery({
-    queryKey: ['course-overview-stats', user?.id],
-    queryFn: () => courseService.getCourseStats(),
-    enabled: Boolean(user?.id),
-    staleTime: 5 * 60 * 1000,
-    meta: { persist: Boolean(user?.id) },
-  });
-  const {
     data: courseCategories = [],
     isLoading: categoriesLoading,
     isError: categoriesError,
@@ -319,7 +307,6 @@ export const CoursesDashboard = () => {
         queryClient.invalidateQueries({ queryKey: ['courses'] }),
         queryClient.invalidateQueries({ queryKey: ['active-units'] }),
         queryClient.invalidateQueries({ queryKey: ['course-progress-dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['course-overview-stats'] }),
       ]);
       toast.success(`You are unenrolled from ${courseName}. Your progress was kept.`);
       setCourseToUnenroll(null);
@@ -417,43 +404,6 @@ export const CoursesDashboard = () => {
             )}
           </div>
         </div>
-
-        {user && (
-          <section aria-label="Course overview" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Your learning snapshot</h2>
-              <p className="text-xs text-muted-foreground">A quick view of your current study progress.</p>
-            </div>
-            {courseStatsError ? (
-              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
-                Course overview statistics could not be loaded.{' '}
-                <button type="button" className="font-semibold underline" onClick={() => void refetchCourseStats()}>
-                  Retry
-                </button>
-              </p>
-            ) : (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2 sm:gap-3">
-                {[
-                  { label: 'Active courses', value: courseStats?.inProgress },
-                  { label: 'Completed', value: courseStats?.completed },
-                  { label: 'Study hours', value: courseStats?.hoursSpent },
-                  { label: 'Average score', value: courseStats?.avgScore, suffix: '%' },
-                ].map(({ label, value, suffix }) => (
-                  <div key={label} className="min-w-0 rounded-xl border border-border bg-background/70 px-3 py-3 sm:px-4">
-                    <p className="text-xs font-medium text-muted-foreground">{label}</p>
-                    <p className="mt-1 text-xl font-semibold text-foreground" aria-busy={courseStatsLoading}>
-                      {courseStatsLoading
-                        ? '—'
-                        : typeof value === 'number'
-                          ? `${value}${suffix ?? ''}`
-                          : '—'}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
 
         {/* Content Grid */}
         {coursesError ? (

@@ -103,11 +103,6 @@ export const pageMetadata: RouteMetadata[] = [
     description: 'Request a new verification email for your MedTrack Hub account.',
   },
   {
-    path: '/finish-setup',
-    title: 'Complete Your Profile',
-    description: 'Finish setting up your MedTrack Hub account profile.',
-  },
-  {
     path: '/google-consent',
     title: 'Google Account Consent',
     description: 'Review Google account access before continuing to MedTrack Hub.',
@@ -126,11 +121,6 @@ export const pageMetadata: RouteMetadata[] = [
     path: '/dashboard',
     title: 'Dashboard',
     description: 'View your learning activity, goals, and next steps.',
-  },
-  {
-    path: '/analytics',
-    title: 'Learning Analytics',
-    description: 'Review learning activity, outcomes, and progress analytics.',
   },
   {
     path: '/assessment',
@@ -189,8 +179,8 @@ export const pageMetadata: RouteMetadata[] = [
   },
   {
     path: '/gamification',
-    title: 'Gamification',
-    description: 'View your learning achievements, points, and activity.',
+    title: 'Achievements',
+    description: 'Review earned milestones and your achievement progress.',
   },
   {
     path: '/instructor',
@@ -226,11 +216,6 @@ export const pageMetadata: RouteMetadata[] = [
     path: '/profile',
     title: 'Profile',
     description: 'View your account profile and learning information.',
-  },
-  {
-    path: '/profile/achievements',
-    title: 'Achievements',
-    description: 'Review milestones and achievements from your learning.',
   },
   {
     path: '/profile/edit',
@@ -271,11 +256,6 @@ export const pageMetadata: RouteMetadata[] = [
     path: '/search',
     title: 'Search',
     description: 'Search courses, learning materials, and community content.',
-  },
-  {
-    path: '/security',
-    title: 'Account Security',
-    description: 'Review and manage security settings for your account.',
   },
   {
     path: '/settings',

@@ -209,7 +209,7 @@ export default function OnboardingPage() {
   }, [router, user, statusRetryCount]);
 
   const handleSkip = () => {
-    toast.info('You can update your healthcare profile anytime from Profile Settings.');
+    toast.info('You can add or update your learning profile anytime from Profile.');
     router.push('/dashboard');
   };
 
@@ -352,9 +352,12 @@ export default function OnboardingPage() {
           <div className="w-20 h-20 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center mb-6">
             <CheckCircle2 className="h-10 w-10 text-blue-600 dark:text-blue-400" />
           </div>
-          <h1 className="text-3xl font-bold mb-3 text-foreground text-center">Welcome to MedTrack Hub!</h1>
-          <p className="text-muted-foreground mb-6 text-center leading-relaxed">
-            Personalize your clinical and academic journey. Tell us your healthcare discipline and level to calibrate your courses, peer comparisons, and recommendations.
+          <h1 className="text-3xl font-bold mb-3 text-foreground text-center">Set up your learning profile</h1>
+          <p className="text-muted-foreground mb-3 text-center leading-relaxed">
+            Share your healthcare discipline, current stage, and study preferences so we can tailor course and learning path recommendations to you.
+          </p>
+          <p className="text-sm text-muted-foreground mb-6 text-center leading-relaxed">
+            This is optional. You can skip it now and add or update these details anytime from Profile.
           </p>
           <div className="w-full space-y-3">
             <Button
@@ -362,7 +365,7 @@ export default function OnboardingPage() {
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-6 rounded-xl transition-all shadow-lg shadow-blue-500/20"
               onClick={nextStep}
             >
-              Start Personalization
+              Personalize My Learning
             </Button>
             <Button
               type="button"

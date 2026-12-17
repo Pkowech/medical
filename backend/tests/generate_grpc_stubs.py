@@ -17,7 +17,7 @@ def generate_stubs():
     
     # Determine paths
     script_dir = Path(__file__).parent
-    protos_dir = script_dir.parent / "protos"
+    protos_dir = script_dir.parent.parent / "protos"
     tests_dir = script_dir
     
     if not protos_dir.exists():
@@ -61,7 +61,7 @@ def generate_stubs():
             print("STDERR:")
             print(result.stderr)
         
-        print("\n✓ Successfully generated gRPC stubs!")
+        print("\nSuccessfully generated gRPC stubs!")
         
         # List generated files
         generated_files = list(tests_dir.glob("*_pb2*.py"))

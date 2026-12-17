@@ -34,7 +34,6 @@ const protectedRoutes: Record<string, string> = {
   '/admin/roles': 'manage_roles',
   '/admin/assessment/quizzes': 'create_content',
   '/admin/audit-logs': 'view_audit_logs',
-  '/analytics': 'view_analytics',
   '/study-groups': 'join_study_groups',
   '/study-groups/manage': 'manage_study_groups',
   '/assessments': 'take_assessments',

@@ -99,12 +99,12 @@ export const ProgressDashboard = () => {
       )}
       <section
         aria-label="Progress at a glance"
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3"
+        className="grid grid-cols-2 gap-2 sm:gap-3"
       >
         <Card>
-          <CardContent className="p-3 sm:p-4">
+          <CardContent className="min-w-0 p-3 sm:p-4">
             <p className="text-xs font-medium text-muted-foreground">Course progress</p>
-            <p className="mt-1 text-xl font-semibold leading-tight text-foreground">
+            <p className="mt-1 break-words text-lg font-semibold leading-tight text-foreground sm:text-xl">
               {viewModel.courseProgressValue}
             </p>
             <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
@@ -113,9 +113,9 @@ export const ProgressDashboard = () => {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-3 sm:p-4">
+          <CardContent className="min-w-0 p-3 sm:p-4">
             <p className="text-xs font-medium text-muted-foreground">Assessment average</p>
-            <p className="mt-1 text-xl font-semibold leading-tight text-foreground">
+            <p className="mt-1 break-words text-lg font-semibold leading-tight text-foreground sm:text-xl">
               {progressData?.sectionStates?.assessmentTrends === 'unavailable'
                 ? 'Unavailable'
                 : viewModel.assessmentAverage === null

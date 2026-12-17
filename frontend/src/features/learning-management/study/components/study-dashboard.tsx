@@ -94,8 +94,8 @@ export const StudyDashboard: React.FC = () => {
     .sort((left: ScheduleEvent, right: ScheduleEvent) => left.date.getTime() - right.date.getTime())
     .slice(0, 3);
   return (
-    <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 bg-background/50 dark:bg-card/50 sm:space-y-6">
-      <section aria-labelledby="study-planner-actions" className="space-y-3">
+    <div className="mx-auto flex w-full max-w-screen-2xl min-w-0 flex-col gap-4 bg-background/50 dark:bg-card/50 sm:gap-6">
+      <section aria-labelledby="study-planner-actions" className="order-1 space-y-3">
         <div>
           <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
             Plan your studies
@@ -104,7 +104,7 @@ export const StudyDashboard: React.FC = () => {
             Schedule focused sessions, keep goals on track, and organize your resources.
           </p>
         </div>
-        <nav aria-label="Study planner tools" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 sm:gap-3">
+        <nav aria-label="Study planner tools" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {[
             {
               href: '/study-planner/schedule',
@@ -138,7 +138,7 @@ export const StudyDashboard: React.FC = () => {
             <Link
               key={href}
               href={href}
-              className="group flex min-h-32 min-w-0 flex-col rounded-xl border border-border bg-card/80 p-3 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card sm:min-h-40 sm:p-4"
+              className="group flex min-h-28 min-w-0 flex-col rounded-xl border border-border bg-card/80 p-3 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card sm:min-h-40 sm:p-4"
             >
               <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
                 <Icon aria-hidden="true" className="h-5 w-5" />
@@ -158,7 +158,7 @@ export const StudyDashboard: React.FC = () => {
       </section>
 
       {scheduleAnalytics && (
-        <section aria-label="Schedule analytics" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2.5 sm:gap-3">
+        <section aria-label="Schedule analytics" className="order-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
             ['Completion', `${scheduleAnalytics.completionRate}%`],
             ['Missed', String(scheduleAnalytics.missedSessions)],
@@ -170,14 +170,15 @@ export const StudyDashboard: React.FC = () => {
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
               <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
+              <p className="mt-1 break-words text-base font-semibold text-foreground sm:text-lg">{value}</p>
             </div>
           ))}
         </section>
+      )}
 
       <section
         aria-labelledby="today-learning"
-        className="space-y-3 rounded-xl border border-border bg-card/80 p-4"
+        className="order-2 space-y-3 rounded-xl border border-border bg-card/80 p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -233,9 +234,6 @@ export const StudyDashboard: React.FC = () => {
           </p>
         )}
       </section>
-
-
-      )}
 
       {/* AI-Generated Practice Quizzes */}
       {autoQuizzesError && (

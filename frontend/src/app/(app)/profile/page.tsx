@@ -318,7 +318,7 @@ export default function ProfilePage() {
             <p className="text-sm text-muted-foreground dark:text-muted-foreground mb-6">
               View your earned achievements, badges, and milestones progress.
             </p>
-            <Button variant="outline" className="w-full" onClick={() => router.push('/profile/achievements')}>View Achievements</Button>
+            <Button variant="outline" className="w-full" onClick={() => router.push('/gamification')}>View Achievements</Button>
           </CardContent>
         </Card>
 

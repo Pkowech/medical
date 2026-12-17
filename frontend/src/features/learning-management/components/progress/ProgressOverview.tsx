@@ -66,7 +66,7 @@ export default function ProgressOverview({
                   ? `${progressData.achievements.length} earned milestone${progressData.achievements.length === 1 ? '' : 's'} recorded.`
                   : 'No earned milestones are recorded.'}
             </p>
-            <Link className="text-sm font-medium underline" href="/profile/achievements">
+            <Link className="text-sm font-medium underline" href="/gamification">
               View milestones
             </Link>
           </CardContent>

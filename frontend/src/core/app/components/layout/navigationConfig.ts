@@ -85,12 +85,6 @@ const navigationConfig: NavigationItem[] = [
         href: '/rewards',
         icon: Trophy,
       },
-      {
-        id: 'profile-achievements',
-        label: 'Milestones',
-        href: '/profile/achievements',
-        icon: Target,
-      },
     ],
   },
   {

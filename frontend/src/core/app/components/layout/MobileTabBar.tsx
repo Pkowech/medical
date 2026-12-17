@@ -61,8 +61,7 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
                 )) ||
               (href === '/admin/analytics' && pathname === '/admin/performance')
             : pathname === href ||
-              (href !== '/dashboard' && pathname.startsWith(`${href}/`)) ||
-              (href === '/progress' && pathname === '/analytics');
+              (href !== '/dashboard' && pathname.startsWith(`${href}/`));
           const Icon = item.icon;
 
           return (
