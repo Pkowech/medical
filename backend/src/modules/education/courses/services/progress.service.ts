@@ -581,6 +581,22 @@ export class ProgressService {
           topicId || materialId
             ? await tx.progress.findFirst({ where: canonicalProgressWhere })
             : null;
+        if (
+          topicId &&
+          (status === ProgressStatus.completed || progressValue >= 100)
+        ) {
+          const quizScores = existingProgress?.quizScores;
+          const masteryUnlocked =
+            quizScores !== null &&
+            typeof quizScores === 'object' &&
+            !Array.isArray(quizScores) &&
+            quizScores.masteryUnlocked === true;
+          if (!masteryUnlocked) {
+            throw new ForbiddenException(
+              'A topic can only be completed by passing its assessment.',
+            );
+          }
+        }
         const currentRevision = existingProgress?.revision ?? 0;
         if (
           expectedRevision !== undefined &&

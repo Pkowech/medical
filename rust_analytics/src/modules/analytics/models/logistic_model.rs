@@ -483,7 +483,7 @@ mod tests {
         let mut mismatched = artifact;
         mismatched.feature_names.swap(0, 1);
         assert!(super::predict_with_artifact(vec![0.0; 8], &mismatched).is_err());
-        std::fs::remove_file(path).expect("remove test artifact");
+        std::fs::remove_file(&path).expect("remove test artifact");
         std::fs::remove_file(path.with_extension("json")).expect("remove test sidecar");
     }
 

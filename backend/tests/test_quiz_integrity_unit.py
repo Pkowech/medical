@@ -82,6 +82,8 @@ const tx = {
 const service = Object.create(QuizAttemptService.prototype);
 service.quizService = {
   getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => true,
+  isQuizAvailable: () => true,
 };
 service.prisma = {
   quizAttempt: {
@@ -225,10 +227,10 @@ def test_attempted_quizzes_cannot_be_edited_or_deleted():
         r"""
 const assert = require('node:assert/strict');
 const { ConflictException } = require('@nestjs/common');
-const { QuizAttemptService } =
-  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
+const { QuizManagementService } =
+  require('./src/modules/education/assessment/services/quiz-management.service.ts');
 
-const service = Object.create(QuizAttemptService.prototype);
+const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
   quiz: {
     findUnique: async () => ({ id: 'quiz-1', createdBy: 'instructor-1' }),
@@ -241,6 +243,8 @@ service.prisma = {
     quizAttempt: { count: async () => 1 },
   }),
 };
+service.assessmentCacheService = { invalidateAssessmentCaches: async () => undefined };
+service.searchSync = { syncEntity: async () => undefined };
 
 (async () => {
   await assert.rejects(
@@ -499,6 +503,11 @@ const quiz = {
 let responseRecord;
 const txAttempt = { ...storedAttempt };
 const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => true,
+  isQuizAvailable: () => true,
+};
 service.prisma = {
   quizAttempt: {
     findUnique: async () => storedAttempt,
@@ -559,11 +568,12 @@ def test_assessment_questions_are_not_available_outside_the_window():
         r"""
 const assert = require('node:assert/strict');
 const { NotFoundException } = require('@nestjs/common');
-const { QuizAttemptService } =
-  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
+const { QuizService } =
+  require('./src/modules/education/assessment/services/quiz.service.ts');
 
 let query;
-const service = Object.create(QuizAttemptService.prototype);
+const service = Object.create(QuizService.prototype);
+service.getPublicQuestionWhere = () => ({});
 service.prisma = {
   quiz: {
     findFirst: async args => {
@@ -600,13 +610,14 @@ def test_active_attempt_can_resume_after_quiz_availability_window_closes():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizAttemptService } =
-  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
+const { QuizService } =
+  require('./src/modules/education/assessment/services/quiz.service.ts');
 
 const question = { id: 'question-1', options: [] };
-const service = Object.create(QuizAttemptService.prototype);
+const service = Object.create(QuizService.prototype);
 service.assertPublishedUnit = async () => undefined;
 service.toPublicQuizQuestion = value => value;
+service.getPublicQuestionWhere = () => ({});
 service.prisma = {
   quizAttempt: {
     findFirst: async () => ({ quizId: 'quiz-1' }),
@@ -666,6 +677,11 @@ const quiz = {
 };
 const attempts = [];
 const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => true,
+  isQuizAvailable: () => true,
+};
 service.prisma = {
   quizAttempt: {
     findUnique: async () => null,
@@ -713,10 +729,16 @@ def test_topic_progress_withholds_scores_for_hidden_results():
     run_typescript(
         r"""
 const assert = require('node:assert/strict');
-const { QuizAttemptService } =
-  require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
+const { TopicQuizService } =
+  require('./src/modules/education/assessment/services/topic-quiz.service.ts');
 
-const service = Object.create(QuizAttemptService.prototype);
+const service = Object.create(TopicQuizService.prototype);
+service.analyticsService = {
+  getTopicQuizProgress: async () => ({
+    resultsAvailable: false,
+    latestScore: null,
+  }),
+};
 service.prisma = {
   topic: { findUnique: async () => ({ id: 'topic-1' }) },
   quizAttempt: {

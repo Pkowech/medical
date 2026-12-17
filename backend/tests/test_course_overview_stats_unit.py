@@ -61,7 +61,7 @@ service.logger = { log: () => {}, error: () => {} };
     userId: 'student-1',
     isValid: true,
     endTime: { not: null },
-    duration: { not: null },
+    duration: { gte: 0 },
   });
   assert.deepEqual(scoreQuery.where, {
     userId: 'student-1',

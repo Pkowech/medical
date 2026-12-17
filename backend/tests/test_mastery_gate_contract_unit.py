@@ -74,7 +74,7 @@ service.getQuestionsByTopic = async () => [
   { id: 'question-2' },
 ];
 service.logger = { error: () => undefined, warn: () => undefined, log: () => undefined };
-service.getPublicQuestionWhere = () => ({});
+service.quizService = { getPublicQuestionWhere: () => ({}) };
 service.ensureTopicPracticeQuiz = async () => ({
   id: 'quiz-1',
   showResults: true,

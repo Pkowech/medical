@@ -18,6 +18,7 @@ const question = {
   options: [{ id: 'option-1', text: 'Option', order: 0 }],
 };
 const service = Object.create(TopicQuizService.prototype);
+service.quizService = { getPublicQuestionWhere: () => ({}) };
 service.getVisibleTopic = async () => ({
   id: topicId,
   name: 'Topic',
@@ -39,9 +40,17 @@ const tx = {
       return { id: data.id, startedAt: data.startedAt };
     },
   },
+  question: {
+    findMany: async () => [{
+      id: question.id,
+      options: [{ id: 'option-1', text: 'Option', isCorrect: true }],
+    }],
+  },
+  quizAttemptQuestionSnapshot: { create: async () => undefined },
 };
 service.prisma = {
   quizAttempt: { findUnique: async () => null },
+  question: { findMany: async () => [] },
   $transaction: async callback => callback(tx),
 };
 

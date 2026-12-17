@@ -156,6 +156,8 @@ service.logger = { warn: () => undefined };
     percentage: 25,
     completedUnits: 0,
     totalUnits: 2,
+    completedTopics: 0,
+    totalTopics: 0,
   });
 })().catch(error => {
   console.error(error);
@@ -204,6 +206,11 @@ service.prisma = {
       };
     },
   },
+  $transaction: async callback => callback({
+    applicationOutboxEvent: {
+      upsert: async input => { events.push(input); },
+    },
+  }),
 };
 service.redisService = { set: async () => undefined, del: async () => undefined };
 service.eventEmitter = { emit: (...args) => events.push(args) };
@@ -217,9 +224,9 @@ service.logger = { log: () => undefined, error: () => undefined };
   assert.equal(upsertInput.update.bestScore, 45);
   assert.equal(result.completionPercentage, 100);
   assert.equal(result.isPassed, false);
-  assert.equal(events[0][0], 'assessment.completed');
-  assert.equal(events[0][1].attemptData.passed, false);
-  assert.equal(events[0][1].attemptData.timeSpentMinutes, 3);
+  assert.equal(events[0].create.eventType, 'assessment.completed');
+  assert.equal(events[0].create.payload.attemptData.passed, false);
+  assert.equal(events[0].create.payload.attemptData.timeSpentMinutes, 3);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

@@ -12,7 +12,7 @@ def test_progress_service_does_not_derive_flashcards_from_mastery():
     ).read_text(encoding='utf-8')
     assert 'masteryValues.filter' not in source
     assert 'masteryValues' not in source
-    assert 'flashcardApi.getCardStats(userId)' in source
+    assert 'flashcardApi.getCardStats(userId,' in source
     assert 'target: 4' not in source
     assert 'cohortAverage: 0' not in source
     assert 'computeLocalStreak' not in source
@@ -32,7 +32,7 @@ def test_progress_export_is_versioned_and_uses_no_admin_payload():
         FRONTEND
         / 'src/features/learning-management/components/progress/ProgressExport.tsx'
     ).read_text(encoding='utf-8')
-    assert 'buildProgressExportPayload(progressData)' in source
+    assert 'buildProgressExportPayload(progressData, new Date(), filters)' in source
     assert 'analytics:' not in source
     payload_source = (
         FRONTEND
@@ -45,7 +45,7 @@ def test_progress_export_is_versioned_and_uses_no_admin_payload():
 def test_mastery_view_does_not_invent_sufficiency_or_knowledge_bands():
     source = (
         FRONTEND
-        / 'src/features/learning-management/components/progress/progress-dashboard.tsx'
+        / 'src/features/learning-management/components/progress/MasteryTopicsSection.tsx'
     ).read_text(encoding='utf-8')
     assert "topic.pKnown >= 0.7" not in source
     assert 'insufficient_evidence' not in source

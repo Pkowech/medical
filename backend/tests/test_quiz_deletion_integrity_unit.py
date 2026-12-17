@@ -31,7 +31,9 @@ function makeService(attemptCount) {
       },
     }),
   };
-  service.invalidateAssessmentCaches = async () => undefined;
+  service.assessmentCacheService = {
+    invalidateAssessmentCaches: async () => undefined,
+  };
   service.logger = { error: () => undefined, log: () => undefined };
   return { service, calls };
 }

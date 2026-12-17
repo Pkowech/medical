@@ -77,9 +77,12 @@ const service = new TopicQuizService(
   {},
   {},
   {},
+  {},
+  {},
   masteryGate,
   {},
   {},
+  { getPublicQuestionWhere: () => ({}) },
   {},
 );
 service.getQuestionsByTopic = async () => questions.map(({ id }) => ({ id }));
