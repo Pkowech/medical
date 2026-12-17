@@ -23,7 +23,7 @@ export default function PeerComparisonCard({ comparison }: { comparison?: PeerCo
     comparison.totalStudents > 0;
 
   return (
-    <section aria-labelledby="peer-comparison-title" className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+    <section id="peer-comparison" aria-labelledby="peer-comparison-title" className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div>
           <div className="flex items-center gap-2">

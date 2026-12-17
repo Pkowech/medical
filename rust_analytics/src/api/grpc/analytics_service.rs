@@ -38,6 +38,7 @@ mod inner {
     };
 
     use crate::modules::analytics::spaced_repetition::analytics::SpacedRepetitionAnalytics;
+    use crate::observability::metrics as obs_metrics;
 
     use sqlx::{Pool, Postgres};
     use tonic::{Request, Response, Status};
@@ -84,8 +85,15 @@ mod inner {
             &self,
             request: Request<PredictPerformanceRequest>,
         ) -> Result<Response<PredictPerformanceResponse>, Status> {
+            let started = std::time::Instant::now();
             let service = PerformanceService::new(self.pool.clone());
-            service.predict_performance(request).await
+            let result = service.predict_performance(request).await;
+            obs_metrics::observe_analytics_grpc_request(
+                "PredictPerformance",
+                result.is_ok(),
+                started.elapsed().as_secs_f64(),
+            );
+            result
         }
 
         async fn analyze_question_difficulty(
@@ -259,6 +267,7 @@ mod inner {
             &self,
             request: Request<ProcessAnalyticsForUsersRequest>,
         ) -> Result<Response<ProcessAnalyticsForUsersResponse>, Status> {
+            let started = std::time::Instant::now();
             let request = request.into_inner();
             let result =
                 crate::modules::analytics::core::batch_processing::process_analytics_for_users(
@@ -273,9 +282,21 @@ mod inner {
                     crate::modules::analytics::core::batch_processing::BatchProcessingError::Internal(message) => {
                         Status::internal(format!("Batch analytics failed: {message}"))
                     }
-                })?;
+                });
 
-            Ok(Response::new(ProcessAnalyticsForUsersResponse {
+            let result = match result {
+                Ok(result) => result,
+                Err(status) => {
+                    obs_metrics::observe_analytics_grpc_request(
+                        "ProcessAnalyticsForUsers",
+                        false,
+                        started.elapsed().as_secs_f64(),
+                    );
+                    return Err(status);
+                }
+            };
+
+            let response = Response::new(ProcessAnalyticsForUsersResponse {
                 success: result.success,
                 message: result.message,
                 processed_users: result.processed_users as i32,
@@ -293,7 +314,13 @@ mod inner {
                         },
                     )
                     .collect(),
-            }))
+            });
+            obs_metrics::observe_analytics_grpc_request(
+                "ProcessAnalyticsForUsers",
+                true,
+                started.elapsed().as_secs_f64(),
+            );
+            Ok(response)
         }
 
         async fn get_detailed_learning_analytics(
@@ -520,8 +547,15 @@ mod inner {
             &self,
             request: Request<PredictBurnRequest>,
         ) -> Result<Response<PredictBurnResponse>, Status> {
+            let started = std::time::Instant::now();
             let service = PerformanceService::new(self.pool.clone());
-            service.predict_burn_model(request).await
+            let result = service.predict_burn_model(request).await;
+            obs_metrics::observe_analytics_grpc_request(
+                "PredictBurnModel",
+                result.is_ok(),
+                started.elapsed().as_secs_f64(),
+            );
+            result
         }
 
         async fn get_focus_recommendations(

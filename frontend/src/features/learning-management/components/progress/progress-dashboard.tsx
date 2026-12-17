@@ -29,6 +29,23 @@ export const ProgressDashboard = () => {
   const userId = session?.user?.id;
 
   useEffect(() => {
+    const tabByHash: Record<string, ProgressTab> = {
+      '#progress-overview': 'overview',
+      '#progress-insights': 'insights',
+      '#progress-mastery': 'mastery',
+      '#progress-activity': 'activity',
+    };
+    const syncTabFromHash = () => {
+      const tab = tabByHash[window.location.hash];
+      if (tab) setActiveTab(tab);
+    };
+
+    syncTabFromHash();
+    window.addEventListener('hashchange', syncTabFromHash);
+    return () => window.removeEventListener('hashchange', syncTabFromHash);
+  }, []);
+
+  useEffect(() => {
     setHeader({
       title: 'Progress Dashboard',
       description: 'Course completion, assessment results, study time, and revision activity.',
@@ -131,15 +148,27 @@ export const ProgressDashboard = () => {
       {!selectedCourseId && <PeerComparisonCard comparison={progressData?.peerComparison} />}
       <Tabs
         value={activeTab}
-        onValueChange={value => setActiveTab(value as ProgressTab)}
+        onValueChange={value => {
+          const tab = value as ProgressTab;
+          setActiveTab(tab);
+          const hash = `#progress-${tab}`;
+          if (window.location.hash !== hash) {
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}${hash}`,
+            );
+            window.dispatchEvent(new Event('hashchange'));
+          }
+        }}
         className="space-y-4 sm:space-y-6"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <TabsList className="grid h-auto w-full grid-cols-2 sm:w-auto sm:grid-cols-4">
-            <TabsTrigger value="overview" className="min-h-10">Overview</TabsTrigger>
-            <TabsTrigger value="insights" className="min-h-10">Insights</TabsTrigger>
-            <TabsTrigger value="mastery" className="min-h-10">Mastery</TabsTrigger>
-            <TabsTrigger value="activity" className="min-h-10">Activity</TabsTrigger>
+            <TabsTrigger id="progress-overview" value="overview" className="min-h-10">Overview</TabsTrigger>
+            <TabsTrigger id="progress-insights" value="insights" className="min-h-10">Insights</TabsTrigger>
+            <TabsTrigger id="progress-mastery" value="mastery" className="min-h-10">Mastery</TabsTrigger>
+            <TabsTrigger id="progress-activity" value="activity" className="min-h-10">Activity</TabsTrigger>
           </TabsList>
           <ProgressExport
             progressData={progressData}

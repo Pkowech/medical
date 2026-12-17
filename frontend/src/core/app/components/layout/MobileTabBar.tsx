@@ -50,7 +50,7 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
         style={{ gridTemplateColumns: `repeat(${availableTabs.length}, minmax(0, 1fr))` }}
       >
         {availableTabs.map(({ href, label, item }) => {
-          const isActive = isAdminNavigation
+          const isPrimaryRouteActive = isAdminNavigation
             ? pathname === href ||
               (href !== '/admin' && pathname.startsWith(`${href}/`)) ||
               (href === '/admin/content' &&
@@ -59,7 +59,17 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
                 )) ||
               (href === '/admin/analytics' && pathname === '/admin/performance')
             : pathname === href ||
-              (href !== '/dashboard' && pathname.startsWith(`${href}/`));
+              (href !== '/dashboard' && pathname.startsWith(`${href}/`)) ||
+              (href === '/courses' && pathname.startsWith('/learning-paths')) ||
+              (href === '/study-planner' &&
+                (pathname.startsWith('/knowledge-vault') ||
+                  pathname.startsWith('/assessment')));
+          const isProfileRoute =
+            href === '/profile' &&
+            (pathname === '/settings' ||
+              pathname.startsWith('/gamification') ||
+              pathname.startsWith('/rewards'));
+          const isActive = isPrimaryRouteActive || isProfileRoute;
           const Icon = item.icon;
 
           return (

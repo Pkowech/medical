@@ -282,6 +282,18 @@ const getOutputTracingRoot = () => {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep this value identical across all instances for a single deployment.
+  // It versions Next.js client navigations and static URLs during rollouts.
+  deploymentId:
+    process.env.NEXT_DEPLOYMENT_ID ||
+    process.env.GITHUB_SHA ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.RENDER_GIT_COMMIT ||
+    process.env.RAILWAY_GIT_COMMIT_SHA ||
+    process.env.GIT_SHA ||
+    process.env.SOURCE_VERSION ||
+    undefined,
+
   // ========== BUILD & OUTPUT ==========
   output: process.env.DOCKER_BUILD === 'true' ? 'standalone' : undefined,
   productionBrowserSourceMaps: false,
@@ -315,7 +327,29 @@ const nextConfig = {
   webpack: configureWebpack,
 
   // ========== SECURITY & ROUTING ==========
-  headers: getSecurityHeaders,
+  headers: async () => [
+    ...getSecurityHeaders(),
+    {
+      source: '/api/:path*',
+      headers: [
+        {
+          key: 'Cache-Control',
+          value: 'private, no-store, no-cache, max-age=0, must-revalidate',
+        },
+      ],
+    },
+    ...['/sw.js', '/workbox-:path', '/manifest.json', '/site.webmanifest'].map(
+      source => ({
+        source,
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+        ],
+      })
+    ),
+  ],
   rewrites: getApiRewrites,
 
   // ========== IMAGES ==========

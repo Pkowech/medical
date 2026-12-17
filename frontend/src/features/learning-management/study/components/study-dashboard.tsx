@@ -95,15 +95,7 @@ export const StudyDashboard: React.FC = () => {
     .slice(0, 3);
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl min-w-0 flex-col gap-4 bg-background/50 dark:bg-card/50 sm:gap-6">
-      <section aria-labelledby="study-planner-actions" className="order-1 space-y-3">
-        <div>
-          <h2 id="study-planner-actions" className="text-lg font-semibold text-foreground">
-            Plan your studies
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Schedule focused sessions, keep goals on track, and organize your resources.
-          </p>
-        </div>
+      <section aria-label="Planning shortcuts" className="order-1">
         <nav aria-label="Study planner tools" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {[
             {

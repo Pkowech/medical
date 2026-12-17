@@ -100,7 +100,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8 bg-background/50 dark:bg-card/50 min-h-screen">
+    <div id="profile-overview" className="container mx-auto px-4 py-8 bg-background/50 dark:bg-card/50 min-h-screen">
       {/* Header Section */}
       <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex items-center gap-4">

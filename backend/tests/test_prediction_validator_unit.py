@@ -9,7 +9,13 @@ const { PredictionValidatorService } =
   require('./src/modules/ai-analytics/services/prediction-validator.service.ts');
 let linkedAttemptId = null;
 let linkedActualPassed = null;
+let linkedOutcomeDate = null;
 let linkedPredictionQuery = null;
+let predictionLookupCount = 0;
+let attemptRecord = {
+  userId: 'student-1',
+  completedAt: new Date('2026-12-17T12:00:00.000Z'),
+};
 const prisma = {
   predictionValidation: {
     findMany: async () => [],
@@ -19,22 +25,21 @@ const prisma = {
       if (where.outcomeAttemptId === null && linkedAttemptId === null) {
         linkedAttemptId = data.outcomeAttemptId;
         linkedActualPassed = data.actualPassed;
+        linkedOutcomeDate = data.actualOutcomeDate;
         return { count: 1 };
       }
       return { count: 0 };
     },
     create: async () => undefined,
     findFirst: async ({ where }) => {
+      predictionLookupCount += 1;
       linkedPredictionQuery = where;
       return { id: 'prediction-1' };
     },
     update: async () => undefined,
   },
   quizAttempt: {
-    findUnique: async () => ({
-      userId: 'student-1',
-      completedAt: new Date('2026-12-17T12:00:00.000Z'),
-    }),
+    findUnique: async () => attemptRecord,
   },
   userRole: { findMany: async () => [] },
   notification: { create: async () => undefined },
@@ -56,9 +61,16 @@ const service = new PredictionValidatorService(prisma);
   await service.recordActualOutcome('student-1', 'topic-1', 0.8, true, 'attempt-1');
   assert.equal(linkedAttemptId, 'attempt-1');
   assert.equal(linkedActualPassed, true);
+  assert.equal(linkedOutcomeDate.toISOString(), '2026-12-17T12:00:00.000Z');
   assert.deepEqual(linkedPredictionQuery.predictionDate, {
     lte: new Date('2026-12-17T12:00:00.000Z'),
   });
+  attemptRecord = { userId: 'another-student', completedAt: new Date() };
+  await service.recordActualOutcome('student-1', 'topic-1', 0.7, false, 'attempt-2');
+  attemptRecord = { userId: 'student-1', completedAt: null };
+  await service.recordActualOutcome('student-1', 'topic-1', 0.7, false, 'attempt-3');
+  assert.equal(predictionLookupCount, 1);
+  assert.equal(linkedAttemptId, 'attempt-1');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

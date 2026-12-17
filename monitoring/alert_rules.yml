@@ -163,6 +163,37 @@ groups:
           summary: "High Burn prediction failure rate"
           description: "Burn prediction failure rate exceeded 10% over the last 5 minutes"
 
+      # gRPC service failures for Polars and model inference methods.
+      - alert: AnalyticsGrpcRequestErrorRate
+        expr: |
+          (
+            sum by (method) (rate(analytics_grpc_requests_total{outcome="error"}[5m]))
+            /
+            clamp_min(sum by (method) (rate(analytics_grpc_requests_total[5m])), 0.001)
+          ) > 0.10
+          and on (method)
+          sum by (method) (rate(analytics_grpc_requests_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Analytics gRPC errors are elevated for {{ $labels.method }}"
+          description: "More than 10% of {{ $labels.method }} requests failed over the last 5 minutes."
+
+      # The instrumented RPCs should complete within a few seconds at p95.
+      - alert: AnalyticsGrpcRequestLatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (method, le) (rate(analytics_grpc_request_duration_seconds_bucket[5m]))
+          ) > 2.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Analytics gRPC latency is high for {{ $labels.method }}"
+          description: "The p95 duration of {{ $labels.method }} has exceeded 2.5 seconds for 10 minutes."
+
       # Linfa fallback spike can indicate missing or invalid model artifacts.
       - alert: LinfaFallbackSpike
         expr: increase(linfa_fallback_total[5m]) > 10

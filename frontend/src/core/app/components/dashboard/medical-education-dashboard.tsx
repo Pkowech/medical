@@ -27,66 +27,162 @@ import { GoalsProgressWidget } from '@/features/learning-management/components/g
 import { useNavigationItems } from '@/core/app/components/layout/NavigationItemsContext';
 import type { NavigationItem } from '@/shared/types/navigationInterface';
 
-type NavigationLink = NavigationItem & { href: string };
+interface NavigationLink extends Omit<NavigationItem, 'href' | 'children'> {
+  href: string;
+  children: NavigationLink[];
+}
 
-function getNavigationLinks(items: NavigationItem[]): NavigationLink[] {
-  const links: NavigationLink[] = [];
+interface NavigationGroup {
+  id: string;
+  label: string;
+  items: NavigationLink[];
+}
+
+const navigationGroups: { id: string; label: string; itemIds: readonly string[] }[] = [
+  {
+    id: 'learning',
+    label: 'Learning',
+    itemIds: [
+      'courses',
+      'knowledge-vault',
+      'study-planner',
+      'practice',
+      'search',
+      'offline-downloads',
+      'learning-paths',
+    ],
+  },
+  {
+    id: 'progress',
+    label: 'Progress',
+    itemIds: ['progress-tracking', 'achievements'],
+  },
+  {
+    id: 'community',
+    label: 'Community',
+    itemIds: ['community'],
+  },
+  {
+    id: 'account',
+    label: 'Account & tools',
+    itemIds: [
+      'instructor-dashboard',
+      'quiz-authoring',
+      'moderator-dashboard',
+      'admin-dashboard',
+      'profile',
+      'notes',
+    ],
+  },
+];
+
+function getNavigationGroups(items: NavigationItem[]): NavigationGroup[] {
   const seenHrefs = new Set<string>();
 
-  const collect = (navigationItems: NavigationItem[]) => {
-    for (const item of navigationItems) {
-      const { href } = item;
-      if (href && !seenHrefs.has(href)) {
-        links.push({ ...item, href });
-        seenHrefs.add(href);
-      }
-      if (item.children) collect(item.children);
-    }
-  };
+  const collect = (navigationItems: NavigationItem[]): NavigationLink[] =>
+    navigationItems.flatMap(item => {
+      const children = collect(item.children ?? []);
+      if (!item.href || seenHrefs.has(item.href)) return children;
 
-  collect(items);
+      seenHrefs.add(item.href);
+      return [{ ...item, href: item.href, children }];
+    });
+
+  const links = collect(items);
   if (!seenHrefs.has('/notes')) {
-    links.push({ id: 'notes', label: 'My notes', href: '/notes', icon: FileText });
+    links.push({ id: 'notes', label: 'My notes', href: '/notes', icon: FileText, children: [] });
   }
-  return links;
+
+  const assignedIds = new Set<string>();
+  const groups = navigationGroups.map(group => {
+    const groupItems = links.filter(item => group.itemIds.includes(item.id));
+    groupItems.forEach(item => assignedIds.add(item.id));
+    return { id: group.id, label: group.label, items: groupItems };
+  });
+  const otherItems = links.filter(item => !assignedIds.has(item.id));
+  if (otherItems.length) {
+    groups.push({ id: 'other', label: 'Other', items: otherItems });
+  }
+
+  return groups.filter(group => group.items.length > 0);
 }
 
 function AllAreas({ items }: { items: NavigationItem[] }) {
-  const links = getNavigationLinks(items);
+  const groups = getNavigationGroups(items);
+  const countRoutes = (links: NavigationLink[]): number =>
+    links.reduce((count, item) => count + 1 + countRoutes(item.children), 0);
 
   return (
     <section
+      id="home-workspace"
       aria-labelledby="all-areas-heading"
       className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5 lg:hidden"
     >
       <div className="mb-4">
         <h2 id="all-areas-heading" className="text-base font-semibold text-foreground sm:text-lg">
-          All areas
+          Browse your workspace
         </h2>
         <p className="text-xs text-muted-foreground sm:text-sm">
-          Your pages and study tools, all in one place.
+          Choose a section to find its pages and tools.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-        {links.map(item => {
-          const Icon = item.icon;
+      <div className="space-y-2">
+        {groups.map(group => {
+          const Icon = group.items[0].icon;
+          const routeCount = countRoutes(group.items);
+
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="group flex min-h-16 min-w-0 items-center gap-2.5 rounded-xl border border-border/70 bg-background/60 px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-20 sm:gap-3 sm:px-4"
+            <details
+              key={group.id}
+              open={false}
+              className="group rounded-xl border border-border/70 bg-background/40 open:bg-background/70"
             >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium leading-snug text-foreground">
-                {item.label}
-              </span>
-              <ChevronRight
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-              />
-            </Link>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                  <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-foreground">{group.label}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {routeCount} {routeCount === 1 ? 'page' : 'pages'}
+                  </span>
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                />
+              </summary>
+              <div className="border-t border-border/70 px-3 pb-2">
+                {group.items.map(item => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <div key={item.href} className="border-b border-border/60 last:border-b-0">
+                      <Link
+                        href={item.href}
+                        className="flex min-h-12 items-center gap-3 py-2 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <ItemIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+                        <span className="min-w-0 flex-1">{item.label}</span>
+                        <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+                      </Link>
+                      {item.children.length > 0 && (
+                        <div className="mb-2 ml-7 border-l border-border pl-3">
+                          {item.children.map(child => (
+                            <Link
+                              key={child.href}
+                              href={child.href}
+                              className="flex min-h-10 items-center text-sm text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              {child.label}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
           );
         })}
       </div>
@@ -108,6 +204,7 @@ const MedicalEducationDashboard = () => {
   useEffect(() => {
     setHeader({
       title: `Welcome back, ${displayName}!`,
+      mobileTitle: 'MedTrack Hub',
       description: 'Your next step and what needs attention',
     });
 
@@ -316,26 +413,30 @@ const MedicalEducationDashboard = () => {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background py-2 sm:py-3 md:py-4">
+    <div className="min-h-[calc(100dvh-4rem)] w-full min-w-0 bg-background py-0 sm:py-3 md:py-4">
       <div className="mx-auto w-full max-w-screen-2xl min-w-0 space-y-4 sm:space-y-5">
-        <section className="grid grid-cols-1 gap-3 lg:grid-cols-12" aria-label="Your next learning step">
-          <div className="relative isolate overflow-hidden rounded-2xl border border-border bg-linear-to-br from-white via-blue-50 to-slate-50 p-4 text-foreground shadow-sm dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 sm:p-5 lg:col-span-8 lg:p-6">
-            <div className="pointer-events-none absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-32 right-1/4 -z-10 h-64 w-64 rounded-full bg-sky-400/10 blur-3xl" />
+        <div className="px-1 pt-1 lg:hidden">
+          <p className="text-sm font-medium text-muted-foreground">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</p>
+          <p className="text-xl font-semibold tracking-tight text-foreground">{displayName} <span aria-hidden="true">👋</span></p>
+        </div>
+        <section id="home-learning" className="grid grid-cols-1 gap-3 rounded-[1.75rem] border border-border bg-card/70 p-2.5 shadow-sm lg:grid-cols-12 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none" aria-label="Your next learning step">
+          <div className="relative isolate overflow-hidden rounded-[1.75rem] border border-blue-800/10 bg-blue-700 p-5 text-white shadow-sm lg:rounded-2xl lg:border-border lg:bg-linear-to-br lg:from-white lg:via-blue-50 lg:to-slate-50 lg:p-5 lg:text-foreground dark:lg:from-slate-950 dark:lg:via-slate-950 dark:lg:to-slate-900 lg:col-span-8 lg:p-6">
+            <div className="pointer-events-none absolute -right-16 -top-24 -z-10 h-72 w-72 rounded-full bg-white/10 blur-3xl lg:bg-blue-500/15" />
+            <div className="pointer-events-none absolute -bottom-32 right-1/4 -z-10 h-64 w-64 rounded-full bg-sky-300/20 blur-3xl lg:bg-sky-400/10" />
             <div className="flex h-full flex-col justify-between gap-4 lg:gap-6">
               <div>
-                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground dark:border-white/10 dark:bg-card/5 dark:text-muted-foreground sm:mb-4">
-                  <GraduationCap className="h-4 w-4 text-blue-600 dark:text-blue-300" />
+                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-blue-50 lg:mb-4 lg:border-border lg:bg-card/70 lg:text-muted-foreground dark:lg:border-white/10 dark:lg:bg-card/5 dark:lg:text-muted-foreground">
+                  <GraduationCap className="h-4 w-4 text-blue-100 lg:text-blue-600 dark:lg:text-blue-300" />
                   My learning
                 </div>
-                <h2 className="max-w-xl text-xl font-semibold tracking-tight sm:text-2xl lg:text-3xl">
+                <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-2xl lg:text-3xl">
                   {activeCourse
                     ? 'Continue where you left off'
                     : firstCourse
                       ? 'Your courses are ready to review'
                       : 'Build your next study habit'}
                 </h2>
-                <p className="mt-1.5 max-w-xl text-sm leading-5 text-muted-foreground dark:text-muted-foreground sm:text-base sm:leading-6">
+                <p className="mt-2 max-w-xl text-sm leading-5 text-blue-100 lg:mt-1.5 lg:text-base lg:leading-6 lg:text-muted-foreground dark:lg:text-muted-foreground">
                   {activeCourse
                     ? 'Pick up your course progress and keep moving through the next lesson.'
                     : firstCourse
@@ -344,24 +445,24 @@ const MedicalEducationDashboard = () => {
                 </p>
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-5">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground dark:text-muted-foreground">
+                  <p className="text-xs font-medium uppercase tracking-wide text-blue-100 lg:text-muted-foreground dark:lg:text-muted-foreground">
                     {activeCourse ? 'Up next in your learning' : firstCourse ? 'Ready to review' : 'Your course library'}
                   </p>
-                  <p className="mt-1 truncate text-lg font-semibold text-foreground dark:text-foreground">
+                  <p className="mt-1 truncate text-lg font-semibold text-white lg:text-foreground dark:lg:text-foreground">
                     {displayCourse?.name || 'Browse available courses'}
                   </p>
                   {displayCourse && (
                     <div className="mt-3 flex items-center gap-3">
                       {displayCourse.progressPercentage === null ? (
-                        <span className="text-xs font-medium text-muted-foreground dark:text-muted-foreground">
+                        <span className="text-xs font-medium text-blue-100 lg:text-muted-foreground dark:lg:text-muted-foreground">
                           Course progress unavailable
                         </span>
                       ) : (
                         <>
                           <div
-                            className="h-2 w-48 max-w-[55vw] overflow-hidden rounded-full bg-secondary dark:bg-card/15"
+                            className="h-2 w-48 max-w-[55vw] overflow-hidden rounded-full bg-white/25 lg:bg-secondary dark:lg:bg-card/15"
                             role="progressbar"
                             aria-label={`${displayCourse.name} progress`}
                             aria-valuemin={0}
@@ -369,11 +470,11 @@ const MedicalEducationDashboard = () => {
                             aria-valuenow={Math.min(100, Math.max(0, displayCourse.progressPercentage))}
                           >
                             <div
-                              className="h-full rounded-full bg-blue-600 transition-[width] dark:bg-blue-400"
+                              className="h-full rounded-full bg-white transition-[width] lg:bg-blue-600 dark:lg:bg-blue-400"
                               style={{ width: `${Math.min(100, Math.max(0, displayCourse.progressPercentage))}%` }}
                             />
                           </div>
-                          <span className="text-xs font-medium text-muted-foreground dark:text-muted-foreground">
+                          <span className="text-xs font-medium text-blue-100 lg:text-muted-foreground dark:lg:text-muted-foreground">
                             {Math.round(displayCourse.progressPercentage)}% complete
                           </span>
                         </>
@@ -385,7 +486,7 @@ const MedicalEducationDashboard = () => {
                   <button
                     type="button"
                     onClick={handleContinueLearning}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-offset-slate-950 sm:w-auto"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-blue-800 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-700 lg:w-auto lg:rounded-lg lg:bg-blue-600 lg:text-white lg:hover:bg-blue-700 lg:focus-visible:ring-blue-500 lg:focus-visible:ring-offset-white dark:lg:bg-blue-500 dark:lg:hover:bg-blue-400 dark:lg:focus-visible:ring-offset-slate-950"
                   >
                     {activeCourse ? 'Continue learning' : firstCourse ? 'Review a course' : 'Explore courses'}
                     <ArrowRight className="h-4 w-4" />
@@ -425,12 +526,19 @@ const MedicalEducationDashboard = () => {
           </div>
         </section>
 
-        <section aria-labelledby="quick-actions-heading" className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+        <section id="home-quick-actions" aria-labelledby="quick-actions-heading" className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 id="quick-actions-heading" className="text-base font-semibold text-foreground sm:text-lg">Quick actions</h2>
               <p className="text-xs text-muted-foreground sm:text-sm">Pick up a study task in one tap.</p>
             </div>
+            <button
+              type="button"
+              onClick={() => document.getElementById('home-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+            >
+              View all <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            </button>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {[

@@ -13,7 +13,7 @@ export default function ProgressSummaryGrid({
   rangeDays: 30 | 90 | 365;
 }) {
   return (
-    <section aria-labelledby="progress-summary-heading" className="space-y-3">
+    <section id="course-progress" aria-labelledby="progress-summary-heading" className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="progress-summary-heading" className="text-lg font-semibold tracking-tight text-foreground">Your progress at a glance</h2>

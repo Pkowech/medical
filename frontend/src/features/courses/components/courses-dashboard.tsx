@@ -79,6 +79,23 @@ export const CoursesDashboard = () => {
   const [isUnenrolling, setIsUnenrolling] = useState(false);
   const [isCategoryFilterOpen, setIsCategoryFilterOpen] = useState(false);
   const router = useRouter();
+  const setCourseTab = (tab: 'enrolled' | 'discover' | 'recommended') => {
+    setActiveTab(tab);
+    const hashByTab = {
+      enrolled: '#course-progress',
+      discover: '#courses-discover',
+      recommended: '#courses-recommended',
+    } as const;
+    const hash = hashByTab[tab];
+    if (window.location.hash !== hash) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}${hash}`,
+      );
+      window.dispatchEvent(new Event('hashchange'));
+    }
+  };
 
   useEffect(() => {
     if (user?.id) {
@@ -149,6 +166,22 @@ export const CoursesDashboard = () => {
       status: activeTab === 'discover' ? 'all' : activeTab,
     }));
   }, [activeTab]);
+
+  useEffect(() => {
+    const syncTabFromHash = () => {
+      const tabByHash: Record<string, 'enrolled' | 'discover' | 'recommended'> = {
+        '#course-progress': 'enrolled',
+        '#courses-discover': 'discover',
+        '#courses-recommended': 'recommended',
+      };
+      const tab = tabByHash[window.location.hash];
+      if (tab && (tab !== 'enrolled' || user?.id)) setActiveTab(tab);
+    };
+
+    syncTabFromHash();
+    window.addEventListener('hashchange', syncTabFromHash);
+    return () => window.removeEventListener('hashchange', syncTabFromHash);
+  }, [user?.id]);
 
   // Fetch all courses with filters
   const pageSize = 12;
@@ -319,19 +352,31 @@ export const CoursesDashboard = () => {
   };
 
   return (
-    <div className="min-w-0 bg-background py-2 sm:py-3 md:py-4">
-      <div className="mx-auto flex w-full max-w-screen-2xl flex-col space-y-5">
+    <div className="min-w-0 bg-background px-3 pb-5 pt-3 sm:px-0 sm:py-3 md:py-4">
+      <div id="course-progress" className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 sm:gap-5">
+        <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-blue-700 px-5 py-5 text-white shadow-sm sm:hidden" aria-labelledby="courses-mobile-title">
+          <BookOpen aria-hidden="true" className="absolute -right-2 -top-2 h-28 w-28 rotate-12 text-white/15" />
+          <div className="relative max-w-[85%]">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-100">Your learning library</p>
+            <h1 id="courses-mobile-title" className="mt-2 text-2xl font-semibold leading-tight">
+              {activeTab === 'enrolled' ? 'Keep learning' : activeTab === 'recommended' ? 'Picked for you' : 'Find your next class'}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-blue-100">
+              {activeTab === 'enrolled' ? 'Pick up where you left off and keep your progress moving.' : activeTab === 'recommended' ? 'Explore classes matched to your interests and learning history.' : 'Explore classes and find a new topic to learn.'}
+            </p>
+          </div>
+        </section>
         {/* Search & Tabs Header */}
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-4">
           <div className="flex min-w-0 flex-col gap-2">
             <div
-              className="grid w-full items-center gap-1 rounded-full bg-muted p-1 dark:bg-card sm:w-fit"
+              className="hidden w-full items-center gap-1 rounded-full bg-muted p-1 dark:bg-card lg:grid lg:w-fit"
               style={{ gridTemplateColumns: `repeat(${user ? 3 : 1}, minmax(0, 1fr))` }}
             >
               {user && <TabButton
                 active={activeTab === 'enrolled'} 
                 onClick={() => {
-                  setActiveTab('enrolled');
+                  setCourseTab('enrolled');
                   setFilters(prev => ({ ...prev, searchTerm: '' }));
                   setDebouncedSearchTerm('');
                 }}
@@ -340,15 +385,17 @@ export const CoursesDashboard = () => {
                 icon={BookOpen}
               />}
               <TabButton 
+                id="courses-discover"
                 active={activeTab === 'discover'} 
-                onClick={() => { setActiveTab('discover'); }}
+                onClick={() => { setCourseTab('discover'); }}
                 label="Discover"
                 icon={Search}
               />
               {user && <TabButton
+                id="courses-recommended"
                 active={activeTab === 'recommended'} 
                 onClick={() => {
-                  setActiveTab('recommended');
+                  setCourseTab('recommended');
                   setFilters(prev => ({ ...prev, searchTerm: '' }));
                   setDebouncedSearchTerm('');
                 }}
@@ -358,7 +405,7 @@ export const CoursesDashboard = () => {
             </div>
             {activeTab === 'recommended' && (
               <p className="text-xs text-muted-foreground dark:text-muted-foreground ml-2 animate-in fade-in slide-in-from-left-2">
-                Uses subjects from your active or completed classes, then ranks by rating and learner count. Without matching class history, it suggests popular or featured courses.
+                Based on subjects from your classes, learner ratings, and course popularity.
               </p>
             )}
           </div>
@@ -453,7 +500,7 @@ export const CoursesDashboard = () => {
               </p>
             )}
             {visibleCourses.length > 0 ? (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] sm:gap-4">
                 {visibleCourses.map(course => (
                   <CourseCard 
                     key={course.id}
@@ -675,6 +722,7 @@ export const CoursesDashboard = () => {
 };
 
 interface TabButtonProps {
+  id?: string;
   active: boolean;
   onClick: () => void;
   label: string;
@@ -682,8 +730,9 @@ interface TabButtonProps {
   icon: LucideIcon;
 }
 
-const TabButton = ({ active, onClick, label, accessibleLabel, icon: Icon }: TabButtonProps) => (
+const TabButton = ({ id, active, onClick, label, accessibleLabel, icon: Icon }: TabButtonProps) => (
   <button
+    id={id}
     type="button"
     onClick={onClick}
     aria-pressed={active}
@@ -734,16 +783,16 @@ const CourseCard = ({
   const openCourse = () => router.push(`/courses/${encodeURIComponent(course.id)}`);
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md dark:border-border dark:bg-card">
-      <div className={`relative flex h-24 flex-col justify-between overflow-hidden bg-linear-to-br ${bannerPalettes[paletteIndex]} px-4 py-3 text-white`}>
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md dark:border-border dark:bg-card sm:rounded-xl">
+      <div className={`relative flex h-24 flex-col justify-between overflow-hidden bg-linear-to-br ${bannerPalettes[paletteIndex]} px-3 py-2.5 text-white sm:px-4 sm:py-3`}>
         <BookOpen className="absolute -bottom-6 -right-3 h-24 w-24 rotate-[-12deg] text-white/10" aria-hidden="true" />
         <div className="relative flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
-            <span className="shrink-0 rounded-md bg-slate-950/70 px-2 py-1 text-xs font-semibold tracking-wide text-white">
+            <span className="max-w-[45%] truncate rounded-md bg-slate-950/70 px-1.5 py-1 text-[10px] font-semibold tracking-wide text-white sm:max-w-none sm:px-2 sm:text-xs">
               {course.code || 'Course'}
             </span>
             {course.category?.name && (
-              <span className="max-w-40 truncate rounded-md bg-slate-950/70 px-2 py-1 text-xs font-semibold text-white">
+              <span className="max-w-[45%] truncate rounded-md bg-slate-950/70 px-1.5 py-1 text-[10px] font-semibold text-white sm:max-w-40 sm:px-2 sm:text-xs">
                 {course.category.name}
               </span>
             )}
@@ -786,7 +835,7 @@ const CourseCard = ({
             onClick={openCourse}
             className="block max-w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <h3 className="line-clamp-2 text-lg font-semibold leading-tight">{courseName}</h3>
+            <h3 className="line-clamp-2 text-sm font-semibold leading-tight sm:text-lg">{courseName}</h3>
           </button>
           {progress !== null && Math.round(progress) >= 100 && isEnrolled && (
             <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-100">
@@ -797,15 +846,15 @@ const CourseCard = ({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-3">
-        <p className="truncate text-xs text-muted-foreground dark:text-muted-foreground">
+      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:gap-2.5 sm:p-3">
+        <p className="hidden truncate text-xs text-muted-foreground dark:text-muted-foreground sm:block">
           Instructor: <span className="font-medium text-foreground dark:text-foreground">{owner}</span>
         </p>
 
         {isEnrolled ? (
           <>
             {course.description && (
-              <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground dark:text-muted-foreground">
+              <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground dark:text-muted-foreground sm:text-sm">
                 {course.description}
               </p>
             )}
@@ -839,7 +888,7 @@ const CourseCard = ({
           </>
         ) : (
           <>
-            <p className="line-clamp-2 min-h-10 text-sm leading-relaxed text-muted-foreground dark:text-muted-foreground">
+            <p className="line-clamp-2 min-h-8 text-xs leading-relaxed text-muted-foreground dark:text-muted-foreground sm:min-h-10 sm:text-sm">
               {course.description || 'Explore course units and learning materials.'}
             </p>
             {course.recommendationReason && (
@@ -850,12 +899,12 @@ const CourseCard = ({
           </>
         )}
 
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs font-medium text-muted-foreground dark:border-border dark:text-muted-foreground">
+        <div className="mt-auto flex items-center justify-between gap-1 border-t border-border pt-2 text-[10px] font-medium text-muted-foreground dark:border-border dark:text-muted-foreground sm:gap-2 sm:pt-2.5 sm:text-xs">
           <span className="inline-flex min-w-0 items-center gap-1.5" title={`${course.estimatedHours ?? 0} study hours`}>
             <Clock3 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{course.estimatedHours ?? 0} hrs</span>
           </span>
-          <span className="inline-flex min-w-0 items-center gap-1.5" title={`${course.enrollmentCount ?? 0} learners`}>
+          <span className="hidden min-w-0 items-center gap-1.5 sm:inline-flex" title={`${course.enrollmentCount ?? 0} learners`}>
             <Users aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{course.enrollmentCount ?? 0} learners</span>
           </span>
@@ -873,11 +922,11 @@ const CourseCard = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-border px-4 py-3 dark:border-border">
+      <div className="flex items-center gap-2 border-t border-border px-2.5 py-2.5 dark:border-border sm:px-4 sm:py-3">
         <button
           type="button"
           onClick={openCourse}
-          className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-blue-700 px-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:gap-2 sm:rounded-lg sm:px-3 sm:text-sm"
         >
           {isEnrolled
             ? progress !== null && Math.round(progress) >= 100

@@ -1,5 +1,7 @@
 use once_cell::sync::Lazy;
-use prometheus::{Encoder, GaugeVec, IntCounter, IntCounterVec, Opts, Registry, TextEncoder};
+use prometheus::{
+    Encoder, GaugeVec, HistogramVec, IntCounter, IntCounterVec, Opts, Registry, TextEncoder,
+};
 // use std::collections::HashMap; // Not used
 
 static REGISTRY: Lazy<Registry> = Lazy::new(Registry::new);
@@ -117,6 +119,35 @@ static POLARS_BATCH_USERS_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     c
 });
 
+static ANALYTICS_GRPC_REQUESTS: Lazy<IntCounterVec> = Lazy::new(|| {
+    let counter = IntCounterVec::new(
+        Opts::new(
+            "analytics_grpc_requests_total",
+            "Completed requests for the primary Polars and model gRPC methods",
+        ),
+        &["method", "outcome"],
+    )
+    .unwrap();
+    REGISTRY.register(Box::new(counter.clone())).unwrap();
+    counter
+});
+
+static ANALYTICS_GRPC_DURATION: Lazy<HistogramVec> = Lazy::new(|| {
+    let histogram = HistogramVec::new(
+        prometheus::HistogramOpts::new(
+            "analytics_grpc_request_duration_seconds",
+            "End-to-end duration of the primary Polars and model gRPC methods",
+        )
+        .buckets(vec![
+            0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
+        ]),
+        &["method", "outcome"],
+    )
+    .unwrap();
+    REGISTRY.register(Box::new(histogram.clone())).unwrap();
+    histogram
+});
+
 /// Increment counters and return current metrics text for scrape exposure.
 pub fn inc_bkt_gaps_derived() {
     BKT_GAPS_DERIVED.inc();
@@ -161,6 +192,17 @@ pub fn inc_polars_batch_users(count: u64) {
     POLARS_BATCH_USERS_TOTAL.inc_by(count);
 }
 
+/// Record bounded-cardinality request and latency telemetry for key gRPC paths.
+pub fn observe_analytics_grpc_request(method: &'static str, succeeded: bool, seconds: f64) {
+    let outcome = if succeeded { "success" } else { "error" };
+    ANALYTICS_GRPC_REQUESTS
+        .with_label_values(&[method, outcome])
+        .inc();
+    ANALYTICS_GRPC_DURATION
+        .with_label_values(&[method, outcome])
+        .observe(seconds.max(0.0));
+}
+
 // GaugeVec to track aggregated BKT skill average p_known values per skill
 static BKT_SKILL_AVG: Lazy<GaugeVec> = Lazy::new(|| {
     let g = GaugeVec::new(
@@ -194,6 +236,18 @@ pub fn gather_metrics() -> String {
     Lazy::force(&BURN_PREDICTION_TOTAL);
     Lazy::force(&BURN_FAILURE_TOTAL);
     Lazy::force(&POLARS_BATCH_USERS_TOTAL);
+    Lazy::force(&ANALYTICS_GRPC_REQUESTS);
+    Lazy::force(&ANALYTICS_GRPC_DURATION);
+    for method in [
+        "PredictPerformance",
+        "PredictBurnModel",
+        "ProcessAnalyticsForUsers",
+    ] {
+        for outcome in ["success", "error"] {
+            ANALYTICS_GRPC_REQUESTS.with_label_values(&[method, outcome]);
+            ANALYTICS_GRPC_DURATION.with_label_values(&[method, outcome]);
+        }
+    }
     Lazy::force(&BKT_SKILL_AVG);
 
     let encoder = TextEncoder::new();
@@ -219,6 +273,8 @@ mod tests {
         inc_burn_prediction();
         inc_burn_failure();
         inc_polars_batch_users(2);
+        observe_analytics_grpc_request("PredictPerformance", true, 0.025);
+        observe_analytics_grpc_request("PredictBurnModel", false, 0.1);
         let out = gather_metrics();
         assert!(out.contains("bkt_gaps_derived_total"));
         assert!(out.contains("bkt_update_total"));
@@ -228,6 +284,8 @@ mod tests {
         assert!(out.contains("linfa_fallback_total"));
         assert!(out.contains("burn_prediction_total"));
         assert!(out.contains("polars_batch_users_total"));
+        assert!(out.contains("analytics_grpc_requests_total"));
+        assert!(out.contains("analytics_grpc_request_duration_seconds_bucket"));
     }
 
     #[test]
@@ -240,5 +298,7 @@ mod tests {
         assert!(out.contains("burn_prediction_total"));
         assert!(out.contains("burn_prediction_failure_total"));
         assert!(out.contains("polars_batch_users_total"));
+        assert!(out.contains("analytics_grpc_requests_total"));
+        assert!(out.contains("analytics_grpc_request_duration_seconds"));
     }
 }

@@ -112,7 +112,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     {!isQuizSessionPage && !isImmersive && (
                         <AppHeader showDesktopSidebarToggle={!isMaterialViewPage} />
                     )}
-
                     {/* content area */}
                     <div
                         ref={contentScrollRef}

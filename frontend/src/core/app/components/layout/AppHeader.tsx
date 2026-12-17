@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useLayoutStore } from '@/core/stores/useLayoutStore';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import { getPageMetadata } from '@/core/metadata/pageMetadata';
+import { MobileCategoryNav } from '@/core/app/components/layout/MobileCategoryNav';
 
 export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
   showDesktopSidebarToggle = true,
@@ -61,15 +62,15 @@ export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
               <h1 className="truncate text-base font-bold text-foreground sm:text-xl md:text-2xl">
                 {header?.mobileTitle ? (
                   <>
-                    <span className="sm:hidden">{header.mobileTitle}</span>
-                    <span className="hidden sm:inline">{title}</span>
+                    <span className="lg:hidden">{header.mobileTitle}</span>
+                    <span className="hidden lg:inline">{title}</span>
                   </>
                 ) : (
                   title
                 )}
               </h1>
               {description && (
-                <p className={`hidden max-w-2xl text-xs text-muted-foreground sm:block sm:text-sm md:truncate md:line-clamp-none ${
+                <p className={`max-w-2xl text-[11px] leading-4 text-muted-foreground sm:text-sm md:truncate md:line-clamp-none ${
                   isCompactHeader ? 'hidden sm:block sm:line-clamp-2' : 'line-clamp-2'
                 }`}>
                   {description}
@@ -82,6 +83,7 @@ export const AppHeader: React.FC<{ showDesktopSidebarToggle?: boolean }> = ({
           </div>
         </div>
       </div>
+      <MobileCategoryNav />
     </header>
   );
 };
