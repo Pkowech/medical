@@ -4,13 +4,11 @@ import {
   AssessmentHistory,
   fetchAssessments,
   fetchAssessmentHistory,
-  fetchUserAssessmentSummary,
 } from '@/features/assessment/services/assessmentService';
 import { courseService } from '@/features/courses/services/courseService';
 import { learningPathService } from '@/features/learning-management/services/learningPathService';
 import type { CourseEnrollment } from '@/shared/types/courseInterface';
 import type { LearningPathProgress } from '@/shared/types/learningInterface';
-import type { PerformanceData } from '@/shared/types/analyticsInterface';
 
 export interface AssessmentCourseContext {
   id: string;
@@ -21,36 +19,14 @@ export const useAssessments = () => {
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [activeCourses, setActiveCourses] = useState<AssessmentCourseContext[]>([]);
   const [activePaths, setActivePaths] = useState<LearningPathProgress[]>([]);
-  const [summary, setSummary] = useState<PerformanceData | null>(null);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [summaryLoading, setSummaryLoading] = useState(true);
   const [history, setHistory] = useState<AssessmentHistory['attempts']>([]);
   const [assessmentError, setAssessmentError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [contextError, setContextError] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const loadSummary = useCallback(async () => {
-    setSummaryLoading(true);
-    setSummaryError(null);
-    try {
-      setSummary(await fetchUserAssessmentSummary());
-    } catch (error) {
-      console.error('Failed to load assessment summary:', error);
-      setSummary(null);
-      setSummaryError(
-        error instanceof Error
-          ? error.message
-          : 'Assessment analytics could not be loaded.',
-      );
-    } finally {
-      setSummaryLoading(false);
-    }
-  }, []);
-
   const loadData = useCallback(async () => {
     setLoading(true);
-    const summaryPromise = loadSummary();
     const [
       assessmentsResult,
       historyResult,
@@ -63,8 +39,6 @@ export const useAssessments = () => {
         courseService.getEnrolledCourses({ status: 'active', page: 1, limit: 100 }),
         learningPathService.getMyProgress(),
       ]);
-    await summaryPromise;
-
     if (assessmentsResult.status === 'fulfilled') {
       setAssessments(assessmentsResult.value);
       setAssessmentError(false);
@@ -119,7 +93,7 @@ export const useAssessments = () => {
     setContextError(failedToLoadContext);
 
     setLoading(false);
-  }, [loadSummary]);
+  }, []);
 
   useEffect(() => {
     void loadData();
@@ -130,14 +104,10 @@ export const useAssessments = () => {
     assessmentError,
     activeCourses,
     activePaths,
-    summary,
-    summaryError,
-    summaryLoading,
     history,
     historyError,
     contextError,
     loading,
     refreshAssessments: loadData,
-    retrySummary: loadSummary,
   };
 };

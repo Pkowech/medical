@@ -109,6 +109,27 @@ def test_rust_analytics_grpc_health_reports_ready():
 
 @pytest.mark.integration
 @pytest.mark.grpc
+def test_rust_analytics_grpc_requires_api_key():
+    target = _rust_grpc_target()
+    grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        for metadata in ((), (("x-api-key", "invalid-ci-api-key"),)):
+            with pytest.raises(grpc.RpcError) as error:
+                stub.GetHealth(
+                    analytics_pb2.HealthRequest(),
+                    metadata=metadata,
+                    timeout=5,
+                )
+            assert error.value.code() == grpc.StatusCode.UNAUTHENTICATED
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
 def test_rust_analytics_polars_batch_returns_user_summary():
     """Read-only integration check for the database-backed Polars gRPC path."""
     target = _rust_grpc_target()
