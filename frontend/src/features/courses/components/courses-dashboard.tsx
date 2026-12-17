@@ -332,7 +332,7 @@ export const CoursesDashboard = () => {
   };
 
   return (
-    <div className="min-w-0 bg-[#f8f9fa] py-2 dark:bg-background sm:py-3 md:py-4">
+    <div className="min-w-0 bg-background py-2 sm:py-3 md:py-4">
       <div className="mx-auto flex max-w-7xl flex-col space-y-5">
         {/* Search & Tabs Header */}
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 dark:border-border dark:bg-card sm:flex-row sm:items-center sm:p-4">
@@ -419,7 +419,11 @@ export const CoursesDashboard = () => {
         </div>
 
         {user && (
-          <section aria-label="Course overview" className="space-y-2">
+          <section aria-label="Course overview" className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Your learning snapshot</h2>
+              <p className="text-xs text-muted-foreground">A quick view of your current study progress.</p>
+            </div>
             {courseStatsError ? (
               <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
                 Course overview statistics could not be loaded.{' '}
@@ -428,14 +432,14 @@ export const CoursesDashboard = () => {
                 </button>
               </p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
                 {[
                   { label: 'Active courses', value: courseStats?.inProgress },
                   { label: 'Completed', value: courseStats?.completed },
                   { label: 'Study hours', value: courseStats?.hoursSpent },
                   { label: 'Average score', value: courseStats?.avgScore, suffix: '%' },
                 ].map(({ label, value, suffix }) => (
-                  <div key={label} className="rounded-xl border border-border bg-card px-4 py-3">
+                  <div key={label} className="min-w-0 rounded-xl border border-border bg-background/70 px-3 py-3 sm:px-4">
                     <p className="text-xs font-medium text-muted-foreground">{label}</p>
                     <p className="mt-1 text-xl font-semibold text-foreground" aria-busy={courseStatsLoading}>
                       {courseStatsLoading

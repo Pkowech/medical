@@ -104,7 +104,7 @@ export const StudyDashboard: React.FC = () => {
             Schedule focused sessions, keep goals on track, and organize your resources.
           </p>
         </div>
-        <nav aria-label="Study planner tools" className="grid gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+        <nav aria-label="Study planner tools" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
           {[
             {
               href: '/study-planner/schedule',
@@ -138,13 +138,13 @@ export const StudyDashboard: React.FC = () => {
             <Link
               key={href}
               href={href}
-              className="group flex min-h-0 flex-col rounded-xl border border-border bg-card/80 p-4 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card"
+              className="group flex min-h-32 min-w-0 flex-col rounded-xl border border-border bg-card/80 p-3 shadow-sm transition-colors hover:border-blue-300 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-border dark:bg-card/70 dark:hover:border-blue-800 dark:hover:bg-card sm:min-h-40 sm:p-4"
             >
               <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
                 <Icon aria-hidden="true" className="h-5 w-5" />
               </span>
               <span className="font-semibold text-foreground">{label}</span>
-              <span className="mt-1 flex-1 text-sm text-muted-foreground">{description}</span>
+              <span className="mt-1 hidden flex-1 text-sm text-muted-foreground sm:block">{description}</span>
               <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-blue-700 dark:text-blue-300">
                 {action}
                 <ChevronRight
@@ -217,7 +217,7 @@ export const StudyDashboard: React.FC = () => {
       </section>
 
       {scheduleAnalytics && (
-        <section aria-label="Schedule analytics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section aria-label="Schedule analytics" className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
           {[
             ['Completion', `${scheduleAnalytics.completionRate}%`],
             ['Missed', String(scheduleAnalytics.missedSessions)],
@@ -227,7 +227,7 @@ export const StudyDashboard: React.FC = () => {
               `${scheduleAnalytics.actualMinutes}m / ${scheduleAnalytics.plannedMinutes}m`,
             ],
           ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-border bg-card p-4">
+            <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
               <p className="text-xs text-muted-foreground">{label}</p>
               <p className="mt-1 text-lg font-semibold text-foreground">{value}</p>
             </div>

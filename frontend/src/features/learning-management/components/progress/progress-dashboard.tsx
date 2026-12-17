@@ -12,6 +12,7 @@ import ProgressDashboardHeader from '@/features/learning-management/components/p
 import ProgressInsights from '@/features/learning-management/components/progress/ProgressInsights';
 import ProgressNextAction from '@/features/learning-management/components/progress/ProgressNextAction';
 import ProgressOverview from '@/features/learning-management/components/progress/ProgressOverview';
+import PeerComparisonCard from '@/features/learning-management/components/progress/PeerComparisonCard';
 import MasteryTopicsSection from '@/features/learning-management/components/progress/MasteryTopicsSection';
 import {
   createProgressDashboardViewModel,
@@ -136,6 +137,7 @@ export const ProgressDashboard = () => {
           </CardContent>
         </Card>
       </section>
+      {!selectedCourseId && <PeerComparisonCard comparison={progressData?.peerComparison} />}
       <ProgressDashboardHeader
         courses={viewModel.allCourses}
         rangeDays={rangeDays}

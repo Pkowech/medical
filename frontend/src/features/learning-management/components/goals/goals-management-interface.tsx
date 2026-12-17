@@ -240,7 +240,7 @@ export const GoalsManagementInterface: React.FC = () => {
     if (!analytics) return null;
 
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 mb-8">
         <StatCard 
           icon={Target} 
           title="Active Goals" 
@@ -637,8 +637,8 @@ export const GoalsManagementInterface: React.FC = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/10 via-card to-card p-4 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:p-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Learning Goals</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">

@@ -501,8 +501,28 @@ export const LearningPathInterface: React.FC = () => {
   });
 
   return (
-    <div className="bg-[#f8f9fa] p-4 text-foreground dark:bg-background md:p-6">
+    <div className="bg-background p-3 text-foreground sm:p-4 md:p-6">
       <div className="max-w-7xl mx-auto space-y-5">
+        <section aria-label="Learning path overview" className="flex flex-col gap-4 rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/10 via-card to-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Your learning journey</p>
+            <h2 className="mt-1 text-lg font-semibold text-foreground">Structured paths for your next step</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {profileHealthcareField
+                ? `Explore pathways for ${healthcareFieldLabel(profileHealthcareField)} or browse the full catalog.`
+                : 'Follow a guided curriculum, track milestones, and build your next skill.'}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <div className="rounded-xl bg-background/70 px-4 py-2 text-center">
+              <p className="text-xl font-bold tabular-nums text-foreground">{loading ? '—' : enrolledPaths.length}</p>
+              <p className="text-xs text-muted-foreground">My paths</p>
+            </div>
+            <button type="button" onClick={() => setActiveTab('discover')} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              Explore paths
+            </button>
+          </div>
+        </section>
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:p-4">
           <div
             role="group"

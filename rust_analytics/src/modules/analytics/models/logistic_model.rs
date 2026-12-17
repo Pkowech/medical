@@ -4,6 +4,7 @@ use crate::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES;
 use lru::LruCache;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{num::NonZeroUsize, path::PathBuf, sync::Mutex, time::SystemTime};
 
 pub const LOGISTIC_MODEL_VERSION: &str = "logistic-regression-v3";
@@ -25,7 +26,7 @@ pub struct SavedLogisticModel {
     pub feature_names: Vec<String>,
 }
 
-type CachedModel<T> = (SystemTime, u64, T);
+type CachedModel<T> = (SystemTime, u64, String, T);
 
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<SavedLogisticModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(256).unwrap())));
@@ -169,15 +170,23 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
     let metadata = fs::metadata(&path_buf).ok()?;
     let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let file_len = metadata.len();
+    let contents = fs::read(&path_buf).ok()?;
+    let fingerprint = format!("{:x}", Sha256::digest(&contents));
     if let Ok(mut cache) = MODEL_CACHE.lock() {
-        if let Some((cached_modified, cached_len, artifact)) = cache.get(&path_buf) {
-            if *cached_modified == modified && *cached_len == file_len {
-                return Some(artifact.clone());
+        if let Some((cached_modified, cached_len, cached_fingerprint, artifact)) =
+            cache.get(&path_buf)
+        {
+            if *cached_modified == modified
+                && *cached_len == file_len
+                && *cached_fingerprint == fingerprint
+            {
+                return verify_artifact_checksum(&path_buf, &contents, artifact)
+                    .then(|| artifact.clone());
             }
         }
     }
 
-    let data = fs::read_to_string(&path_buf).ok()?;
+    let data = std::str::from_utf8(&contents).ok()?;
     let artifact = if let Ok(artifact) = serde_json::from_str::<SavedLogisticModel>(&data) {
         let supported_version = matches!(
             artifact.model_version.as_str(),
@@ -251,10 +260,46 @@ pub fn load_model_artifact(path: &str) -> Option<SavedLogisticModel> {
         }
     };
 
+    if !verify_artifact_checksum(&path_buf, &contents, &artifact) {
+        return None;
+    }
     if let Ok(mut cache) = MODEL_CACHE.lock() {
-        cache.put(path_buf, (modified, file_len, artifact.clone()));
+        cache.put(
+            path_buf,
+            (modified, file_len, fingerprint, artifact.clone()),
+        );
     }
     Some(artifact)
+}
+
+/// Verify checksum metadata for current artifacts and any legacy artifact that
+/// already has a checksum sidecar. This preserves old v1/v2 compatibility while
+/// making every newly trained v3 artifact fail closed if its sidecar is missing
+/// or does not match the bytes being loaded.
+fn verify_artifact_checksum(
+    artifact_path: &std::path::Path,
+    contents: &[u8],
+    artifact: &SavedLogisticModel,
+) -> bool {
+    let sidecar_path = artifact_path.with_extension("json");
+    let sidecar_bytes = match std::fs::read(&sidecar_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return artifact.model_version != LOGISTIC_MODEL_VERSION;
+        }
+        Err(_) => return false,
+    };
+    let metadata: serde_json::Value = match serde_json::from_slice(&sidecar_bytes) {
+        Ok(metadata) => metadata,
+        Err(_) => return artifact.model_version != LOGISTIC_MODEL_VERSION,
+    };
+    let Some(expected) = metadata
+        .get("artifact_sha256")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return artifact.model_version != LOGISTIC_MODEL_VERSION;
+    };
+    expected == format!("{:x}", Sha256::digest(contents))
 }
 
 /// Compatibility helper for callers that only need parameters.
@@ -378,6 +423,7 @@ pub fn predict_with_artifact(
 mod tests {
     use super::{train_linear_model, LOGISTIC_MODEL_VERSION};
     use crate::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn logistic_training_learns_from_labeled_examples() {
@@ -416,7 +462,7 @@ mod tests {
         assert_eq!(output.len(), 1);
         assert!((output[0] - 1.0 / (1.0 + (-1.0_f32).exp())).abs() < 1e-6);
 
-        std::fs::remove_file(path).expect("remove test artifact");
+        std::fs::remove_file(&path).expect("remove test artifact");
     }
 
     #[test]
@@ -425,6 +471,7 @@ mod tests {
         let path_str = path.to_str().expect("temp path is UTF-8");
         super::save_model_with_scaling(path_str, &[0.0; 8], 0.0, &[0.0; 8], &[1.0; 8])
             .expect("save v3 artifact");
+        write_burn_checksum_sidecar(&path);
         let artifact = super::load_model_artifact(path_str).expect("load v3 artifact");
         assert_eq!(artifact.model_version, LOGISTIC_MODEL_VERSION);
         assert_eq!(artifact.feature_names.len(), MODEL_FEATURE_NAMES.len());
@@ -437,5 +484,48 @@ mod tests {
         mismatched.feature_names.swap(0, 1);
         assert!(super::predict_with_artifact(vec![0.0; 8], &mismatched).is_err());
         std::fs::remove_file(path).expect("remove test artifact");
+        std::fs::remove_file(path.with_extension("json")).expect("remove test sidecar");
+    }
+
+    #[test]
+    fn v3_artifact_loader_rejects_missing_or_tampered_checksum_sidecar() {
+        let path = std::env::temp_dir().join(format!("burn-checksum-{}.mdl", uuid::Uuid::new_v4()));
+        let path_str = path.to_str().expect("temp path is UTF-8");
+        super::save_model_with_scaling(path_str, &[0.0; 8], 0.0, &[0.0; 8], &[1.0; 8])
+            .expect("save v3 artifact");
+        let sidecar = path.with_extension("json");
+
+        assert!(super::load_model_artifact(path_str).is_none());
+        write_burn_checksum_sidecar(&path);
+        assert!(super::load_model_artifact(path_str).is_some());
+
+        std::fs::write(&sidecar, r#"{"artifact_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}"#)
+            .expect("write bad checksum sidecar");
+        assert!(super::load_model_artifact(path_str).is_none());
+
+        write_burn_checksum_sidecar(&path);
+        let mut artifact = std::fs::read(&path).expect("read artifact");
+        let weight = artifact
+            .windows(b"0.0".len())
+            .position(|window| window == b"0.0")
+            .expect("find a serialized weight");
+        artifact[weight] = b'1';
+        std::fs::write(&path, artifact).expect("tamper artifact without changing its size");
+        assert!(super::load_model_artifact(path_str).is_none());
+
+        std::fs::remove_file(path).expect("remove test artifact");
+        std::fs::remove_file(sidecar).expect("remove test sidecar");
+    }
+
+    fn write_burn_checksum_sidecar(path: &std::path::Path) {
+        let digest = format!(
+            "{:x}",
+            Sha256::digest(std::fs::read(path).expect("read artifact"))
+        );
+        std::fs::write(
+            path.with_extension("json"),
+            serde_json::json!({ "artifact_sha256": digest }).to_string(),
+        )
+        .expect("write checksum sidecar");
     }
 }

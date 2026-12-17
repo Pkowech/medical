@@ -942,6 +942,14 @@ async fn rollback_model(user_id: &str, version: &str) -> Result<(), Box<dyn Erro
         .ok_or("invalid artifact directory")?
         .join(format!("{version}.json"));
     let metadata: serde_json::Value = serde_json::from_slice(&fs::read(metadata_path)?)?;
+    let artifact_path_str = artifact_path.to_str().ok_or("invalid artifact path")?;
+    rust_analytics::modules::analytics::models::logistic_model::predict_with_saved_model(
+        vec![0.0; FEATURE_COUNT],
+        artifact_path_str,
+    )
+    .map_err(|error| {
+        format!("Rollback artifact failed its inference or integrity check: {error}")
+    })?;
     let database_url = env::var("DATABASE_URL")?;
     let pool = sqlx::PgPool::connect(&database_url).await?;
     let result = sqlx::query(

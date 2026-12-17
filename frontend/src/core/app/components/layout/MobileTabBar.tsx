@@ -74,8 +74,8 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
               aria-current={isActive ? 'page' : undefined}
               className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transition-none ${
                 isActive
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-muted-foreground hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground'
+                  ? 'rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'rounded-xl text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground'
               }`}
             >
               <Icon

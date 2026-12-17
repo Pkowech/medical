@@ -17,6 +17,7 @@ import {
   AlertCircle,
   PlayCircle,
   GraduationCap,
+  Map,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { usePageHeader } from '@/core/providers/HeaderContext';
@@ -447,7 +448,7 @@ const MedicalEducationDashboard = () => {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {[
-              { label: activeCourse ? 'Continue learning' : 'Explore courses', icon: PlayCircle, action: handleContinueLearning, tint: 'text-emerald-600 dark:text-emerald-400', fill: 'bg-emerald-500/10' },
+              { label: 'Learning paths', icon: Map, action: () => router.push('/learning-paths'), tint: 'text-emerald-600 dark:text-emerald-400', fill: 'bg-emerald-500/10' },
               { label: 'Practice quiz', icon: ClipboardList, action: handlePracticeQuiz, tint: 'text-blue-600 dark:text-blue-400', fill: 'bg-blue-500/10' },
               { label: 'Plan a session', icon: Calendar, action: () => router.push('/study-planner'), tint: 'text-violet-600 dark:text-violet-400', fill: 'bg-violet-500/10' },
               { label: 'View progress', icon: TrendingUp, action: () => router.push('/progress'), tint: 'text-amber-600 dark:text-amber-400', fill: 'bg-amber-500/10' },
