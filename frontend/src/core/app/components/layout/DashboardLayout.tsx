@@ -10,6 +10,7 @@ import { Sidebar } from '@/core/app/components/layout/AppSidebar';
 import { AppHeader } from '@/core/app/components/layout/AppHeader';
 import { AppFooter } from '@/core/app/components/layout/AppFooter';
 import { MobileTabBar } from '@/core/app/components/layout/MobileTabBar';
+import { NavigationItemsProvider } from '@/core/app/components/layout/NavigationItemsContext';
 import { LoadingSpinner } from '@/shared/components/ui/loading-spinner';
 import { usePathname } from 'next/navigation';
 import { NavigationItem } from '@/shared/types/navigationInterface';
@@ -84,12 +85,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const isQuizSessionPage =
         coursePathSegments[0] === 'quiz' && coursePathSegments[1] === 'unit';
     const isFocusedPage = isFullHeightPage || isQuizSessionPage;
-
     return (
+        <NavigationItemsProvider items={navigationItems}>
         <>
             <div className="flex h-screen h-dvh overflow-hidden bg-background">
                 {!isQuizSessionPage && !isImmersive && (
-                    <div className={cn(isMaterialViewPage && 'lg:hidden')}>
+                    <div className={cn('hidden lg:block', isMaterialViewPage && 'lg:hidden')}>
                         <Sidebar
                             theme={colorScheme}
                             toggleTheme={toggleTheme}
@@ -157,5 +158,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <MobileTabBar navigationItems={navigationItems} />
             )}
         </>
+        </NavigationItemsProvider>
     );
 };

@@ -128,6 +128,10 @@ jobs:
         working-directory: backend
         run: pnpm check:training-data
 
+      - name: Test analytics training export contract
+        working-directory: backend
+        run: pnpm test:training-data
+
       - name: Unit tests
         working-directory: backend
         run: python -m pytest tests -m "not integration"

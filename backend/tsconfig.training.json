@@ -5,6 +5,10 @@
     "noEmit": true,
     "incremental": false
   },
-  "include": ["scripts/export-analytics-training-data.ts"],
+  "include": [
+    "scripts/export-analytics-training-data.ts",
+    "src/modules/ai-analytics/utils/training-data-export.ts",
+    "tests/analytics-training-export.test.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

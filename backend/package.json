@@ -20,6 +20,7 @@
     "check": "pnpm tsc --noEmit",
     "check:seeds": "tsc --project tsconfig.seeds.json --pretty false",
     "check:training-data": "tsc --project tsconfig.training.json --pretty false",
+    "test:training-data": "tsx --test tests/analytics-training-export.test.ts",
     "analytics:export-training-data": "tsx scripts/export-analytics-training-data.ts",
     "start": "node dist/src/main",
     "start:dev": "nest start --watch",

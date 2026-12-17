@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import Link from 'next/link';
 import {
   Clock,
   Target,
@@ -14,6 +15,7 @@ import {
   PlayCircle,
   GraduationCap,
   Map,
+  FileText,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { usePageHeader } from '@/core/providers/HeaderContext';
@@ -22,8 +24,78 @@ import type { Deadline } from '@/shared/types';
 import { useStudy } from '@/features/learning-management/study/hooks/useStudy';
 import { useProgress } from '@/shared/hooks/useProgress';
 import { GoalsProgressWidget } from '@/features/learning-management/components/goals/goals-progress-widget';
+import { useNavigationItems } from '@/core/app/components/layout/NavigationItemsContext';
+import type { NavigationItem } from '@/shared/types/navigationInterface';
+
+type NavigationLink = NavigationItem & { href: string };
+
+function getNavigationLinks(items: NavigationItem[]): NavigationLink[] {
+  const links: NavigationLink[] = [];
+  const seenHrefs = new Set<string>();
+
+  const collect = (navigationItems: NavigationItem[]) => {
+    for (const item of navigationItems) {
+      const { href } = item;
+      if (href && !seenHrefs.has(href)) {
+        links.push({ ...item, href });
+        seenHrefs.add(href);
+      }
+      if (item.children) collect(item.children);
+    }
+  };
+
+  collect(items);
+  if (!seenHrefs.has('/notes')) {
+    links.push({ id: 'notes', label: 'My notes', href: '/notes', icon: FileText });
+  }
+  return links;
+}
+
+function AllAreas({ items }: { items: NavigationItem[] }) {
+  const links = getNavigationLinks(items);
+
+  return (
+    <section
+      aria-labelledby="all-areas-heading"
+      className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5 lg:hidden"
+    >
+      <div className="mb-4">
+        <h2 id="all-areas-heading" className="text-base font-semibold text-foreground sm:text-lg">
+          All areas
+        </h2>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          Your pages and study tools, all in one place.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+        {links.map(item => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group flex min-h-16 min-w-0 items-center gap-2.5 rounded-xl border border-border/70 bg-background/60 px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-20 sm:gap-3 sm:px-4"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium leading-snug text-foreground">
+                {item.label}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+              />
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 const MedicalEducationDashboard = () => {
+  const navigationItems = useNavigationItems();
   const { user } = useAuthStore();
   const { setHeader } = usePageHeader();
   const router = useRouter();
@@ -63,19 +135,24 @@ const MedicalEducationDashboard = () => {
   // Error state with retry capability
   if (error) {
     return (
-      <div className="min-h-screen bg-background p-6 flex items-center justify-center">
-        <div className="text-center max-w-md">
-          <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-foreground dark:text-foreground mb-2">Failed to load dashboard</h2>
-          <p className="text-muted-foreground dark:text-muted-foreground mb-4">
-            {error instanceof Error ? error.message : 'An unexpected error occurred'}
-          </p>
-          <button
-            onClick={handleRefetch}
-            className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
-          >
-            Retry Loading
-          </button>
+      <div className="min-h-screen bg-background p-4 sm:p-6">
+        <div className="mx-auto flex max-w-screen-2xl flex-col gap-6">
+          <div className="flex min-h-[35vh] items-center justify-center">
+            <div className="max-w-md text-center">
+              <XCircle className="mx-auto mb-4 h-16 w-16 text-red-500" />
+              <h2 className="mb-2 text-xl font-bold text-foreground">Failed to load dashboard</h2>
+              <p className="mb-4 text-muted-foreground">
+                {error instanceof Error ? error.message : 'An unexpected error occurred'}
+              </p>
+              <button
+                onClick={handleRefetch}
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-white transition-colors hover:bg-indigo-700"
+              >
+                Retry Loading
+              </button>
+            </div>
+          </div>
+          <AllAreas items={navigationItems} />
         </div>
       </div>
     );
@@ -95,6 +172,7 @@ const MedicalEducationDashboard = () => {
               <div key={index} className="h-16 animate-pulse rounded-xl bg-secondary dark:bg-card sm:h-20" />
             ))}
           </div>
+          <AllAreas items={navigationItems} />
         </div>
       </div>
     );
@@ -375,6 +453,8 @@ const MedicalEducationDashboard = () => {
             ))}
           </div>
         </section>
+
+        <AllAreas items={navigationItems} />
 
         {/* Upcoming Deadlines */}
         {Boolean(data.upcomingDeadlines?.length) && (
