@@ -17,8 +17,7 @@ export class NotesController {
   }
 
   @Get()
-  findAll(@Request() req: AuthenticatedRequest, @Query('topicId') topicId: string, @Query('materialId') materialId?: string) {
-    if (!topicId) throw new Error('topicId is required');
+  findAll(@Request() req: AuthenticatedRequest, @Query('topicId') topicId?: string, @Query('materialId') materialId?: string) {
     return this.notesService.getNotes(req.user.id, topicId, materialId);
   }
 

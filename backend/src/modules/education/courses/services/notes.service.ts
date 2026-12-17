@@ -17,12 +17,28 @@ export class NotesService {
     });
   }
 
-  async getNotes(userId: string, topicId: string, materialId?: string) {
+  async getNotes(userId: string, topicId?: string, materialId?: string) {
     return this.prisma.note.findMany({
       where: {
         userId,
-        topicId,
+        ...(topicId ? { topicId } : {}),
         ...(materialId ? { materialId } : {}),
+      },
+      include: {
+        topic: {
+          select: {
+            id: true,
+            name: true,
+            unit: {
+              select: {
+                id: true,
+                name: true,
+                course: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+        material: { select: { id: true, title: true } },
       },
       orderBy: { createdAt: 'desc' },
     });

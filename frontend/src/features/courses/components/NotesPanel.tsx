@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Save, AlertTriangle, Bot, User, Share2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Save, AlertTriangle, Bot, User, Share2, Pencil, Trash2, X, RotateCw } from 'lucide-react';
+import { notesService } from '@/features/courses/services/notesService';
+import { Button } from '@/shared/components/ui/button';
 
 export interface NoteItem {
   id: string;
@@ -9,6 +11,7 @@ export interface NoteItem {
   isStale?: boolean;
   createdAt?: string;
   timestamp?: string;
+  lastUpdatedAt?: string;
 }
 
 interface NotesPanelProps {
@@ -18,6 +21,8 @@ interface NotesPanelProps {
   notes?: Record<string, NoteItem[]> | NoteItem[];
   saveNote?: (lessonKey: string, noteText: string) => void;
   onSaveNoteApi?: (content: string, type?: 'student' | 'ai_generated') => Promise<void>;
+  onUpdateNoteApi?: (id: string, content: string) => Promise<void>;
+  onDeleteNoteApi?: (id: string) => Promise<void>;
   onNoteSaved?: () => void;
 }
 
@@ -28,19 +33,46 @@ export const NotesPanel = ({
   notes: propNotes,
   saveNote,
   onSaveNoteApi,
+  onUpdateNoteApi,
+  onDeleteNoteApi,
   onNoteSaved,
 }: NotesPanelProps) => {
   const [noteInput, setNoteInput] = useState('');
   const [noteList, setNoteList] = useState<NoteItem[]>([]);
   const [saveError, setSaveError] = useState('');
+  const [loadingNotes, setLoadingNotes] = useState(Boolean(topicId));
+  const [loadError, setLoadError] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editInput, setEditInput] = useState('');
+  const [busyNoteId, setBusyNoteId] = useState<string | null>(null);
+
+  const loadNotes = useCallback(async () => {
+    if (!topicId) return;
+    setLoadingNotes(true);
+    setLoadError('');
+    try {
+      const loaded = await notesService.list({ topicId, materialId });
+      setNoteList(loaded.map(note => ({ ...note, text: note.content, timestamp: note.createdAt })));
+    } catch (error) {
+      console.error('Could not load saved notes:', error);
+      setLoadError('Saved notes could not be loaded.');
+    } finally {
+      setLoadingNotes(false);
+    }
+  }, [materialId, topicId]);
 
   useEffect(() => {
+    if (topicId) void loadNotes();
+  }, [loadNotes, topicId]);
+
+  useEffect(() => {
+    if (topicId) return;
     if (Array.isArray(propNotes)) {
       setNoteList(propNotes);
     } else if (propNotes && typeof propNotes === 'object') {
       setNoteList(propNotes[lessonKey] || []);
     }
-  }, [propNotes, lessonKey]);
+  }, [propNotes, lessonKey, topicId]);
 
   useEffect(() => {
     setSaveError('');
@@ -55,6 +87,12 @@ export const NotesPanel = ({
         await onSaveNoteApi(noteInput, 'student');
         setNoteInput('');
         onNoteSaved?.();
+        if (topicId) await loadNotes();
+      } else if (topicId) {
+        const created = await notesService.create({ topicId, materialId, content: noteInput.trim(), type: 'student' });
+        setNoteList(current => [{ ...created, text: created.content, timestamp: created.createdAt }, ...current]);
+        setNoteInput('');
+        onNoteSaved?.();
       } else if (saveNote) {
         saveNote(lessonKey, noteInput);
         setNoteInput('');
@@ -62,6 +100,40 @@ export const NotesPanel = ({
       }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save this note.');
+    }
+  };
+
+  const saveEdit = async (note: NoteItem) => {
+    if (!editingId || !editInput.trim()) return;
+    setBusyNoteId(note.id);
+    setSaveError('');
+    try {
+      if (onUpdateNoteApi) await onUpdateNoteApi(note.id, editInput.trim());
+      else await notesService.update(note.id, editInput.trim());
+      setNoteList(current => current.map(item => item.id === note.id
+        ? { ...item, content: editInput.trim(), text: editInput.trim(), lastUpdatedAt: new Date().toISOString(), isStale: false }
+        : item));
+      setEditingId(null);
+      setEditInput('');
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not update this note.');
+    } finally {
+      setBusyNoteId(null);
+    }
+  };
+
+  const deleteNote = async (note: NoteItem) => {
+    setBusyNoteId(note.id);
+    setSaveError('');
+    try {
+      if (onDeleteNoteApi) await onDeleteNoteApi(note.id);
+      else await notesService.remove(note.id);
+      setNoteList(current => current.filter(item => item.id !== note.id));
+      if (editingId === note.id) setEditingId(null);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not delete this note.');
+    } finally {
+      setBusyNoteId(null);
     }
   };
 
@@ -77,10 +149,10 @@ export const NotesPanel = ({
   };
 
   return (
-    <div className="bg-card rounded-lg p-6 shadow-sm border border-border mt-6">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-foreground">Personal Knowledge & Notes</h3>
-        <span className="text-xs font-medium px-2 py-1 bg-muted text-muted-foreground rounded">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold text-foreground">My notes</h3>
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
           {materialId ? 'Linked to Material' : topicId ? 'Linked to Topic' : 'General'}
         </span>
       </div>
@@ -90,18 +162,20 @@ export const NotesPanel = ({
           value={noteInput}
           onChange={e => setNoteInput(e.target.value)}
           placeholder="Add active recall notes, reflections, or key points..."
-          className="w-full h-32 p-3 border border-border rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+          aria-label="Write a note"
+          className="min-h-28 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
         <div className="flex justify-end mt-2">
-          <button
+          <Button
+            type="button"
             onClick={handleSave}
             disabled={!noteInput.trim()}
-            className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-11"
             title="Save Note"
           >
             <Save className="w-4 h-4" />
-            <span>Save Note</span>
-          </button>
+            <span>Save note</span>
+          </Button>
         </div>
         {saveError && (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -110,16 +184,24 @@ export const NotesPanel = ({
         )}
       </div>
 
+      {loadError && (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          <span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => void loadNotes()}><RotateCw className="mr-2 h-4 w-4" />Retry</Button>
+        </div>
+      )}
+      {loadingNotes && <p role="status" className="py-3 text-sm text-muted-foreground">Loading saved notes…</p>}
+      {saveError && <p role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
+
       {noteList.length > 0 && (
         <div className="space-y-3">
-          <h4 className="font-medium text-foreground text-sm">Saved Notes ({noteList.length})</h4>
+          <h4 className="text-sm font-medium text-foreground">Saved notes ({noteList.length})</h4>
           {noteList.map(note => {
             const dateStr = note.createdAt || note.timestamp;
             const textContent = note.content || note.text || '';
             return (
               <div
                 key={note.id}
-                className={`p-3.5 rounded-lg border ${
+                className={`rounded-lg border p-3.5 ${
                   note.isStale
                     ? 'bg-amber-50 border-amber-200'
                     : 'bg-background border-border'
@@ -131,14 +213,28 @@ export const NotesPanel = ({
                     <span>Source material updated since this note was created. Please review.</span>
                   </div>
                 )}
-                <p className="text-muted-foreground text-sm mb-2 whitespace-pre-wrap">{textContent}</p>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                {editingId === note.id ? (
+                  <div className="mb-3 space-y-2">
+                    <textarea aria-label="Edit note" value={editInput} onChange={event => setEditInput(event.target.value)} className="min-h-24 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20" />
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => { setEditingId(null); setEditInput(''); }}><X className="mr-1.5 h-4 w-4" />Cancel</Button>
+                      <Button type="button" size="sm" disabled={!editInput.trim() || busyNoteId === note.id} onClick={() => void saveEdit(note)}><Save className="mr-1.5 h-4 w-4" />Save changes</Button>
+                    </div>
+                  </div>
+                ) : <p className="mb-3 whitespace-pre-wrap text-sm text-foreground">{textContent}</p>}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="flex items-center">
                     {getNoteIcon(note.type)}
                     <span className="capitalize">{note.type ? note.type.replace('_', ' ') : 'Student Note'}</span>
                   </span>
-                  {dateStr && <span>{new Date(dateStr).toLocaleString()}</span>}
+                  <span>{dateStr && new Date(dateStr).toLocaleString()}{note.lastUpdatedAt && note.lastUpdatedAt !== dateStr ? ` · edited ${new Date(note.lastUpdatedAt).toLocaleDateString()}` : ''}</span>
                 </div>
+                {editingId !== note.id && (
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Button type="button" size="sm" variant="outline" disabled={busyNoteId === note.id} onClick={() => { setEditingId(note.id); setEditInput(textContent); }}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={busyNoteId === note.id} onClick={() => void deleteNote(note)}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button>
+                  </div>
+                )}
               </div>
             );
           })}

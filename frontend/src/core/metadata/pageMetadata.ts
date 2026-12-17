@@ -273,6 +273,11 @@ export const pageMetadata: RouteMetadata[] = [
     description: 'Set and review your study and learning goals.',
   },
   {
+    path: '/notes',
+    title: 'My Notes',
+    description: 'Search, edit, and revisit notes saved from your topics and materials.',
+  },
+  {
     path: '/knowledge-vault',
     title: 'Knowledge Vault',
     description: 'Browse and organize your study materials and learning resources.',

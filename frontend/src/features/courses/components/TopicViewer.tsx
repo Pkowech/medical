@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -676,24 +677,9 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           </div>
         )}
         <StoragePersistenceNotice />
-        {!isOffline &&
-          (sessionCacheStatus === 'preparing' ||
-            sessionCacheStatus === 'partial' ||
-            sessionCacheStatus === 'unavailable' ||
-            offlineBundle?.cacheMode === 'session') && (
-            <div
-              role="status"
-              className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
-            >
-              {sessionCacheStatus === 'preparing'
-                ? 'Preparing this topic for connection interruptions. Keep this page open until preparation finishes.'
-                : sessionCacheStatus === 'partial'
-                  ? 'Some content is ready for interruptions, but not all PDFs or quiz content could be cached. Check your connection.'
-                  : sessionCacheStatus === 'unavailable'
-                    ? 'Automatic interruption protection is unavailable. Use “Download for offline” to save this topic and check for any errors.'
-                    : 'This topic is ready for brief interruptions. Its temporary cache is cleared when you leave; use “Download for offline” to keep it.'}
-            </div>
-          )}
+        {!isOffline && offlineBundle?.cacheMode === 'session' && (
+          <p role="status" className="text-xs text-muted-foreground">Topic content is temporarily prepared for connection interruptions.</p>
+        )}
         {offlineBundle?.stale && (
           <div
             role="status"
@@ -715,8 +701,13 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           <section id="topic-notes" aria-labelledby="topic-notes-heading" className="w-full">
             <div className="mb-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">Active recall</p>
-              <h2 id="topic-notes-heading" className="mt-1 text-xl font-semibold text-foreground">Notes for {topic.title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Write what you remember before reopening the source material.</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 id="topic-notes-heading" className="mt-1 text-xl font-semibold text-foreground">Notes for {topic.title}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Write what you remember before reopening the source material.</p>
+                </div>
+                <Button asChild type="button" variant="outline" className="min-h-10"><Link href="/notes">All my notes</Link></Button>
+              </div>
             </div>
             <NotesPanel
               topicId={topicId}
@@ -752,7 +743,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <Badge variant="outline">{materials.length} {materials.length === 1 ? 'resource' : 'resources'}</Badge>
           </div>
           {materials.length > 0 ? (
-            <ul className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3">
               {materials.map(material => (
                 <li
                   key={material.id}

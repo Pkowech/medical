@@ -418,11 +418,11 @@ jobs:
                 .status == "ready" and
                 .dependencies.database == "ready" and
                 .models.burn.invalid_active_models == 0 and
-                .models.linfa.artifact_status != "invalid" and
-                .models.linfa.artifact_status != "invalid_path" and
-                .models.linfa.artifact_status != "invalid_configuration"
+                ((.models.linfa.enabled == false) or
+                 (.models.linfa.artifact_status == "available" and
+                  (.models.linfa.active_version | type == "string" and length > 0)))
               ' >/dev/null; then
-              echo "Rust analytics database readiness and model integrity confirmed"
+              echo "Rust analytics database readiness and enabled Linfa model confirmed"
               break
             fi
             if [ "$i" -eq 5 ]; then

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Flame,
+  FileText,
   Moon,
   Sun,
   Stethoscope,
@@ -305,6 +306,15 @@ export function Sidebar({
               onExpandSidebar={() => setSidebarCollapsed(false)}
             />
           ))}
+          <Link
+            href="/notes"
+            onClick={() => { if (window.innerWidth < 1024) setSidebarOpen(false); }}
+            className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title={isDesktop && sidebarCollapsed ? 'My notes' : undefined}
+          >
+            <FileText aria-hidden="true" className="h-5 w-5 shrink-0" />
+            {(!isDesktop || !sidebarCollapsed) && <span>My notes</span>}
+          </Link>
         </div>
 
         <div className={cn(
