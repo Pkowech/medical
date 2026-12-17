@@ -1241,10 +1241,10 @@ fn model_deployment_readiness() -> serde_json::Value {
         .map(|settings| settings.enabled)
         .unwrap_or(false);
     #[cfg(feature = "ml")]
-    let linfa_status = if linfa_settings.is_err() {
-        "invalid_configuration"
+    let (linfa_status, linfa_active_version): (&str, Option<String>) = if linfa_settings.is_err() {
+        ("invalid_configuration", None)
     } else if !linfa_enabled {
-        "disabled"
+        ("disabled", None)
     } else {
         let path = crate::config::model_paths::linfa_model_path();
         match path.to_str() {
@@ -1252,16 +1252,22 @@ fn model_deployment_readiness() -> serde_json::Value {
                 match crate::modules::analytics::performance::prediction::load_verified_performance_model(
                     path,
                 ) {
-                    Ok(_) => "available",
-                    Err(_) if linfa_artifact_source_exists(std::path::Path::new(path)) => "invalid",
-                    Err(_) => "missing",
+                    Ok(model) => {
+                        let version = crate::modules::analytics::performance::prediction::active_performance_model_version(path)
+                            .unwrap_or(model.model_version);
+                        ("available", Some(version))
+                    }
+                    Err(_) if linfa_artifact_source_exists(std::path::Path::new(path)) => {
+                        ("invalid", None)
+                    }
+                    Err(_) => ("missing", None),
                 }
             }
-            None => "invalid_path",
+            None => ("invalid_path", None),
         }
     };
     #[cfg(not(feature = "ml"))]
-    let linfa_status = "ml_feature_disabled";
+    let (linfa_status, linfa_active_version) = ("ml_feature_disabled", None::<String>);
 
     #[cfg(feature = "ml")]
     let (burn_volume_active_models, burn_invalid_active_models) =
@@ -1270,7 +1276,11 @@ fn model_deployment_readiness() -> serde_json::Value {
     let (burn_volume_active_models, burn_invalid_active_models) = (0, 0);
 
     serde_json::json!({
-        "linfa": { "enabled": linfa_enabled, "artifact_status": linfa_status },
+        "linfa": {
+            "enabled": linfa_enabled,
+            "artifact_status": linfa_status,
+            "active_version": linfa_active_version
+        },
         "burn": {
             "volume_active_models": burn_volume_active_models,
             "invalid_active_models": burn_invalid_active_models
