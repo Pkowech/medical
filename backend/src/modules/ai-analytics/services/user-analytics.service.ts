@@ -151,7 +151,7 @@ export class UserAnalyticsService implements OnModuleInit {
     featureSchemaVersion: string;
   }> {
     try {
-      const cacheKey = `${ANALYTICS_CACHE_CONFIG.LEARNING.FEATURE_VECTOR(userId)}:v2`;
+      const cacheKey = `${ANALYTICS_CACHE_CONFIG.LEARNING.FEATURE_VECTOR(userId)}:v5`;
 
       const cached = await this.redisService.get<string>(cacheKey);
       if (typeof cached === 'string') {

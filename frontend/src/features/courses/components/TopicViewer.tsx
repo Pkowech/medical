@@ -17,6 +17,7 @@ import {
   Brain,
   WifiOff,
   HardDriveDownload,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { apiService } from '@/features/auth/services/apiClient';
@@ -665,7 +666,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   return (
     <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
       {/* Main Content */}
-      <div className="mx-auto w-full max-w-screen-2xl space-y-6 px-4 py-6 md:px-8 md:py-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
         {isOffline && (
           <div
             role="status"
@@ -719,16 +720,29 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           <>
 
         {/* Topic overview */}
-        {(topic.description || topic.isMandatory || isCompleted) && (
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Topic overview</p>
-              {topic.isMandatory && <Badge variant="secondary">Mandatory</Badge>}
-              {isCompleted && <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"><CheckCircle aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Completed</Badge>}
+        <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="absolute inset-y-0 left-0 w-1 bg-primary/70" aria-hidden="true" />
+          <div className="flex items-start gap-4 pl-1">
+            <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex">
+              <BookOpen aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Topic overview</p>
+                {topic.isMandatory && <Badge variant="secondary">Mandatory</Badge>}
+                {isCompleted && (
+                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                    <CheckCircle aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
+                    Completed
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-2 max-w-4xl text-base leading-7 text-foreground/85">
+                {topic.description || 'Use the learning materials and assessment below to work through this topic.'}
+              </p>
             </div>
-            {topic.description && <p className="mt-3 max-w-4xl text-base leading-7 text-foreground/85">{topic.description}</p>}
-          </section>
-        )}
+          </div>
+        </section>
 
         <section className="space-y-4" aria-labelledby="topic-materials-heading">
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -766,9 +780,11 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                     type="button"
                     variant="outline"
                     className="min-h-11 w-full sm:w-auto"
+                    aria-label={`Open ${material.title}`}
                     onClick={() => handleOpenMaterial(material.id)}
                   >
                     Open material
+                    <ArrowUpRight aria-hidden="true" className="ml-2 h-4 w-4" />
                   </Button>
                 </li>
               ))}
@@ -806,11 +822,23 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">A simple revision loop</p>
               <h2 id="reading-revision-heading" className="mt-1 text-lg font-semibold text-foreground">Read, recall, practise</h2>
-              <ol className="mt-3 grid gap-x-5 gap-y-2 text-sm text-muted-foreground sm:grid-cols-2">
-                <li><span className="mr-2 font-semibold text-foreground">1.</span>Study one resource section at a time.</li>
-                <li><span className="mr-2 font-semibold text-foreground">2.</span>Recall key ideas in your topic notes.</li>
-                <li><span className="mr-2 font-semibold text-foreground">3.</span>Take the assessment and review explanations.</li>
-                <li><span className="mr-2 font-semibold text-foreground">4.</span>Revisit missed concepts with flashcards.</li>
+              <ol className="mt-4 grid gap-2 sm:grid-cols-2">
+                {[
+                  ['Read', 'Study one resource section at a time.'],
+                  ['Recall', 'Write key ideas in your topic notes.'],
+                  ['Practise', 'Take the assessment and review explanations.'],
+                  ['Revisit', 'Use flashcards to review missed concepts.'],
+                ].map(([step, detail], index) => (
+                  <li key={step} className="flex min-w-0 items-start gap-3 rounded-xl bg-muted/50 p-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-background text-xs font-semibold text-primary ring-1 ring-border">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 text-sm leading-5 text-muted-foreground">
+                      <span className="font-semibold text-foreground">{step}</span>
+                      <span className="mt-0.5 block">{detail}</span>
+                    </span>
+                  </li>
+                ))}
               </ol>
             </div>
             <div className="flex min-w-0 flex-wrap gap-2 lg:max-w-[28rem] lg:justify-end">

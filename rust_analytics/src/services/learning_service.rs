@@ -67,6 +67,8 @@ mod feature_vector_contract_tests {
 
     #[test]
     fn feature_vector_rpc_uses_and_identifies_the_linfa_v5_contract() {
+        use prost::Message;
+
         let features = UserFeatures {
             completed_materials: 3,
             average_score: 72.0,
@@ -90,6 +92,16 @@ mod feature_vector_contract_tests {
         assert_eq!(response.features[6], 84.0);
         assert_eq!(response.feature_map["quiz_performance"], 84.0);
         assert_eq!(response.feature_map["recent_quiz_performance"], 84.0);
+
+        let decoded = crate::analytics_proto::GetUserFeatureVectorResponse::decode(
+            response.encode_to_vec().as_slice(),
+        )
+        .expect("feature vector protobuf should round-trip");
+        assert_eq!(
+            decoded.feature_schema_version,
+            response.feature_schema_version
+        );
+        assert_eq!(decoded.features[6], 84.0);
     }
 }
 
