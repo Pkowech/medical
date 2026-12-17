@@ -677,9 +677,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           </div>
         )}
         <StoragePersistenceNotice />
-        {!isOffline && offlineBundle?.cacheMode === 'session' && (
-          <p role="status" className="text-xs text-muted-foreground">Topic content is temporarily prepared for connection interruptions.</p>
-        )}
         {offlineBundle?.stale && (
           <div
             role="status"
@@ -784,55 +781,51 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         </section>
 
         <section
-          className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-primary/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+          className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
           aria-labelledby="topic-assessment-heading"
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Brain aria-hidden="true" className="h-5 w-5" /></span>
-              <div>
-                <h2 id="topic-assessment-heading" className="font-semibold text-foreground">
-                  Check your understanding
-                </h2>
-                <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                  Topic assessment · {TOPIC_MASTERY_PASSING_SCORE}% mastery threshold · Review explanations after submission.
-                </p>
-              </div>
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Brain aria-hidden="true" className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <h2 id="topic-assessment-heading" className="font-semibold text-foreground">Check your understanding</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                Topic assessment · {TOPIC_MASTERY_PASSING_SCORE}% mastery threshold · Review explanations after submission.
+              </p>
             </div>
-            <Button type="button" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={() => setShowQuiz(true)}>
-              {isCompleted ? 'Review assessment' : 'Start assessment'}
-            </Button>
           </div>
+          <Button type="button" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={() => setShowQuiz(true)}>
+            {isCompleted ? 'Review assessment' : 'Start assessment'}
+          </Button>
         </section>
 
         <section
-          className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
+          className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5"
           aria-labelledby="reading-revision-heading"
         >
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">A simple revision loop</p>
               <h2 id="reading-revision-heading" className="mt-1 text-lg font-semibold text-foreground">Read, recall, practise</h2>
-              <ol className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+              <ol className="mt-3 grid gap-x-5 gap-y-2 text-sm text-muted-foreground sm:grid-cols-2">
                 <li><span className="mr-2 font-semibold text-foreground">1.</span>Study one resource section at a time.</li>
                 <li><span className="mr-2 font-semibold text-foreground">2.</span>Recall key ideas in your topic notes.</li>
                 <li><span className="mr-2 font-semibold text-foreground">3.</span>Take the assessment and review explanations.</li>
                 <li><span className="mr-2 font-semibold text-foreground">4.</span>Revisit missed concepts with flashcards.</li>
               </ol>
             </div>
-            <div className="grid shrink-0 gap-2 sm:min-w-48">
-              <Button type="button" variant="outline" className="min-h-11" onClick={() => setShowNotes(true)}>
+            <div className="flex min-w-0 flex-wrap gap-2 lg:max-w-[28rem] lg:justify-end">
+              <Button type="button" variant="outline" className="min-h-10" onClick={() => setShowNotes(true)}>
                 <FileText aria-hidden="true" className="mr-2 h-4 w-4" />Open notes
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-10"
                 onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
               >
                 <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />Review flashcards
               </Button>
-              <Button type="button" variant="ghost" className="min-h-11" onClick={() => router.push('/study-planner/schedule')}>
+              <Button type="button" variant="ghost" className="min-h-10" onClick={() => router.push('/study-planner/schedule')}>
                 Plan a reading session
               </Button>
             </div>
@@ -853,7 +846,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               <Button
                 variant="outline"
                 onClick={() => void removeTopicFromOffline()}
-                className="flex items-center gap-2"
+                className="flex min-h-11 items-center gap-2"
               >
                 <HardDriveDownload className="h-4 w-4" />
                 Available offline · {formatOfflineSize(offlineBundle.totalBytes)} · Remove
@@ -868,7 +861,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 <Download className="h-4 w-4" />
                 {isDownloading
                   ? 'Downloading…'
-                  : `Download for offline${offlinePdfCount ? ` · ${offlinePdfCount} PDF${offlinePdfCount === 1 ? '' : 's'}${getEstimatedPdfSize(materials)}` : ' · practice quiz'}`}
+                  : `Save offline${offlinePdfCount ? ` · ${offlinePdfCount} PDF${offlinePdfCount === 1 ? '' : 's'}${getEstimatedPdfSize(materials)}` : ' · quiz'}`}
               </Button>
             )}
           </div>
@@ -949,6 +942,6 @@ function getEstimatedPdfSize(materials: Material[]): string {
     return size * multiplier;
   });
   return sizes.some(size => size === undefined)
-    ? ' · size calculated as files download'
+    ? ''
     : ` · ~${formatOfflineSize(sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0))}`;
 }

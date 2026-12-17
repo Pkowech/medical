@@ -716,7 +716,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         .len();
     let metadata = serde_json::json!({
         "model_version": model.model_version,
-        "feature_schema_version": "linfa_performance_features_v5",
+        "feature_schema_version": rust_analytics::modules::analytics::performance::prediction::PERFORMANCE_FEATURE_SCHEMA_VERSION,
         "algorithm": "linfa_linear_regression",
         "split_strategy": "grouped_learner_holdout_v1",
         "training_data_sha256": format!("{:x}", Sha256::digest(&bytes)),

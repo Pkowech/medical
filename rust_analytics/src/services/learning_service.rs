@@ -20,6 +20,79 @@ use crate::modules::analytics::progress_tracking::{
     calculate_user_course_progress, summarize_user_course_progress,
 };
 
+fn build_linfa_feature_vector_response(
+    user_id: String,
+    features: &crate::modules::analytics::core::feature_extraction::UserFeatures,
+) -> crate::analytics_proto::GetUserFeatureVectorResponse {
+    let mut feature_map = HashMap::new();
+    feature_map.insert(
+        "completed_materials".to_string(),
+        features.completed_materials as f64,
+    );
+    feature_map.insert("average_score".to_string(), features.average_score);
+    feature_map.insert("study_time".to_string(), features.study_time as f64);
+    feature_map.insert(
+        "difficulty_preference".to_string(),
+        features.difficulty_preference,
+    );
+    feature_map.insert("learning_style".to_string(), features.learning_style);
+    feature_map.insert("engagement_level".to_string(), features.engagement_level);
+    feature_map.insert(
+        "quiz_performance".to_string(),
+        features.recent_quiz_performance,
+    );
+    feature_map.insert(
+        "recent_quiz_performance".to_string(),
+        features.recent_quiz_performance,
+    );
+    feature_map.insert(
+        "material_interaction".to_string(),
+        features.material_interaction,
+    );
+
+    crate::analytics_proto::GetUserFeatureVectorResponse {
+        user_id,
+        features: features.linfa_model_features().to_vec(),
+        feature_map,
+        feature_schema_version:
+            crate::modules::analytics::performance::prediction::PERFORMANCE_FEATURE_SCHEMA_VERSION
+                .to_string(),
+    }
+}
+
+#[cfg(test)]
+mod feature_vector_contract_tests {
+    use super::build_linfa_feature_vector_response;
+    use crate::modules::analytics::core::feature_extraction::UserFeatures;
+
+    #[test]
+    fn feature_vector_rpc_uses_and_identifies_the_linfa_v5_contract() {
+        let features = UserFeatures {
+            completed_materials: 3,
+            average_score: 72.0,
+            study_time: 180,
+            recent_quiz_performance: 84.0,
+            preferred_categories: Vec::new(),
+            difficulty_preference: 0.5,
+            learning_style: 0.6,
+            engagement_level: 0.4,
+            quiz_performance: 72.0,
+            material_interaction: 0.3,
+        };
+
+        let response = build_linfa_feature_vector_response("learner".to_string(), &features);
+
+        assert_eq!(
+            response.feature_schema_version,
+            "linfa_performance_features_v5"
+        );
+        assert_eq!(response.features[1], 72.0);
+        assert_eq!(response.features[6], 84.0);
+        assert_eq!(response.feature_map["quiz_performance"], 84.0);
+        assert_eq!(response.feature_map["recent_quiz_performance"], 84.0);
+    }
+}
+
 pub struct LearningService {
     pool: Pool<Postgres>,
 }
@@ -928,42 +1001,9 @@ impl LearningService {
         .await
         .map_err(|error| Status::internal(format!("Failed to extract features: {error}")))?;
 
-        let feature_vector = features.linfa_model_features().to_vec();
-
-        let mut feature_map = std::collections::HashMap::new();
-        feature_map.insert(
-            "completed_materials".to_string(),
-            features.completed_materials as f64,
-        );
-        feature_map.insert("average_score".to_string(), features.average_score);
-        feature_map.insert("study_time".to_string(), features.study_time as f64);
-        feature_map.insert(
-            "difficulty_preference".to_string(),
-            features.difficulty_preference,
-        );
-        feature_map.insert("learning_style".to_string(), features.learning_style);
-        feature_map.insert("engagement_level".to_string(), features.engagement_level);
-        feature_map.insert(
-            "quiz_performance".to_string(),
-            features.recent_quiz_performance,
-        );
-        feature_map.insert(
-            "recent_quiz_performance".to_string(),
-            features.recent_quiz_performance,
-        );
-        feature_map.insert(
-            "material_interaction".to_string(),
-            features.material_interaction,
-        );
-
-        Ok(Response::new(
-            crate::analytics_proto::GetUserFeatureVectorResponse {
-                user_id,
-                features: feature_vector,
-                feature_map,
-                feature_schema_version: "linfa_performance_features_v5".to_string(),
-            },
-        ))
+        Ok(Response::new(build_linfa_feature_vector_response(
+            user_id, &features,
+        )))
     }
 
     pub async fn get_path_analytics(

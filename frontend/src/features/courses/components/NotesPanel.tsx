@@ -229,6 +229,12 @@ export const NotesPanel = ({
       {loadingNotes && <p role="status" className="py-3 text-sm text-muted-foreground">Loading saved notes…</p>}
       {saveError && <p role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
 
+      {!loadingNotes && !loadError && noteList.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+          Your saved notes will appear here. Start with a key idea, question, or point to revisit.
+        </p>
+      )}
+
       {noteList.length > 0 && (
         <div className="space-y-3">
           <h4 className="text-sm font-medium text-foreground">Saved notes ({noteList.length})</h4>

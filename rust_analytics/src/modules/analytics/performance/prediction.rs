@@ -35,6 +35,7 @@ struct ActivePerformanceArtifact {
 }
 
 pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v5";
+pub const PERFORMANCE_FEATURE_SCHEMA_VERSION: &str = "linfa_performance_features_v5";
 const PERFORMANCE_MODEL_V4: &str = "linfa-linear-v4";
 const PERFORMANCE_MODEL_V3: &str = "linfa-linear-v3";
 const PERFORMANCE_MODEL_V2: &str = "linfa-linear-v2";
