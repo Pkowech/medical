@@ -928,16 +928,7 @@ impl LearningService {
         .await
         .map_err(|error| Status::internal(format!("Failed to extract features: {error}")))?;
 
-        let feature_vector = vec![
-            features.completed_materials as f64,
-            features.average_score,
-            features.study_time as f64,
-            features.difficulty_preference,
-            features.learning_style,
-            features.engagement_level,
-            features.quiz_performance,
-            features.material_interaction,
-        ];
+        let feature_vector = features.linfa_model_features().to_vec();
 
         let mut feature_map = std::collections::HashMap::new();
         feature_map.insert(
@@ -952,7 +943,14 @@ impl LearningService {
         );
         feature_map.insert("learning_style".to_string(), features.learning_style);
         feature_map.insert("engagement_level".to_string(), features.engagement_level);
-        feature_map.insert("quiz_performance".to_string(), features.quiz_performance);
+        feature_map.insert(
+            "quiz_performance".to_string(),
+            features.recent_quiz_performance,
+        );
+        feature_map.insert(
+            "recent_quiz_performance".to_string(),
+            features.recent_quiz_performance,
+        );
         feature_map.insert(
             "material_interaction".to_string(),
             features.material_interaction,
@@ -963,6 +961,7 @@ impl LearningService {
                 user_id,
                 features: feature_vector,
                 feature_map,
+                feature_schema_version: "linfa_performance_features_v5".to_string(),
             },
         ))
     }

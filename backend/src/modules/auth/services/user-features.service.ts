@@ -82,6 +82,7 @@ export class UserFeaturesService implements OnModuleInit {
     userId: string;
     features: number[];
     featureMap: Record<string, number>;
+    featureSchemaVersion: string;
   }> {
     const response = await firstValueFrom(
       this.analyticsServiceGrpc.getUserFeatureVector({ userId }),
@@ -90,6 +91,7 @@ export class UserFeaturesService implements OnModuleInit {
       userId: response.userId,
       features: response.features,
       featureMap: response.featureMap,
+      featureSchemaVersion: response.featureSchemaVersion,
     };
   }
 

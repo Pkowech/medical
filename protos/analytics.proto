@@ -397,6 +397,7 @@ message GetUserFeatureVectorResponse {
   string user_id = 1;
   repeated double features = 2;
   map<string, double> feature_map = 3; // Named features for debugging
+  string feature_schema_version = 4;
 }
 
 message UpdateBktSkillMetricsRequest {

@@ -318,4 +318,5 @@ export interface CourseProgressState {
   toggleLessonComplete: (lessonKey: string) => void;
   toggleBookmark: (lessonKey: string) => void;
   saveNote: (lessonKey: string, noteText: string) => void;
+  removeNote: (lessonKey: string, noteId: string) => void;
 }

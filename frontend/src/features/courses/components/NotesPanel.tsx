@@ -12,6 +12,7 @@ export interface NoteItem {
   createdAt?: string;
   timestamp?: string;
   lastUpdatedAt?: string;
+  isLocalDraft?: boolean;
 }
 
 interface NotesPanelProps {
@@ -20,6 +21,7 @@ interface NotesPanelProps {
   lessonKey?: string;
   notes?: Record<string, NoteItem[]> | NoteItem[];
   saveNote?: (lessonKey: string, noteText: string) => void;
+  removeNote?: (lessonKey: string, noteId: string) => void;
   onSaveNoteApi?: (content: string, type?: 'student' | 'ai_generated') => Promise<void>;
   onUpdateNoteApi?: (id: string, content: string) => Promise<void>;
   onDeleteNoteApi?: (id: string) => Promise<void>;
@@ -32,6 +34,7 @@ export const NotesPanel = ({
   lessonKey = 'general',
   notes: propNotes,
   saveNote,
+  removeNote,
   onSaveNoteApi,
   onUpdateNoteApi,
   onDeleteNoteApi,
@@ -52,14 +55,25 @@ export const NotesPanel = ({
     setLoadError('');
     try {
       const loaded = await notesService.list({ topicId, materialId });
-      setNoteList(loaded.map(note => ({ ...note, text: note.content, timestamp: note.createdAt })));
+      const serverNotes = loaded.map(note => ({ ...note, text: note.content, timestamp: note.createdAt }));
+      const localNotes = Array.isArray(propNotes)
+        ? propNotes
+        : propNotes && typeof propNotes === 'object' ? propNotes[lessonKey] || [] : [];
+      const drafts = localNotes
+        .filter(note => !serverNotes.some(serverNote => serverNote.content === (note.content || note.text)))
+        .map(note => ({ ...note, content: note.content || note.text || '', isLocalDraft: true }));
+      setNoteList([...serverNotes, ...drafts]);
     } catch (error) {
       console.error('Could not load saved notes:', error);
       setLoadError('Saved notes could not be loaded.');
+      const localNotes = Array.isArray(propNotes)
+        ? propNotes
+        : propNotes && typeof propNotes === 'object' ? propNotes[lessonKey] || [] : [];
+      setNoteList(localNotes.map(note => ({ ...note, content: note.content || note.text || '', isLocalDraft: true })));
     } finally {
       setLoadingNotes(false);
     }
-  }, [materialId, topicId]);
+  }, [lessonKey, materialId, propNotes, topicId]);
 
   useEffect(() => {
     if (topicId) void loadNotes();
@@ -108,6 +122,14 @@ export const NotesPanel = ({
     setBusyNoteId(note.id);
     setSaveError('');
     try {
+      if (note.isLocalDraft && topicId) {
+        const created = await notesService.create({ topicId, materialId, content: editInput.trim(), type: note.type || 'student' });
+        removeNote?.(lessonKey, note.id);
+        setNoteList(current => current.map(item => item.id === note.id ? { ...created, text: created.content, timestamp: created.createdAt } : item));
+        setEditingId(null);
+        setEditInput('');
+        return;
+      }
       if (onUpdateNoteApi) await onUpdateNoteApi(note.id, editInput.trim());
       else await notesService.update(note.id, editInput.trim());
       setNoteList(current => current.map(item => item.id === note.id
@@ -126,12 +148,27 @@ export const NotesPanel = ({
     setBusyNoteId(note.id);
     setSaveError('');
     try {
-      if (onDeleteNoteApi) await onDeleteNoteApi(note.id);
+      if (note.isLocalDraft) removeNote?.(lessonKey, note.id);
+      else if (onDeleteNoteApi) await onDeleteNoteApi(note.id);
       else await notesService.remove(note.id);
       setNoteList(current => current.filter(item => item.id !== note.id));
       if (editingId === note.id) setEditingId(null);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not delete this note.');
+    } finally {
+      setBusyNoteId(null);
+    }
+  };
+
+  const syncLocalNote = async (note: NoteItem) => {
+    if (!topicId || !note.isLocalDraft) return;
+    setBusyNoteId(note.id);
+    try {
+      const created = await notesService.create({ topicId, materialId, content: note.content || note.text || '', type: note.type || 'student' });
+      removeNote?.(lessonKey, note.id);
+      setNoteList(current => current.map(item => item.id === note.id ? { ...created, text: created.content, timestamp: created.createdAt } : item));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not sync this saved note.');
     } finally {
       setBusyNoteId(null);
     }
@@ -230,7 +267,8 @@ export const NotesPanel = ({
                   <span>{dateStr && new Date(dateStr).toLocaleString()}{note.lastUpdatedAt && note.lastUpdatedAt !== dateStr ? ` · edited ${new Date(note.lastUpdatedAt).toLocaleDateString()}` : ''}</span>
                 </div>
                 {editingId !== note.id && (
-                  <div className="mt-3 flex justify-end gap-2">
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    {note.isLocalDraft && topicId && <Button type="button" size="sm" disabled={busyNoteId === note.id} onClick={() => void syncLocalNote(note)}><Save className="mr-1.5 h-4 w-4" />Save to account</Button>}
                     <Button type="button" size="sm" variant="outline" disabled={busyNoteId === note.id} onClick={() => { setEditingId(note.id); setEditInput(textContent); }}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>
                     <Button type="button" size="sm" variant="ghost" disabled={busyNoteId === note.id} onClick={() => void deleteNote(note)}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button>
                   </div>

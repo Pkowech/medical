@@ -136,7 +136,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   } = useCourseStudySession();
 
   // ── Progress store ─────────────────────────────────────────────────────
-  const { progress, bookmarks, notes, markLessonComplete, toggleLessonComplete, toggleBookmark, saveNote } =
+  const { progress, bookmarks, notes, markLessonComplete, toggleLessonComplete, toggleBookmark, saveNote, removeNote } =
     useCourseProgressStore();
 
   // ── Local state ────────────────────────────────────────────────────────
@@ -1202,6 +1202,7 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                 lessonKey={lessonKey}
                 notes={notes}
                 saveNote={saveNote}
+                removeNote={removeNote}
               />
             )}
 

@@ -179,7 +179,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   const userId = useAuthStore(state => state.user?.id);
   const { data: session } = useSession();
   const { setHeader } = usePageHeader();
-  const { toggleBookmark, bookmarks, markLessonComplete, progress, notes, saveNote } =
+  const { toggleBookmark, bookmarks, markLessonComplete, progress, notes, saveNote, removeNote } =
     useCourseProgressStore();
   const { activeSession, ensureCourseSession, pauseCourseSession, recordCourseActivity } =
     useCourseStudySession();
@@ -714,6 +714,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               lessonKey={`${topicId}-${topicId}`}
               notes={notes}
               saveNote={saveNote}
+              removeNote={removeNote}
               onNoteSaved={() => recordCourseActivity('notes', courseId, topicId)}
             />
           </section>

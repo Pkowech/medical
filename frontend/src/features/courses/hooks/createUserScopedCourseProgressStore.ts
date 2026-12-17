@@ -77,6 +77,13 @@ function createProgressState(): StateCreator<CourseProgressState> {
           ],
         },
       })),
+    removeNote: (lessonKey, noteId) =>
+      set(state => ({
+        notes: {
+          ...state.notes,
+          [lessonKey]: (state.notes[lessonKey] || []).filter(note => note.id !== noteId),
+        },
+      })),
   });
 }
 

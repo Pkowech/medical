@@ -148,6 +148,7 @@ export class UserAnalyticsService implements OnModuleInit {
     userId: string;
     features: number[];
     featureMap: Record<string, number>;
+    featureSchemaVersion: string;
   }> {
     try {
       const cacheKey = `${ANALYTICS_CACHE_CONFIG.LEARNING.FEATURE_VECTOR(userId)}:v2`;
@@ -171,6 +172,7 @@ export class UserAnalyticsService implements OnModuleInit {
         userId: response.userId,
         features: response.features,
         featureMap: response.featureMap,
+        featureSchemaVersion: response.featureSchemaVersion,
       };
     } catch (error) {
       this.logger.error(
