@@ -581,6 +581,18 @@ export class ProgressService {
           topicId || materialId
             ? await tx.progress.findFirst({ where: canonicalProgressWhere })
             : null;
+        const currentRevision = existingProgress?.revision ?? 0;
+        if (
+          expectedRevision !== undefined &&
+          expectedRevision !== currentRevision
+        ) {
+          throw new ConflictException({
+            message:
+              'Progress changed on another device. Refresh before retrying.',
+            expectedRevision,
+            currentRevision,
+          });
+        }
         if (
           topicId &&
           status !== ProgressStatus.notStarted &&
@@ -597,18 +609,6 @@ export class ProgressService {
               'A topic can only be completed by passing its assessment.',
             );
           }
-        }
-        const currentRevision = existingProgress?.revision ?? 0;
-        if (
-          expectedRevision !== undefined &&
-          expectedRevision !== currentRevision
-        ) {
-          throw new ConflictException({
-            message:
-              'Progress changed on another device. Refresh before retrying.',
-            expectedRevision,
-            currentRevision,
-          });
         }
         const nextRevision = currentRevision + 1;
         if (nextRevision > 2_147_483_647) {
