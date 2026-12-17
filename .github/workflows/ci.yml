@@ -359,6 +359,7 @@ jobs:
           assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
           assert linfa_metadata["validation_prediction_transform"] == "clamp_0_1_v1"
           assert linfa_metadata["validation_learner_count"] >= 1
+          assert linfa_metadata["validation_mae"] < linfa_metadata["training_mean_baseline_mae"]
           assert linfa_metadata["artifact_sha256"] == linfa_digest
           metadata_path = next(
               path for path in (root / "logistic_regression" / source_user).glob("*.json")

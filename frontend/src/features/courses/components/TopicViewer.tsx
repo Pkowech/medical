@@ -588,9 +588,9 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 p-4 md:p-8">
+      <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 p-4 dark:from-slate-900 dark:to-slate-800 md:p-8">
         <div className="max-w-5xl mx-auto">
-          <div className="flex items-center justify-center min-h-screen">
+          <div className="flex min-h-[40vh] items-center justify-center">
             <div className="text-center space-y-4">
               <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mx-auto" />
               <p className="text-muted-foreground dark:text-muted-foreground font-medium">
@@ -605,9 +605,9 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
 
   if (!topic) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 p-4 md:p-8">
+      <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 p-4 dark:from-slate-900 dark:to-slate-800 md:p-8">
         <div className="max-w-5xl mx-auto">
-          <div className="flex flex-col items-center justify-center min-h-screen space-y-4">
+          <div className="flex min-h-[40vh] flex-col items-center justify-center space-y-4">
             <AlertCircle className="w-12 h-12 text-red-500" />
             <h2 className="text-2xl font-bold text-foreground dark:text-foreground">
               {loadError || 'Topic not found'}
@@ -627,7 +627,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
+    <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
       {/* Header with Navigation */}
       <div className="sticky top-0 z-40 bg-card dark:bg-card border-b border-border dark:border-border shadow-sm">
         <div className="max-w-5xl mx-auto px-4 md:px-8 py-4">
@@ -672,12 +672,15 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 className="min-h-11 flex-shrink-0"
               >
                 <FileText className="mr-2 h-4 w-4" />
-                Notes
+                {showNotes ? 'Back to topic' : 'Notes'}
               </Button>
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setShowQuiz(true)}
+                onClick={() => {
+                  setShowNotes(false);
+                  setShowQuiz(true);
+                }}
                 className="min-h-11 shrink-0"
               >
                 <Brain aria-hidden="true" className="mr-2 h-4 w-4" />
@@ -745,8 +748,13 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           </div>
         )}
 
-        {showNotes && (
-          <section id="topic-notes" aria-label="Topic notes">
+        {showNotes ? (
+          <section id="topic-notes" aria-labelledby="topic-notes-heading" className="mx-auto w-full max-w-4xl">
+            <div className="mb-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">Active recall</p>
+              <h2 id="topic-notes-heading" className="mt-1 text-xl font-semibold text-foreground">Notes for {topic.title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Write what you remember before reopening the source material.</p>
+            </div>
             <NotesPanel
               topicId={topicId}
               lessonKey={`${topicId}-${topicId}`}
@@ -755,55 +763,58 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               onNoteSaved={() => recordCourseActivity('notes', courseId, topicId)}
             />
           </section>
-        )}
+        ) : (
+          <>
 
         {/* Topic overview */}
         {topic.description && (
-          <section className="border-b border-border pb-5">
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Topic overview
             </p>
-            <p className="mt-2 leading-7 text-foreground/80">{topic.description}</p>
+            <p className="mt-3 max-w-3xl text-base leading-7 text-foreground/85">{topic.description}</p>
           </section>
         )}
 
-        <section className="space-y-3" aria-labelledby="topic-materials-heading">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            <h2 id="topic-materials-heading" className="text-lg font-semibold text-foreground">
-              Learning materials
-            </h2>
-            <Badge variant="outline">{materials.length}</Badge>
+        <section className="space-y-4" aria-labelledby="topic-materials-heading">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">Study resources</p>
+              <h2 id="topic-materials-heading" className="mt-1 flex items-center gap-2 text-xl font-semibold text-foreground">
+                <BookOpen aria-hidden="true" className="h-5 w-5 text-primary" />Learning materials
+              </h2>
+            </div>
+            <Badge variant="outline">{materials.length} {materials.length === 1 ? 'resource' : 'resources'}</Badge>
           </div>
           {materials.length > 0 ? (
-            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
               {materials.map(material => (
                 <li
                   key={material.id}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5"
                 >
                   <div className="flex min-w-0 items-start gap-3">
-                    <span className="mt-0.5 shrink-0 text-muted-foreground">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       {getMaterialIcon(material.type || 'DOCUMENT')}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="font-medium text-foreground">{material.title}</h3>
+                      <h3 className="break-words font-semibold text-foreground">{material.title}</h3>
                       {material.description && (
-                        <p className="mt-1 text-sm text-muted-foreground">{material.description}</p>
+                        <p className="mt-1 line-clamp-2 text-sm leading-6 text-muted-foreground">{material.description}</p>
                       )}
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {material.type || 'DOCUMENT'}
-                        {material.duration ? ` · ${material.duration} min` : ''}
+                        {(material.type || 'DOCUMENT').replace(/_/g, ' ')}
+                        {material.duration ? ` · ${material.duration} min read` : ''}
                       </p>
                     </div>
                   </div>
                   <Button
                     type="button"
                     variant="outline"
-                    className="shrink-0"
+                    className="min-h-11 w-full sm:w-auto"
                     onClick={() => handleOpenMaterial(material.id)}
                   >
-                    Study material
+                    Open material
                   </Button>
                 </li>
               ))}
@@ -816,22 +827,25 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         </section>
 
         <section
-          className="rounded-lg border border-blue-200 bg-blue-50/60 p-5 dark:border-blue-900 dark:bg-blue-950/20"
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
           aria-labelledby="reading-revision-heading"
         >
-          <h2 id="reading-revision-heading" className="font-semibold text-foreground">
-            Reading-first revision
-          </h2>
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-            <li>Read one section or learning material at a time.</li>
-            <li>Close it and write the key ideas from memory in Notes.</li>
-            <li>Take the topic assessment and review the explanations.</li>
-            <li>Return to missed and saved concepts when their flashcards are due.</li>
-          </ol>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">A simple revision loop</p>
+              <h2 id="reading-revision-heading" className="mt-1 text-lg font-semibold text-foreground">Read, recall, practise</h2>
+              <ol className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                <li><span className="mr-2 font-semibold text-foreground">1.</span>Study one resource section at a time.</li>
+                <li><span className="mr-2 font-semibold text-foreground">2.</span>Recall key ideas in your topic notes.</li>
+                <li><span className="mr-2 font-semibold text-foreground">3.</span>Take the assessment and review explanations.</li>
+                <li><span className="mr-2 font-semibold text-foreground">4.</span>Revisit missed concepts with flashcards.</li>
+              </ol>
+            </div>
+            <div className="flex shrink-0 flex-col gap-2 sm:pt-5">
             <Button
               type="button"
               variant="outline"
+              className="min-h-11"
               onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
             >
               Review this topic
@@ -839,30 +853,34 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <Button
               type="button"
               variant="ghost"
+              className="min-h-11"
               onClick={() => router.push('/study-planner/schedule')}
             >
               Plan a reading session
             </Button>
+            </div>
           </div>
         </section>
 
         <section
-          className="rounded-lg border border-border bg-card p-5"
+          className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-primary/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
           aria-labelledby="topic-assessment-heading"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <Brain className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Brain aria-hidden="true" className="h-5 w-5" /></span>
               <div>
                 <h2 id="topic-assessment-heading" className="font-semibold text-foreground">
-                  Topic assessment
+                  Check your understanding
                 </h2>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                  Take the quiz to check your understanding. A score of{' '}
-                  {TOPIC_MASTERY_PASSING_SCORE}% is required to pass.
+                  Topic assessment · {TOPIC_MASTERY_PASSING_SCORE}% mastery threshold · Review explanations after submission.
                 </p>
               </div>
             </div>
+            <Button type="button" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={() => setShowQuiz(true)}>
+              {isCompleted ? 'Review assessment' : 'Start assessment'}
+            </Button>
           </div>
         </section>
 
@@ -900,6 +918,8 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             )}
           </div>
         </div>
+          </>
+        )}
       </div>
 
       {/* Topic Quiz Modal */}
