@@ -69,7 +69,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
 
     const coursePathSegments = pathname?.split('/').filter(Boolean) ?? [];
-    const isCoursePage = coursePathSegments[0] === 'courses' && coursePathSegments.length > 2;
+    const isTopicReadingPage =
+        coursePathSegments[0] === 'courses' &&
+        coursePathSegments[2] === 'units' &&
+        coursePathSegments[4] === 'topics' &&
+        coursePathSegments.length >= 6;
+    const isCoursePage = coursePathSegments[0] === 'courses' && coursePathSegments.length > 2 && !isTopicReadingPage;
     const isMaterialViewPage =
         coursePathSegments[0] === 'study-planner' &&
         coursePathSegments[1] === 'materials' &&

@@ -17,6 +17,7 @@ export interface Assessment {
   isPastPaper: boolean;
   paperTitle?: string;
   examYear?: number;
+  examPaperId?: string;
 }
 
 interface QuizListResponse {
@@ -34,7 +35,7 @@ interface QuizListResponse {
       name: string;
       course: { id: string; name: string } | null;
     } | null;
-    examPaper: { title: string; examYear: number } | null;
+    examPaper: { id: string; title: string; examYear: number } | null;
   }>;
 }
 
@@ -87,6 +88,7 @@ export const fetchAssessments = async (search?: string): Promise<Assessment[]> =
     isPastPaper: Boolean(quiz.examPaper),
     paperTitle: quiz.examPaper?.title,
     examYear: quiz.examPaper?.examYear,
+    examPaperId: quiz.examPaper?.id,
   }));
 };
 

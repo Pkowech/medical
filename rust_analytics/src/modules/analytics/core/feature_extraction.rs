@@ -213,14 +213,32 @@ pub async fn extract_user_features(
         difficulty_preference: preference_value(&user.preferences, "difficultyPreference"),
         learning_style: preference_value(&user.preferences, "learningStyle"),
         engagement_level,
-        quiz_performance: recent_quiz_performance,
+        quiz_performance: average_score,
         material_interaction,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{preference_value, validate_model_features};
+    use super::{preference_value, validate_model_features, UserFeatures};
+
+    #[test]
+    fn linfa_v5_uses_recent_quiz_score_while_legacy_models_keep_all_time_score() {
+        let features = UserFeatures {
+            completed_materials: 3,
+            average_score: 72.0,
+            study_time: 180,
+            recent_quiz_performance: 84.0,
+            preferred_categories: Vec::new(),
+            difficulty_preference: 0.5,
+            learning_style: 0.5,
+            engagement_level: 0.4,
+            quiz_performance: 72.0,
+            material_interaction: 0.3,
+        };
+        assert_eq!(features.model_features()[6], 72.0);
+        assert_eq!(features.linfa_model_features()[6], 84.0);
+    }
 
     #[test]
     fn model_feature_validation_enforces_units_and_ranges() {

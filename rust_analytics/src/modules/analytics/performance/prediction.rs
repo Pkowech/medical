@@ -34,7 +34,8 @@ struct ActivePerformanceArtifact {
     artifact_path: String,
 }
 
-pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v4";
+pub const PERFORMANCE_MODEL_VERSION: &str = "linfa-linear-v5";
+const PERFORMANCE_MODEL_V4: &str = "linfa-linear-v4";
 const PERFORMANCE_MODEL_V3: &str = "linfa-linear-v3";
 const PERFORMANCE_MODEL_V2: &str = "linfa-linear-v2";
 
@@ -67,6 +68,51 @@ fn validate_training_data(
     Ok(())
 }
 
+/// Select a deterministic full-rank subset of normalized feature columns.
+/// Constant and linearly redundant features carry no independent information
+/// and make Linfa's least-squares matrix non-invertible.
+fn independent_feature_columns(normalized: &Array2<f64>) -> Vec<usize> {
+    let mut selected = Vec::new();
+    let mut orthonormal_basis: Vec<Vec<f64>> = Vec::new();
+    for column in 0..normalized.ncols() {
+        let original: Vec<f64> = normalized.column(column).iter().copied().collect();
+        let original_norm = original
+            .iter()
+            .map(|value| value * value)
+            .sum::<f64>()
+            .sqrt();
+        if original_norm <= 1e-12 {
+            continue;
+        }
+
+        let mut residual = original.clone();
+        for basis in &orthonormal_basis {
+            let projection = residual
+                .iter()
+                .zip(basis)
+                .map(|(value, axis)| value * axis)
+                .sum::<f64>();
+            for (value, axis) in residual.iter_mut().zip(basis) {
+                *value -= projection * axis;
+            }
+        }
+        let residual_norm = residual
+            .iter()
+            .map(|value| value * value)
+            .sum::<f64>()
+            .sqrt();
+        if residual_norm <= original_norm * 1e-10 {
+            continue;
+        }
+        for value in &mut residual {
+            *value /= residual_norm;
+        }
+        selected.push(column);
+        orthonormal_basis.push(residual);
+    }
+    selected
+}
+
 /// Fit once, then persist and reuse the returned coefficients for inference.
 pub fn train_performance_model(
     training_data: &Array2<f64>,
@@ -96,23 +142,44 @@ pub fn train_performance_model(
     let normalized = Array2::from_shape_fn(training_data.raw_dim(), |(row, column)| {
         (training_data[(row, column)] - feature_means[column]) / feature_scales[column]
     });
-    let dataset = Dataset::new(normalized, targets.clone());
+    let active_columns = independent_feature_columns(&normalized);
+    let feature_names = if training_data.ncols() == MODEL_FEATURE_NAMES.len() {
+        MODEL_FEATURE_NAMES
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if active_columns.is_empty() {
+        let model = PerformanceModel {
+            model_version: PERFORMANCE_MODEL_VERSION.to_string(),
+            coefficients: vec![0.0; training_data.ncols()],
+            intercept: targets.mean().unwrap_or(0.0),
+            feature_means,
+            feature_scales,
+            feature_names,
+        };
+        return Ok(model);
+    }
+    let independent = Array2::from_shape_fn(
+        (normalized.nrows(), active_columns.len()),
+        |(row, column)| normalized[(row, active_columns[column])],
+    );
+    let dataset = Dataset::new(independent, targets.clone());
     match LinearRegression::new().fit(&dataset) {
         Ok(fitted) => {
+            let mut coefficients = vec![0.0; training_data.ncols()];
+            for (fitted_index, &feature_index) in active_columns.iter().enumerate() {
+                coefficients[feature_index] = fitted.params()[fitted_index];
+            }
             let model = PerformanceModel {
                 model_version: PERFORMANCE_MODEL_VERSION.to_string(),
-                coefficients: fitted.params().to_vec(),
+                coefficients,
                 intercept: fitted.intercept(),
                 feature_means,
                 feature_scales,
-                feature_names: if training_data.ncols() == MODEL_FEATURE_NAMES.len() {
-                    MODEL_FEATURE_NAMES
-                        .iter()
-                        .map(|name| (*name).to_string())
-                        .collect()
-                } else {
-                    Vec::new()
-                },
+                feature_names,
             };
             if !model.intercept.is_finite()
                 || model.coefficients.is_empty()
@@ -138,7 +205,10 @@ pub fn predict_with_performance_model(
     let legacy = model.model_version == "linfa-linear-v1";
     let scaled = matches!(
         model.model_version.as_str(),
-        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+        PERFORMANCE_MODEL_V2
+            | PERFORMANCE_MODEL_V3
+            | PERFORMANCE_MODEL_V4
+            | PERFORMANCE_MODEL_VERSION
     );
     if (!legacy && !scaled)
         || model.coefficients.is_empty()
@@ -153,7 +223,7 @@ pub fn predict_with_performance_model(
             || model.feature_scales.len() != model.coefficients.len()
             || (matches!(
                 model.model_version.as_str(),
-                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_V4 | PERFORMANCE_MODEL_VERSION
             ) && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
                 && model.feature_names
                     != MODEL_FEATURE_NAMES
@@ -228,7 +298,10 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     let legacy = model.model_version == "linfa-linear-v1";
     let scaled = matches!(
         model.model_version.as_str(),
-        PERFORMANCE_MODEL_V2 | PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+        PERFORMANCE_MODEL_V2
+            | PERFORMANCE_MODEL_V3
+            | PERFORMANCE_MODEL_V4
+            | PERFORMANCE_MODEL_VERSION
     );
     if (!legacy && !scaled)
         || model.coefficients.is_empty()
@@ -242,7 +315,7 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
             || model.feature_scales.len() != model.coefficients.len()
             || (matches!(
                 model.model_version.as_str(),
-                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_VERSION
+                PERFORMANCE_MODEL_V3 | PERFORMANCE_MODEL_V4 | PERFORMANCE_MODEL_VERSION
             ) && ((model.coefficients.len() == MODEL_FEATURE_NAMES.len()
                 && model.feature_names
                     != MODEL_FEATURE_NAMES
@@ -266,8 +339,8 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
     Ok(model)
 }
 
-/// Load a Linfa artifact and verify its metadata checksum for v4 artifacts.
-/// Earlier versions remain readable while existing deployments are upgraded.
+/// Load a Linfa artifact and verify its metadata checksum for v4 and v5
+/// artifacts. Earlier versions remain readable while deployments are upgraded.
 pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, String> {
     load_verified_performance_model_with_version(path).map(|(model, _)| model)
 }
@@ -282,11 +355,15 @@ pub fn load_verified_performance_model_with_version(
         .to_str()
         .ok_or_else(|| "Linfa artifact path is not valid UTF-8".to_string())?;
     let model = load_performance_model(artifact_path_str)?;
-    if model.model_version == PERFORMANCE_MODEL_VERSION {
+    if matches!(
+        model.model_version.as_str(),
+        PERFORMANCE_MODEL_V4 | PERFORMANCE_MODEL_VERSION
+    ) {
         let metadata_path = artifact_path.with_extension("metadata.json");
         let metadata_bytes = std::fs::read(&metadata_path).map_err(|error| {
             format!(
-                "Missing Linfa v4 metadata sidecar {}: {error}",
+                "Missing Linfa {} metadata sidecar {}: {error}",
+                model.model_version,
                 metadata_path.display()
             )
         })?;
@@ -295,7 +372,15 @@ pub fn load_verified_performance_model_with_version(
         let expected = metadata
             .get("artifact_sha256")
             .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| "Linfa v4 metadata has no artifact_sha256".to_string())?;
+            .ok_or_else(|| "Linfa metadata has no artifact_sha256".to_string())?;
+        if model.model_version == PERFORMANCE_MODEL_VERSION
+            && metadata
+                .get("feature_schema_version")
+                .and_then(serde_json::Value::as_str)
+                != Some("linfa_performance_features_v5")
+        {
+            return Err("Linfa v5 metadata has an unsupported feature schema".to_string());
+        }
         let artifact = std::fs::read(&artifact_path)
             .map_err(|error| format!("Failed to read Linfa artifact: {error}"))?;
         let actual = format!("{:x}", Sha256::digest(artifact));
@@ -459,6 +544,36 @@ mod tests {
     }
 
     #[test]
+    fn linfa_training_drops_constant_and_redundant_columns() {
+        let training_data =
+            Array2::from_shape_fn((16, MODEL_FEATURE_NAMES.len()), |(row, column)| {
+                let value = row as f64;
+                match column {
+                    0 => value,
+                    1 => value.powi(2),
+                    2 => 0.5,
+                    3 => 0.5,
+                    4 => value * 2.0 + 1.0,
+                    5 => value.sin(),
+                    6 => value.cos(),
+                    _ => value.powi(3),
+                }
+            });
+        let targets = Array1::from_iter((0..16).map(|row| row as f64 / 15.0));
+
+        let model = train_performance_model(&training_data, &targets)
+            .expect("constant and redundant columns must not make training singular");
+
+        assert_eq!(model.coefficients[2], 0.0);
+        assert_eq!(model.coefficients[3], 0.0);
+        assert_eq!(model.coefficients[4], 0.0);
+        assert!(predict_with_performance_model(&model, &training_data)
+            .expect("predict with expanded coefficient vector")
+            .iter()
+            .all(|prediction| prediction.is_finite()));
+    }
+
+    #[test]
     fn test_predict_performance_rejects_missing_training_labels() {
         let training_data = array![[1.0, 2.0], [2.0, 3.0]];
         let targets = ndarray::Array1::from_vec(vec![10.0]);
@@ -516,7 +631,11 @@ mod tests {
         let digest = format!("{:x}", Sha256::digest(&artifact));
         std::fs::write(
             &metadata_path,
-            serde_json::json!({ "artifact_sha256": digest }).to_string(),
+            serde_json::json!({
+                "artifact_sha256": digest,
+                "feature_schema_version": "linfa_performance_features_v5"
+            })
+            .to_string(),
         )
         .expect("write metadata");
 
@@ -544,5 +663,38 @@ mod tests {
         assert!(error.contains("checksum"));
         std::fs::remove_file(path).expect("remove model");
         std::fs::remove_file(metadata_path).expect("remove metadata");
+    }
+
+    #[test]
+    fn v4_artifact_keeps_its_historical_feature_contract() {
+        let path =
+            std::env::temp_dir().join(format!("linfa-v4-compat-{}.json", uuid::Uuid::new_v4()));
+        let metadata_path = path.with_extension("metadata.json");
+        let model = PerformanceModel {
+            model_version: PERFORMANCE_MODEL_V4.to_string(),
+            coefficients: vec![0.0; MODEL_FEATURE_NAMES.len()],
+            intercept: 0.5,
+            feature_means: vec![0.0; MODEL_FEATURE_NAMES.len()],
+            feature_scales: vec![1.0; MODEL_FEATURE_NAMES.len()],
+            feature_names: MODEL_FEATURE_NAMES
+                .iter()
+                .map(|name| (*name).to_string())
+                .collect(),
+        };
+        save_performance_model(&model, path.to_str().expect("UTF-8 path"))
+            .expect("save legacy v4 artifact");
+        let digest = format!("{:x}", Sha256::digest(std::fs::read(&path).unwrap()));
+        std::fs::write(
+            &metadata_path,
+            serde_json::json!({ "artifact_sha256": digest }).to_string(),
+        )
+        .expect("write v4 checksum metadata");
+
+        let loaded = load_verified_performance_model(path.to_str().expect("UTF-8 path"))
+            .expect("load v4 artifact without v5 feature metadata");
+        assert_eq!(loaded.model_version, PERFORMANCE_MODEL_V4);
+
+        std::fs::remove_file(path).expect("remove v4 artifact");
+        std::fs::remove_file(metadata_path).expect("remove v4 metadata");
     }
 }

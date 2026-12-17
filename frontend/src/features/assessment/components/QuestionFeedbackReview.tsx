@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { BookOpen } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { flashcardApi } from '@/features/assessment/services/flashcardApi';
@@ -9,6 +11,8 @@ import type { DetailedQuestionFeedback } from '@/features/assessment/services/qu
 export interface QuestionFeedbackReviewItem {
   questionId: string;
   question: string;
+  sourceLabel?: string;
+  sourceMaterialId?: string;
   options: Array<{ id: string; text: string }>;
   selectedOptionIds: string[];
   feedback: DetailedQuestionFeedback;
@@ -80,6 +84,7 @@ export function QuestionFeedbackReview({
         return (
           <Card key={item.questionId}>
             <CardHeader>
+              {item.sourceLabel && <p className="text-xs font-medium text-muted-foreground">{item.sourceLabel}</p>}
               <CardTitle className="text-base">{item.question}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
@@ -107,6 +112,14 @@ export function QuestionFeedbackReview({
                     ))}
                   </ul>
                 </div>
+              )}
+              {item.sourceMaterialId && (
+                <Button type="button" size="sm" variant="outline" asChild>
+                  <Link href={`/knowledge-vault/${encodeURIComponent(item.sourceMaterialId)}`}>
+                    <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />
+                    Read source material
+                  </Link>
+                </Button>
               )}
               {item.feedback.isCorrect ? (
                 <Button

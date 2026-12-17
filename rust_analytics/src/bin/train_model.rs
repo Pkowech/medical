@@ -716,6 +716,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         .len();
     let metadata = serde_json::json!({
         "model_version": model.model_version,
+        "feature_schema_version": "linfa_performance_features_v5",
         "algorithm": "linfa_linear_regression",
         "split_strategy": "grouped_learner_holdout_v1",
         "training_data_sha256": format!("{:x}", Sha256::digest(&bytes)),
@@ -1316,6 +1317,10 @@ mod tests {
         )
         .expect("parse metadata");
         assert_eq!(metadata["validation_prediction_transform"], "clamp_0_1_v1");
+        assert_eq!(
+            metadata["feature_schema_version"],
+            "linfa_performance_features_v5"
+        );
         assert!(!active_path.exists());
 
         fs::remove_dir_all(directory).expect("remove temporary model directory");

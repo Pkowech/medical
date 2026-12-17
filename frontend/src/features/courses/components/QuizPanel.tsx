@@ -22,6 +22,11 @@ interface Question {
   text: string;
   type: string;
   options: { id: string; text: string }[];
+  originalQuestionNumber?: string;
+  paperSection?: string | null;
+  paperPage?: number | null;
+  paperSourceLabel?: string | null;
+  paperSourceMaterialId?: string | null;
 }
 
 interface QuizPanelProps {
@@ -29,6 +34,7 @@ interface QuizPanelProps {
   lessonTitle?: string;
   courseId?: string;
   scope?: 'unit' | 'topic' | 'assessment';
+  examPaperId?: string;
   onTopicCompleted?: () => void;
   onTopicProgressUpdated?: () => void | Promise<void>;
   onPlanRemediation?: (score: number) => void;
@@ -64,6 +70,7 @@ export const QuizPanel = ({
   lessonTitle,
   courseId,
   scope = 'unit',
+  examPaperId,
   onTopicCompleted,
   onTopicProgressUpdated,
   onPlanRemediation,
@@ -78,6 +85,7 @@ export const QuizPanel = ({
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [paperContext, setPaperContext] = useState<{ title: string; year: number } | null>(null);
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string[]>>({});
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
@@ -152,9 +160,19 @@ export const QuizPanel = ({
     setLoadError(null);
     setQuizComplete(false);
     setFinalResult(null);
+    setPaperContext(null);
     setQuestionFeedback({});
     setQuestionFeedbackError(null);
     try {
+      let paperDetails: Awaited<ReturnType<typeof quizService.getExamPaper>> | null = null;
+      if (scope === 'assessment' && examPaperId) {
+        try {
+          paperDetails = await quizService.getExamPaper(examPaperId);
+          setPaperContext({ title: paperDetails.title, year: paperDetails.examYear });
+        } catch (metadataError) {
+          console.warn('Past-paper source details could not be loaded:', metadataError);
+        }
+      }
       let data: Question[];
       let startedAttempt: Awaited<ReturnType<typeof quizService.startQuizAttempt>> | null = null;
       if (scope === 'topic') {
@@ -209,7 +227,20 @@ export const QuizPanel = ({
       if (orderedQuestions.some(question => !question)) {
         throw new Error('The active quiz question set has changed. Restart the quiz.');
       }
-      const questionsToShow = orderedQuestions as Question[];
+      const paperQuestionMetadata = new Map(
+        (paperDetails?.quiz.questions ?? []).map(item => [item.question.id, item]),
+      );
+      const questionsToShow = (orderedQuestions as Question[]).map(question => {
+        const source = paperQuestionMetadata.get(question.id);
+        return source ? {
+          ...question,
+          originalQuestionNumber: source.originalQuestionNumber ?? source.question.originalQuestionNumber ?? undefined,
+          paperSection: source.section,
+          paperPage: source.sourcePage,
+          paperSourceLabel: source.question.sourceLabel,
+          paperSourceMaterialId: source.question.sourceMaterialId,
+        } : question;
+      });
       setQuestions(questionsToShow);
 
       const savedAnswers: Record<string, string[]> = {};
@@ -342,7 +373,7 @@ export const QuizPanel = ({
     } finally {
       setIsLoading(false);
     }
-  }, [lessonId, loadQuestionFeedback, scope, userId]);
+  }, [examPaperId, lessonId, loadQuestionFeedback, scope, userId]);
 
   useEffect(() => {
     void fetchQuestions();
@@ -705,6 +736,11 @@ export const QuizPanel = ({
       (showResults && scorePercentage >= (scope === 'topic' ? TOPIC_MASTERY_PASSING_SCORE : 80));
     return (
       <div className="bg-card/80 dark:bg-card/50 backdrop-blur-sm rounded-xl p-8 shadow-sm border border-border dark:border-border/50 text-center animate-in fade-in zoom-in duration-500 motion-reduce:animate-none">
+        {paperContext && (
+          <p className="mb-4 text-sm font-medium text-muted-foreground">
+            Mock paper · {paperContext.title} · {paperContext.year} · {questions.length} questions
+          </p>
+        )}
         <div
           className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-6 ${!showResults ? 'bg-muted' : passed ? 'bg-green-100 dark:bg-green-500/20' : 'bg-red-100 dark:bg-red-500/20'}`}
         >
@@ -872,6 +908,13 @@ export const QuizPanel = ({
                     question: question.text,
                     options: question.options,
                     selectedOptionIds: submittedAnswers[question.id] ?? [],
+                    sourceLabel: [
+                      question.paperSourceLabel || (paperContext ? `${paperContext.title} · ${paperContext.year}` : ''),
+                      question.originalQuestionNumber ? `Question ${question.originalQuestionNumber}` : '',
+                      question.paperSection ? `Section ${question.paperSection}` : '',
+                      question.paperPage ? `Page ${question.paperPage}` : '',
+                    ].filter(Boolean).join(' · ') || undefined,
+                    sourceMaterialId: question.paperSourceMaterialId ?? undefined,
                     feedback,
                   }]
                 : [];
@@ -919,7 +962,9 @@ export const QuizPanel = ({
               : 'Unit Quiz'}
         </h3>
         <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground dark:bg-secondary sm:px-3 sm:text-sm">
-          Question {currentQuestionIndex + 1} of {questions.length}
+          {currentQuestion.originalQuestionNumber
+            ? `Paper Q${currentQuestion.originalQuestionNumber} · ${currentQuestionIndex + 1}/${questions.length}`
+            : `Question ${currentQuestionIndex + 1} of ${questions.length}`}
         </span>
         {timeRemainingSeconds !== null && (
           <span
@@ -937,6 +982,14 @@ export const QuizPanel = ({
           </span>
         )}
       </div>
+
+      {paperContext && (
+        <p className="mb-4 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          {paperContext.title} · {paperContext.year}
+          {currentQuestion.paperSection ? ` · Section ${currentQuestion.paperSection}` : ''}
+          {currentQuestion.paperPage ? ` · Page ${currentQuestion.paperPage}` : ''}
+        </p>
+      )}
 
       <div
         className="mb-5 h-1.5 overflow-hidden rounded-full bg-muted dark:bg-secondary"

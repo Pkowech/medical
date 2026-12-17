@@ -354,7 +354,8 @@ jobs:
           linfa_artifact = json.loads(linfa_artifact_path.read_text())
           linfa_metadata = json.loads(linfa_artifact_path.with_suffix(".metadata.json").read_text())
           linfa_digest = hashlib.sha256(linfa_artifact_path.read_bytes()).hexdigest()
-          assert linfa_artifact["model_version"] == "linfa-linear-v4"
+          assert linfa_artifact["model_version"] == "linfa-linear-v5"
+          assert linfa_metadata["feature_schema_version"] == "linfa_performance_features_v5"
           assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
           assert linfa_metadata["validation_prediction_transform"] == "clamp_0_1_v1"
           assert linfa_metadata["validation_learner_count"] >= 1

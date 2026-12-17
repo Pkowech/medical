@@ -804,7 +804,15 @@ impl PerformanceService {
                     return None;
                 }
             };
-        let values = features.model_features();
+        let values = if model.model_version
+            == crate::modules::analytics::performance::prediction::PERFORMANCE_MODEL_VERSION
+        {
+            features.linfa_model_features()
+        } else {
+            // Burn and legacy Linfa artifacts retain their original feature
+            // semantics, including the historical all-time quiz field.
+            features.model_features()
+        };
         if let Err(error) =
             crate::modules::analytics::core::feature_extraction::validate_model_features(&values)
         {

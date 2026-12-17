@@ -546,7 +546,7 @@ export class QuizManagementService {
               course: { select: { id: true, name: true } },
             },
           },
-          examPaper: { select: { title: true, examYear: true } },
+          examPaper: { select: { id: true, title: true, examYear: true } },
           _count: {
             select: { attempts: true },
           },

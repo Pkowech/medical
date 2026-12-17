@@ -11,6 +11,7 @@ export default function AssessmentDetailPage({ params }: AssessmentPageProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const title = searchParams.get('title')?.trim() || 'Assessment';
+  const examPaperId = searchParams.get('paperId') || undefined;
   const requestedReturnTo = searchParams.get('returnTo');
   const returnTo =
     requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
@@ -39,6 +40,7 @@ export default function AssessmentDetailPage({ params }: AssessmentPageProps) {
           lessonId={assessmentId}
           lessonTitle={title}
           scope="assessment"
+          examPaperId={examPaperId}
           onReturn={() => router.push(returnTo)}
         />
       </div>

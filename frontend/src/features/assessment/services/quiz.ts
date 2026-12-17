@@ -238,6 +238,7 @@ class QuizService {
           explanation: string | null;
           sourceType: string;
           sourceLabel: string | null;
+          sourceMaterialId: string | null;
           originalQuestionNumber: string | null;
           options: Array<{ id: string; text: string; order: number }>;
         };
@@ -260,6 +261,7 @@ class QuizService {
               explanation: string | null;
               sourceType: string;
               sourceLabel: string | null;
+              sourceMaterialId: string | null;
               originalQuestionNumber: string | null;
               options: Array<{ id: string; text: string; order: number }>;
             };

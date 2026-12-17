@@ -392,6 +392,17 @@ export function AssessmentDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="assessment-format" className="text-xs font-medium text-muted-foreground">Format</label>
+              <select
+                id="assessment-format"
+                value={selectedType}
+                onChange={event => setSelectedType(event.target.value)}
+                className="min-h-11 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="All">All formats</option>
+                <option value="quiz">Course quiz</option>
+                <option value="adaptive">Adaptive quiz</option>
+              </select>
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1 mr-1">
                 <Layers className="h-3.5 w-3.5" /> Category:
               </span>
@@ -537,7 +548,7 @@ export function AssessmentDashboard() {
                         className="min-h-11 w-full gap-2"
                       >
                         <Link
-                          href={`/assessment/${encodeURIComponent(assessment.id)}?title=${encodeURIComponent(assessment.title)}&returnTo=${encodeURIComponent(assessment.isPastPaper ? '/past-papers' : '/assessment')}`}
+                          href={`/assessment/${encodeURIComponent(assessment.id)}?title=${encodeURIComponent(assessment.title)}${assessment.examPaperId ? `&paperId=${encodeURIComponent(assessment.examPaperId)}` : ''}&returnTo=${encodeURIComponent(assessment.isPastPaper ? '/past-papers' : '/assessment')}`}
                         >
                             <span>{assessment.isPastPaper ? 'Start past-paper simulation' : 'Start quiz'}</span>
                           <ArrowRight className="h-4 w-4" />
