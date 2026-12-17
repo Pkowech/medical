@@ -318,11 +318,6 @@ const { QuizAttemptService } =
   require('./src/modules/education/assessment/services/quiz-attempt.service.ts');
 
 const service = Object.create(QuizAttemptService.prototype);
-service.quizService = {
-  getPublicQuestionWhere: () => ({}),
-  isQuizParentPublished: () => true,
-  isQuizAvailable: () => true,
-};
 service.prisma = {
   quizAttempt: {
     findMany: async () => [{
@@ -947,6 +942,11 @@ const tx = {
   applicationOutboxEvent: { upsert: async () => { outboxWrites += 1; } },
 };
 const service = Object.create(QuizAttemptService.prototype);
+service.quizService = {
+  getPublicQuestionWhere: () => ({}),
+  isQuizParentPublished: () => true,
+  isQuizAvailable: () => true,
+};
 service.prisma = {
   quizAttempt: {
     findUnique: async () => ({
