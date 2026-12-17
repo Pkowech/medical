@@ -287,9 +287,10 @@ mod tests {
             "rust-analytics-burn-symlink-test-{}",
             uuid::Uuid::new_v4()
         ));
-        fs::create_dir_all(&temp).expect("create temporary model root");
+        let model_root = temp.join("models");
+        fs::create_dir_all(&model_root).expect("create temporary model root");
         let user_id = "00000000-0000-0000-0000-000000000002";
-        let user_dir = temp.join("logistic_regression").join(user_id);
+        let user_dir = model_root.join("logistic_regression").join(user_id);
         fs::create_dir_all(&user_dir).expect("create model directory");
         let outside = temp.join("outside.mdl");
         fs::write(&outside, b"outside artifact").expect("write outside artifact");
@@ -301,7 +302,7 @@ mod tests {
         )
         .expect("write symlink manifest");
 
-        assert!(active_burn_model_path_in(&temp, user_id).is_err());
+        assert!(active_burn_model_path_in(&model_root, user_id).is_err());
         fs::remove_dir_all(temp).expect("remove temporary model root");
     }
 }

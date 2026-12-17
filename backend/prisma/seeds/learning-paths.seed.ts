@@ -480,7 +480,29 @@ export async function seedLearningPaths() {
   console.log(`   - ${medicinePath.title} (${medicinePath.id})`);
 }
 
-async function syncRelationalPhases(pathId: string, pathStructure: any) {
+type PathStructure = {
+  phases?: Array<{
+    id: string;
+    title: string;
+    description?: string | null;
+    order?: number;
+    estimatedWeeks?: number | null;
+    modules?: Array<{
+      id: string;
+      title: string;
+      description?: string | null;
+      type: string;
+      resourceId: string;
+      order?: number;
+      estimatedMinutes?: number | null;
+      estimatedHours?: number | null;
+      isRequired?: boolean;
+      unlockConditions?: unknown;
+    }>;
+  }>;
+};
+
+async function syncRelationalPhases(pathId: string, pathStructure: PathStructure | null) {
   if (!pathStructure?.phases) return;
 
   await prisma.learningPathPhase.deleteMany({
@@ -500,8 +522,9 @@ async function syncRelationalPhases(pathId: string, pathStructure: any) {
       },
     });
 
-    for (let mIdx = 0; mIdx < (phase.modules || []).length; mIdx++) {
-      const mod = phase.modules[mIdx];
+    const modules = phase.modules ?? [];
+    for (let mIdx = 0; mIdx < modules.length; mIdx++) {
+      const mod = modules[mIdx];
       let courseId: string | null = null;
       let quizId: string | null = null;
 
@@ -519,8 +542,15 @@ async function syncRelationalPhases(pathId: string, pathStructure: any) {
         if (quiz) quizId = quiz.id;
       }
 
-      const validTypes = ['course', 'assessment', 'clinical_case', 'milestone', 'resource'];
-      const modType = validTypes.includes(mod.type) ? (mod.type as any) : 'course';
+      const validTypes = [
+        'course',
+        'unit',
+        'assessment',
+        'clinical_case',
+        'milestone',
+        'resource',
+      ] as const;
+      const modType = validTypes.find((type) => type === mod.type) ?? 'course';
 
       await prisma.learningPathModule.create({
         data: {

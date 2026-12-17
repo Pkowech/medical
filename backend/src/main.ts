@@ -249,9 +249,7 @@ function logStartupSummary(
   );
   const analyticsConfigured = Boolean(
     config.get<string>('ANALYTICS_GRPC_URL') ||
-    config.get<string>('RUST_ANALYTICS_GRPC_URL') ||
-    config.get<string>('ANALYTICS_SERVICE_URL') ||
-    config.get<string>('RUST_ANALYTICS_URL'),
+    config.get<string>('RUST_ANALYTICS_GRPC_URL'),
   );
 
   bootstrapLogger.log('Backend started successfully');

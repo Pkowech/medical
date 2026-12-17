@@ -399,7 +399,7 @@ jobs:
           readiness=$(curl --fail --silent http://127.0.0.1:18000/ready)
           echo "$readiness" | jq -e '.models.linfa.artifact_status == "available" and .models.burn.volume_active_models == 2' >/dev/null
           python -m pytest backend/tests/test_analytics_service_checks.py -q \
-            -k 'polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc'
+            -k 'polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc or linfa_corrupt_sidecar_falls_back'
 
   docker-build-check:
     name: Docker build smoke check (no push)

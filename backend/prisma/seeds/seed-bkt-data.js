@@ -9,6 +9,11 @@
  */
 
 require('dotenv').config();
+
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('The BKT demo seed is disabled in production.');
+}
+
 const { createSeedPrisma } = require('./seed-db.cjs');
 const { prisma } = createSeedPrisma();
 

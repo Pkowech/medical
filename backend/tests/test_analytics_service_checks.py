@@ -1,7 +1,9 @@
 """Environment-gated checks formerly run as standalone JavaScript scripts."""
 
 import importlib
+import json
 import os
+from pathlib import Path
 from urllib.parse import urljoin
 
 import pytest
@@ -249,6 +251,48 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
         channel.close()
 
     assert _prometheus_counter(metrics_url, "linfa_prediction_total") > before
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+def test_rust_analytics_linfa_corrupt_sidecar_falls_back():
+    """A checksum mismatch must preserve the gRPC prediction via BKT/history."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_LINFA_TEST_USER_ID")
+    metrics_url = _required_env("RUST_ANALYTICS_METRICS_URL")
+    artifact_path = Path(_required_env("LINFA_MODEL_PATH"))
+    metadata_path = artifact_path.with_suffix(".metadata.json")
+    grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+
+    original_metadata = metadata_path.read_bytes()
+    metadata = json.loads(original_metadata)
+    metadata["artifact_sha256"] = "0" * 64
+    corrupted_metadata = json.dumps(metadata).encode("utf-8")
+    failures_before = _prometheus_counter(metrics_url, "linfa_failure_total")
+    fallbacks_before = _prometheus_counter(metrics_url, "linfa_fallback_total")
+
+    channel = grpc.insecure_channel(target)
+    try:
+        metadata_path.write_bytes(corrupted_metadata)
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.PredictPerformance(
+            analytics_pb2.PredictPerformanceRequest(
+                user_id=user_id,
+                skill_id="ci-linfa-corrupt-sidecar-skill",
+            ),
+            metadata=(("x-api-key", api_key),),
+            timeout=30,
+        )
+        assert 0.0 <= response.score <= 1.0
+    finally:
+        try:
+            metadata_path.write_bytes(original_metadata)
+        finally:
+            channel.close()
+
+    assert _prometheus_counter(metrics_url, "linfa_failure_total") >= failures_before + 1
+    assert _prometheus_counter(metrics_url, "linfa_fallback_total") >= fallbacks_before + 1
 
 
 @pytest.mark.integration

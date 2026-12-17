@@ -19,7 +19,7 @@ import {
 // `'LOGIN'` or `'study_session'`. Using the enum ensures runtime validation
 // succeeds and avoids PrismaClientValidationError: "Invalid value for argument `type`. Expected UserActivityType."
 import * as argon2 from 'argon2';
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import { createSeedPrisma } from './seed-db';
 
 if (process.env.NODE_ENV === 'production') {
@@ -443,71 +443,24 @@ async function main() {
     const barchockPassword = 'AU110s/6081/2021MTH';
     const hashedPassword = await argon2.hash(barchockPassword);
 
-    // Helper to confirm required DB columns exist (fail fast with guidance)
-    async function hasColumn(table: string, column: string): Promise<boolean> {
-      try {
-        const rows: Array<{ column_name: string }> = await prisma.$queryRaw`
-          SELECT column_name FROM information_schema.columns WHERE table_name = ${table} AND column_name = ${column}
-        ` as any;
-        return Array.isArray(rows) && rows.length > 0;
-      } catch (err) {
-        return true;
-      }
-    }
-
-    const requiredUserCols = ['id', 'email', 'enrollment_type'];
-    const missing = [] as string[];
-    for (const col of requiredUserCols) {
-      if (!(await hasColumn('users', col))) missing.push(col);
-    }
-    if (missing.length) {
-      throw new Error(`Database schema mismatch: required columns missing on 'users': ${missing.join(', ')}. Run migrations (e.g. 'npx prisma migrate deploy' or 'npx prisma db push') and re-run seeds.`);
-    }
-
-    let adminUser: any;
+    let adminUser;
     try {
-      const hasEnrollment = await hasColumn('users', 'enrollment_type');
-      if (hasEnrollment) {
-        adminUser = await prisma.user.upsert({
-          where: { email: 'admin@example.com' },
-          update: { password: hashedPassword }, // Update password
-          create: {
-            email: 'admin@example.com',
-            firstName: 'Admin',
-            lastName: 'User',
-            username: 'adminuser',
-            password: hashedPassword,
-            isActive: true,
-          },
-        });
-      } else {
-        // Older DB without enrollment_type: do safe find/update/create using raw SQL to avoid Prisma inserting missing columns
-        const existing = await prisma.user.findUnique({ where: { email: 'admin@example.com' } });
-        if (existing) {
-          adminUser = await prisma.user.update({ where: { id: existing.id }, data: { password: hashedPassword } });
-        } else {
-          const id = randomUUID();
-          const now = new Date();
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO users (id, email, first_name, last_name, username, password, is_active, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-             ON CONFLICT (email) DO UPDATE SET password = $6, updated_at = $9`,
-            id, 'admin@example.com', 'Admin', 'User', 'adminuser', hashedPassword, true, now, now
-          );
-          adminUser = await prisma.user.findUnique({ where: { email: 'admin@example.com' } });
-        }
-      }
-    } catch (err: any) {
-      console.error('Error upserting admin user. This likely indicates the DB schema is out of sync with Prisma schema.');
-      try {
-        console.error('Prisma error meta:', JSON.stringify(err.meta || err, Object.getOwnPropertyNames(err)));
-        const cols: Array<{ column_name: string }> = await prisma.$queryRaw`
-          SELECT column_name FROM information_schema.columns WHERE table_name = 'users'
-        ` as any;
-        console.error('Found columns on users table:', cols.map(c => c.column_name).join(', '));
-      } catch (e) {
-        console.error('Also failed to read information_schema for users table:', e);
-      }
+      adminUser = await prisma.user.upsert({
+        where: { email: 'admin@example.com' },
+        update: { password: hashedPassword },
+        create: {
+          email: 'admin@example.com',
+          firstName: 'Admin',
+          lastName: 'User',
+          username: 'adminuser',
+          password: hashedPassword,
+          isActive: true,
+        },
+      });
+    } catch (err: unknown) {
+      console.error(
+        'Unable to seed the admin user. Apply the current Prisma migrations before running the seed.',
+      );
       throw err;
     }
 
