@@ -122,6 +122,16 @@ export class QuizSubmissionListener {
         );
       }
 
+      if (payload.topicId) {
+        await this.analyticsService.recordCompletedAssessmentOutcome(
+          payload.userId,
+          payload.topicId,
+          payload.score,
+          payload.isPassed,
+          payload.attemptId,
+        );
+      }
+
       this.logger.log(
         `Post-submission effects completed for attempt ${payload.attemptId}`,
       );

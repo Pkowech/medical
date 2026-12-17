@@ -65,11 +65,15 @@ const assert = require('node:assert/strict');
 const { QuizSubmissionListener } =
   require('./src/modules/education/assessment/services/quiz-submission.listener.ts');
 
-const effects = { bkt: [], mastery: [], reviews: [], order: [] };
+const effects = { bkt: [], mastery: [], reviews: [], outcomes: [], order: [] };
 const listener = new QuizSubmissionListener(
   { updateProgress: async () => undefined },
   {
     generateAnalytics: async () => undefined,
+    recordCompletedAssessmentOutcome: async (...args) => {
+      effects.outcomes.push(args);
+      effects.order.push('outcome');
+    },
     updateBktForAssessment: async (...args) => {
       effects.bkt.push(args);
       effects.order.push('bkt');
@@ -111,9 +115,13 @@ const event = {
   ]);
   assert.deepEqual(effects.mastery.map(args => args[2]), ['attempt-1', 'attempt-1']);
   assert.deepEqual(effects.reviews.map(args => args[3]), ['attempt-1', 'attempt-1']);
+  assert.deepEqual(effects.outcomes, [
+    ['student-1', 'topic-1', 80, true, 'attempt-1'],
+    ['student-1', 'topic-1', 80, true, 'attempt-1'],
+  ]);
   assert.deepEqual(effects.order, [
-    'bkt', 'mastery', 'reviews',
-    'bkt', 'mastery', 'reviews',
+    'bkt', 'mastery', 'reviews', 'outcome',
+    'bkt', 'mastery', 'reviews', 'outcome',
   ]);
 })().catch(error => {
   console.error(error);

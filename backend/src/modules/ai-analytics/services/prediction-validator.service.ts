@@ -199,15 +199,39 @@ export class PredictionValidatorService {
     userId: string,
     topicId: string,
     actualScore: number,
+    actualPassed: boolean,
+    attemptId: string,
   ): Promise<void> {
     this.assertProbability(actualScore, 'actualScore');
-    // Find the most recent uncalibrated prediction for this user/topic
+    const alreadyLinked = await this.prisma.predictionValidation.findUnique({
+      where: { outcomeAttemptId: attemptId },
+      select: { id: true },
+    });
+    if (alreadyLinked) {
+      return;
+    }
+
+    const attempt = await this.prisma.quizAttempt.findUnique({
+      where: { id: attemptId },
+      select: { userId: true, completedAt: true },
+    });
+    if (
+      !attempt ||
+      attempt.userId !== userId ||
+      !attempt.completedAt
+    ) {
+      return;
+    }
+
+    // Only link a prediction made before the observed outcome. Outbox delivery
+    // can be delayed, so a newer prediction may already exist by this point.
     const prediction = await this.prisma.predictionValidation.findFirst({
       where: {
         userId,
         topicId,
         isCalibrated: false,
         actualScore: null,
+        predictionDate: { lte: attempt.completedAt },
       },
       orderBy: { predictionDate: 'desc' },
     });
@@ -216,10 +240,36 @@ export class PredictionValidatorService {
       return;
     }
 
-    await this.prisma.predictionValidation.update({
-      where: { id: prediction.id },
-      data: { actualScore },
+    const linked = await this.prisma.predictionValidation.updateMany({
+      where: {
+        id: prediction.id,
+        userId,
+        topicId,
+        isCalibrated: false,
+        actualScore: null,
+        outcomeAttemptId: null,
+      },
+      data: {
+        actualScore,
+        outcomeAttemptId: attemptId,
+        actualPassed,
+        actualOutcomeDate: attempt.completedAt,
+      },
     });
+    if (linked.count === 1) {
+      return;
+    }
+
+    // A duplicate event may race the first delivery. Confirm it was linked
+    // before returning; never attach the same attempt score to another row.
+    const linkedByConcurrentDelivery =
+      await this.prisma.predictionValidation.findUnique({
+        where: { outcomeAttemptId: attemptId },
+        select: { id: true },
+      });
+    if (linkedByConcurrentDelivery) {
+      return;
+    }
   }
 
   private assertProbability(value: number, name: string): void {

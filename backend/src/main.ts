@@ -1,4 +1,4 @@
-import { json, urlencoded } from 'express';
+import { json, urlencoded, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { NestFactory, Reflector } from '@nestjs/core';
@@ -25,6 +25,20 @@ const bootstrapLogger = new Logger('Bootstrap');
 function configureBodyParsing(app: INestApplication): void {
   app.use(json({ limit: BODY_LIMIT }));
   app.use(urlencoded({ extended: true, limit: BODY_LIMIT }));
+}
+
+function disableHttpResponseCaching(app: INestApplication): void {
+  // API responses can contain authenticated or rapidly changing data. Keep
+  // browser, service-worker, and intermediary caches from serving stale copies.
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader(
+      'Cache-Control',
+      'private, no-store, no-cache, max-age=0, must-revalidate',
+    );
+    response.setHeader('Pragma', 'no-cache');
+    response.setHeader('Expires', '0');
+    next();
+  });
 }
 
 function configureGlobalApi(app: INestApplication, environment: string): void {
@@ -287,6 +301,7 @@ async function bootstrap(): Promise<void> {
     app.enableShutdownHooks();
 
     configureBodyParsing(app);
+    disableHttpResponseCaching(app);
     configureGlobalApi(app, environment);
     configureCors(app, config);
     configureSecurity(app, isProduction);

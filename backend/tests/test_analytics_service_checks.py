@@ -85,6 +85,20 @@ def _prometheus_counter(metrics_url: str, name: str) -> float:
     raise AssertionError(f"{name} was not exposed")
 
 
+def _prometheus_labeled_counter(
+    metrics_url: str, name: str, labels: dict[str, str]
+) -> float:
+    requests = _required_module("requests")
+    response = requests.get(metrics_url, timeout=10)
+    response.raise_for_status()
+    label_set = ",".join(f'{key}="{value}"' for key, value in labels.items())
+    sample_prefix = f"{name}{{{label_set}}} "
+    for line in response.text.splitlines():
+        if line.startswith(sample_prefix):
+            return float(line[len(sample_prefix) :].split()[0])
+    raise AssertionError(f"{name} with labels {labels!r} was not exposed")
+
+
 @pytest.mark.integration
 @pytest.mark.grpc
 def test_rust_analytics_grpc_metrics_refresh():
@@ -158,6 +172,11 @@ def test_rust_analytics_polars_batch_returns_user_summary():
     grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
 
     before = _prometheus_counter(metrics_url, "polars_batch_users_total")
+    grpc_before = _prometheus_labeled_counter(
+        metrics_url,
+        "analytics_grpc_requests_total",
+        {"method": "ProcessAnalyticsForUsers", "outcome": "success"},
+    )
     channel = grpc.insecure_channel(target)
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
@@ -182,6 +201,11 @@ def test_rust_analytics_polars_batch_returns_user_summary():
     assert _prometheus_counter(metrics_url, "polars_batch_users_total") >= (
         before + response.processed_users
     )
+    assert _prometheus_labeled_counter(
+        metrics_url,
+        "analytics_grpc_requests_total",
+        {"method": "ProcessAnalyticsForUsers", "outcome": "success"},
+    ) >= grpc_before + 1
 
 
 @pytest.mark.integration
@@ -265,6 +289,70 @@ def test_rust_analytics_burn_rejects_out_of_range_features():
         assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     finally:
         channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+def test_rust_analytics_burn_rejects_cross_learner_artifact():
+    """The registry cannot route another learner's artifact to this RPC."""
+    import psycopg2
+
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_BURN_TEST_USER_ID")
+    other_user_id = _required_env("RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID")
+    database_url = _required_env("DATABASE_URL")
+    model_root = Path(_required_env("RUST_ANALYTICS_MODEL_DIR"))
+    other_manifest = model_root / "logistic_regression" / other_user_id / "active.json"
+    other_artifact = model_root / json.loads(other_manifest.read_bytes())["artifact_path"]
+    other_metadata = json.loads(other_artifact.with_suffix(".json").read_bytes())
+    assert other_metadata["model_id"] == other_user_id
+    assert other_user_id != user_id
+
+    with psycopg2.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT path FROM ml_models WHERE id = %s AND "type" = %s AND is_active = TRUE',
+                (user_id, "logistic_regression"),
+            )
+            row = cursor.fetchone()
+    assert row is not None, "the fixture learner must have a registered Burn model"
+    original_path = row[0]
+
+    try:
+        with psycopg2.connect(database_url) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'UPDATE ml_models SET path = %s WHERE id = %s AND "type" = %s AND is_active = TRUE',
+                    (str(other_artifact), user_id, "logistic_regression"),
+                )
+                assert cursor.rowcount == 1
+
+        grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+        channel = grpc.insecure_channel(target)
+        try:
+            stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+            with pytest.raises(grpc.RpcError) as error:
+                stub.PredictBurnModel(
+                    analytics_pb2.PredictBurnRequest(
+                        user_id=user_id,
+                        features=[0.0] * 8,
+                    ),
+                    metadata=(("x-api-key", api_key),),
+                    timeout=30,
+                )
+            assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+            assert "different learner" in error.value.details()
+        finally:
+            channel.close()
+    finally:
+        with psycopg2.connect(database_url) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'UPDATE ml_models SET path = %s WHERE id = %s AND "type" = %s AND is_active = TRUE',
+                    (original_path, user_id, "logistic_regression"),
+                )
+                assert cursor.rowcount == 1
 
 
 @pytest.mark.integration

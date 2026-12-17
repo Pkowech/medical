@@ -35,6 +35,8 @@ test('Linfa CSV preserves canonical v5 feature names and target order', () => {
       {
         features: validFeatures,
         target: 0.82,
+        actualPassed: null,
+        outcomeObservedAt: null,
         userId: '00000000-0000-0000-0000-000000000001',
         observedAt: '2026-12-17T00:00:00.000Z',
       },
@@ -49,18 +51,22 @@ test('Linfa CSV preserves canonical v5 feature names and target order', () => {
   );
 });
 
-test('Burn CSV derives the configured binary passing label', () => {
+test('Burn CSV uses the observed quiz pass result', () => {
   const csv = formatTrainingCsv(
     [
       {
         features: validFeatures,
         target: 0.69,
+        actualPassed: true,
+        outcomeObservedAt: '2026-12-19T00:00:00.000Z',
         userId: '00000000-0000-0000-0000-000000000001',
         observedAt: '2026-12-17T00:00:00.000Z',
       },
       {
         features: validFeatures,
-        target: 0.7,
+        target: 0.82,
+        actualPassed: false,
+        outcomeObservedAt: '2026-12-20T00:00:00.000Z',
         userId: '00000000-0000-0000-0000-000000000001',
         observedAt: '2026-12-18T00:00:00.000Z',
       },
@@ -72,8 +78,16 @@ test('Burn CSV derives the configured binary passing label', () => {
     csv.split('\n')[0],
     `${FEATURE_NAMES.join(',')},label,observed_at`,
   );
-  assert.match(csv, /,0,2026-12-17T00:00:00\.000Z/);
-  assert.match(csv, /,1,2026-12-18T00:00:00\.000Z/);
+  assert.match(csv, /,1,2026-12-19T00:00:00\.000Z/);
+  assert.match(csv, /,0,2026-12-20T00:00:00\.000Z/);
+  assert.throws(
+    () => formatTrainingCsv([{ features: validFeatures, target: 0.5, actualPassed: null, outcomeObservedAt: null, userId: '00000000-0000-0000-0000-000000000001', observedAt: '2026-12-17T00:00:00.000Z' }], 'label'),
+    /observed assessment pass outcome/,
+  );
+  assert.throws(
+    () => formatTrainingCsv([{ features: validFeatures, target: 0.5, actualPassed: true, outcomeObservedAt: null, userId: '00000000-0000-0000-0000-000000000001', observedAt: '2026-12-17T00:00:00.000Z' }], 'label'),
+    /observed assessment completion time/,
+  );
 });
 
 test('learner pseudonyms are stable for one key and different across keys', () => {

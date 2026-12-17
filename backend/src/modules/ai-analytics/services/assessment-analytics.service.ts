@@ -1202,18 +1202,22 @@ export class AssessmentAnalyticsService implements OnModuleInit {
 
   async recordCompletedAssessmentOutcome(
     userId: string,
-    assessmentId: string,
+    topicId: string,
     scorePercentage: number,
+    actualPassed: boolean,
+    attemptId: string,
   ): Promise<void> {
     try {
       await this.predictionValidator.recordActualOutcome(
         userId,
-        assessmentId,
+        topicId,
         scorePercentage / 100,
+        actualPassed,
+        attemptId,
       );
     } catch (error) {
       this.logger.warn(
-        `Could not record prediction outcome for assessment ${assessmentId}: ${getErrorMessage(error)}`,
+        `Could not record prediction outcome for assessment attempt ${attemptId}: ${getErrorMessage(error)}`,
       );
       throw error;
     }

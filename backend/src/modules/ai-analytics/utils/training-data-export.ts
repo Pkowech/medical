@@ -15,6 +15,8 @@ export const FEATURE_NAMES = [
 export type TrainingRow = {
   features: number[];
   target: number;
+  actualPassed: boolean | null;
+  outcomeObservedAt: string | null;
   userId: string;
   observedAt: string;
 };
@@ -68,7 +70,6 @@ export function pseudonymousUuid(userId: string, key: string): string {
 export function formatTrainingCsv(
   rows: TrainingRow[],
   targetName: 'target' | 'label',
-  passingScoreThreshold = 0.7,
 ): string {
   const header = [
     ...FEATURE_NAMES,
@@ -81,13 +82,17 @@ export function formatTrainingCsv(
     if (!Number.isFinite(row.target) || row.target < 0 || row.target > 1) {
       throw new Error('Training target must be finite and in [0, 1]');
     }
+    if (targetName === 'label' && typeof row.actualPassed !== 'boolean') {
+      throw new Error('Burn labels must use the observed assessment pass outcome');
+    }
+    if (targetName === 'label' && !row.outcomeObservedAt) {
+      throw new Error('Burn rows must include the observed assessment completion time');
+    }
     lines.push(
       [
         ...row.features,
-        targetName === 'label'
-          ? Number(row.target >= passingScoreThreshold)
-          : row.target,
-        targetName === 'target' ? row.userId : row.observedAt,
+        targetName === 'label' ? Number(row.actualPassed) : row.target,
+        targetName === 'target' ? row.userId : row.outcomeObservedAt,
       ].join(','),
     );
   }

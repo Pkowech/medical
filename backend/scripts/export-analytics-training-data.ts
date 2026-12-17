@@ -11,7 +11,6 @@ import {
   validateFeatureVector,
 } from '../src/modules/ai-analytics/utils/training-data-export';
 
-const PASSING_SCORE_THRESHOLD = 0.7;
 const MINIMUM_BURN_SAMPLES = 100;
 const MINIMUM_BURN_CLASS_SAMPLES = 50;
 
@@ -50,6 +49,8 @@ async function main(): Promise<void> {
         userId: true,
         predictionDate: true,
         actualScore: true,
+        actualPassed: true,
+        actualOutcomeDate: true,
         featureSnapshot: true,
       },
     });
@@ -89,6 +90,8 @@ async function main(): Promise<void> {
       rows.push({
         features,
         target,
+        actualPassed: prediction.actualPassed,
+        outcomeObservedAt: prediction.actualOutcomeDate?.toISOString() ?? null,
         userId: prediction.userId,
         observedAt: prediction.predictionDate.toISOString(),
       });
@@ -127,20 +130,21 @@ async function main(): Promise<void> {
     }> = [];
     const learnerCounts = [...byLearner.entries()].map(
       ([userId, learnerRows]) => {
-        const positiveLabels = learnerRows.filter(
-          (row) => row.target >= PASSING_SCORE_THRESHOLD,
+        const burnCandidatesRows = learnerRows.filter(
+          (row): row is TrainingRow & { actualPassed: boolean; outcomeObservedAt: string } =>
+            typeof row.actualPassed === 'boolean' &&
+            typeof row.outcomeObservedAt === 'string',
+        );
+        const positiveLabels = burnCandidatesRows.filter(
+          (row) => row.actualPassed,
         ).length;
-        const negativeLabels = learnerRows.length - positiveLabels;
+        const negativeLabels = burnCandidatesRows.length - positiveLabels;
         if (
-          learnerRows.length >= MINIMUM_BURN_SAMPLES &&
+          burnCandidatesRows.length >= MINIMUM_BURN_SAMPLES &&
           positiveLabels >= MINIMUM_BURN_CLASS_SAMPLES &&
           negativeLabels >= MINIMUM_BURN_CLASS_SAMPLES
         ) {
-          const csv = formatTrainingCsv(
-            learnerRows,
-            'label',
-            PASSING_SCORE_THRESHOLD,
-          );
+          const csv = formatTrainingCsv(burnCandidatesRows, 'label');
           const relativePath = path.join('burn', `${userId}.csv`);
           writeFileSync(path.join(outputDirectory, relativePath), csv, {
             flag: 'wx',
@@ -149,7 +153,7 @@ async function main(): Promise<void> {
           burnCandidates.push({
             userId,
             path: relativePath,
-            rows: learnerRows.length,
+            rows: burnCandidatesRows.length,
             positiveLabels,
             negativeLabels,
             sha256: sha256(csv),
@@ -158,6 +162,7 @@ async function main(): Promise<void> {
         return {
           groupId: pseudonymousUuid(userId, pseudonymKey),
           rows: learnerRows.length,
+          burnLabeledRows: burnCandidatesRows.length,
           positiveLabels,
           negativeLabels,
         };
@@ -176,7 +181,7 @@ async function main(): Promise<void> {
         learnerCount: byLearner.size,
         sha256: sha256(linfaCsv),
       },
-      burnPassingScoreThreshold: PASSING_SCORE_THRESHOLD,
+      burnLabelSource: 'observed assessment isPassed outcome',
       burnCandidates,
       learners: learnerCounts,
     };
