@@ -120,6 +120,10 @@ jobs:
         working-directory: backend
         run: pnpm tsc --noEmit
 
+      - name: Type check Prisma seed scripts
+        working-directory: backend
+        run: pnpm check:seeds
+
       - name: Unit tests
         working-directory: backend
         run: python -m pytest tests -m "not integration"

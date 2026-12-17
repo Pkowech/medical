@@ -18,6 +18,7 @@
     "postinstall": "prisma generate",
     "build": "pnpm prisma generate && pnpm run generate:proto && nest build",
     "check": "pnpm tsc --noEmit",
+    "check:seeds": "tsc --project tsconfig.seeds.json --pretty false",
     "start": "node dist/src/main",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",

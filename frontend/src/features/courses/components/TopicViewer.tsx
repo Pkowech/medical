@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -264,15 +264,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         let currentMaterials: Material[] = [];
         let currentMaterialsComplete = true;
 
-        // Set page header
-        setHeader({
-          title: topicData.title || 'Topic',
-          description: topicData.description || 'Learning material',
-          icon: '📖',
-          canResumeStudySession: true,
-          presentation: 'metadata',
-        });
-
         // Fetch materials for this topic
         if (topicData.materials && Array.isArray(topicData.materials)) {
           currentMaterials = topicData.materials;
@@ -345,13 +336,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               if (bundle.cacheMode === 'session' && bundle.sessionId) {
                 sessionCacheIdRef.current = bundle.sessionId;
               }
-              setHeader({
-                title: bundle.title,
-                description: bundle.description || 'Learning material',
-                icon: '📖',
-                canResumeStudySession: true,
-                presentation: 'metadata',
-              });
               return;
             }
           } catch (cacheError) {
@@ -383,9 +367,8 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
     return () => {
       window.removeEventListener('online', updateOfflineStatus);
       window.removeEventListener('offline', updateOfflineStatus);
-      setHeader(null);
     };
-  }, [courseId, unitId, topicId, setHeader, session?.user?.id]);
+  }, [courseId, unitId, topicId, session?.user?.id]);
 
   const downloadTopicForOffline = async () => {
     if (!topic || !offlineUserId) {
@@ -565,10 +548,10 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
     setSelectedMaterialId(null);
   };
 
-  const handleToggleBookmark = () => {
+  const handleToggleBookmark = useCallback(() => {
     toggleBookmark(topicId);
     toast.success(isBookmarked ? 'Removed from bookmarks' : 'Added to bookmarks');
-  };
+  }, [isBookmarked, toggleBookmark, topicId]);
 
   const handleTopicQuizComplete = async (result: { masteryUnlocked: boolean; score: number }) => {
     if (!result.masteryUnlocked) {
@@ -585,6 +568,58 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   const handleNavigateToUnit = () => {
     router.push(`/courses/${courseId}/units/${unitId}`);
   };
+
+  useEffect(() => {
+    if (!topic) {
+      setHeader(null);
+      return;
+    }
+
+    setHeader({
+      title: topic.title || 'Topic',
+      mobileTitle: topic.title || 'Topic',
+      description: 'Topic learning and revision',
+      icon: '📖',
+      canResumeStudySession: true,
+      presentation: 'compact',
+      actions: (
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {showNotes ? (
+            <Button type="button" variant="outline" className="min-h-10 px-2 sm:px-3" onClick={() => setShowNotes(false)}>
+              <BookOpen aria-hidden="true" className="h-4 w-4 sm:mr-2" />
+              <span className="hidden sm:inline">Back to topic</span>
+              <span className="sr-only sm:hidden">Back to topic</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              className="min-h-10 px-2 sm:px-3"
+              onClick={() => setShowQuiz(true)}
+              aria-label={isCompleted ? 'Review topic quiz' : 'Start topic quiz'}
+            >
+              <Brain aria-hidden="true" className="h-4 w-4 sm:mr-2" />
+              <span className="hidden sm:inline">{isCompleted ? 'Review quiz' : 'Start quiz'}</span>
+              <span className="sr-only sm:hidden">{isCompleted ? 'Review quiz' : 'Start quiz'}</span>
+            </Button>
+          )}
+          {!showNotes && (
+            <Button
+              type="button"
+              variant={isBookmarked ? 'default' : 'outline'}
+              size="icon"
+              className="min-h-10 min-w-10"
+              onClick={handleToggleBookmark}
+              aria-label={isBookmarked ? 'Remove topic bookmark' : 'Bookmark topic'}
+            >
+              <Bookmark aria-hidden="true" className={isBookmarked ? 'h-5 w-5 fill-current' : 'h-5 w-5'} />
+            </Button>
+          )}
+        </div>
+      ),
+    });
+
+    return () => setHeader(null);
+  }, [handleToggleBookmark, isBookmarked, isCompleted, setHeader, showNotes, topic]);
 
   if (isLoading) {
     return (
@@ -628,78 +663,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
 
   return (
     <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
-      {/* Header with Navigation */}
-      <div className="sticky top-0 z-40 bg-card dark:bg-card border-b border-border dark:border-border shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 md:px-8 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-4">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleNavigateToUnit}
-                aria-label="Back to unit topics"
-                className="flex-shrink-0"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </Button>
-              <div className="min-w-0">
-                <h1 className="text-xl font-bold text-foreground dark:text-foreground truncate">
-                  {topic.title}
-                </h1>
-                {topic.isMandatory && (
-                  <Badge variant="secondary" className="mt-1">
-                    Mandatory
-                  </Badge>
-                )}
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
-              {isCompleted && (
-                <div className="flex items-center gap-1 text-green-600 dark:text-green-400 px-3 py-1.5 bg-green-50 dark:bg-green-950 rounded-lg">
-                  <CheckCircle className="w-4 h-4" />
-                  <span className="text-sm font-medium">Done</span>
-                </div>
-              )}
-              <Button
-                variant={showNotes ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  if (showMaterialModal) void handleCloseMaterial();
-                  setShowNotes(current => !current);
-                }}
-                aria-expanded={showNotes}
-                aria-controls="topic-notes"
-                className="min-h-11 flex-shrink-0"
-              >
-                <FileText className="mr-2 h-4 w-4" />
-                {showNotes ? 'Back to topic' : 'Notes'}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setShowNotes(false);
-                  setShowQuiz(true);
-                }}
-                className="min-h-11 shrink-0"
-              >
-                <Brain aria-hidden="true" className="mr-2 h-4 w-4" />
-                {isCompleted ? 'Review quiz' : 'Start quiz'}
-              </Button>
-              <Button
-                variant={isBookmarked ? 'default' : 'outline'}
-                size="icon"
-                onClick={handleToggleBookmark}
-                className="min-h-11 min-w-11 flex-shrink-0"
-                aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark topic'}
-              >
-                <Bookmark className={`w-5 h-5 ${isBookmarked ? 'fill-current' : ''}`} />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Main Content */}
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-8 md:py-8">
         {isOffline && (
@@ -767,12 +730,14 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
           <>
 
         {/* Topic overview */}
-        {topic.description && (
+        {(topic.description || topic.isMandatory || isCompleted) && (
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Topic overview
-            </p>
-            <p className="mt-3 max-w-3xl text-base leading-7 text-foreground/85">{topic.description}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Topic overview</p>
+              {topic.isMandatory && <Badge variant="secondary">Mandatory</Badge>}
+              {isCompleted && <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"><CheckCircle aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Completed</Badge>}
+            </div>
+            {topic.description && <p className="mt-3 max-w-3xl text-base leading-7 text-foreground/85">{topic.description}</p>}
           </section>
         )}
 
@@ -827,42 +792,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
         </section>
 
         <section
-          className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
-          aria-labelledby="reading-revision-heading"
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary">A simple revision loop</p>
-              <h2 id="reading-revision-heading" className="mt-1 text-lg font-semibold text-foreground">Read, recall, practise</h2>
-              <ol className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-                <li><span className="mr-2 font-semibold text-foreground">1.</span>Study one resource section at a time.</li>
-                <li><span className="mr-2 font-semibold text-foreground">2.</span>Recall key ideas in your topic notes.</li>
-                <li><span className="mr-2 font-semibold text-foreground">3.</span>Take the assessment and review explanations.</li>
-                <li><span className="mr-2 font-semibold text-foreground">4.</span>Revisit missed concepts with flashcards.</li>
-              </ol>
-            </div>
-            <div className="flex shrink-0 flex-col gap-2 sm:pt-5">
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
-            >
-              Review this topic
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => router.push('/study-planner/schedule')}
-            >
-              Plan a reading session
-            </Button>
-            </div>
-          </div>
-        </section>
-
-        <section
           className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-primary/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
           aria-labelledby="topic-assessment-heading"
         >
@@ -881,6 +810,40 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
             <Button type="button" className="min-h-11 w-full shrink-0 sm:w-auto" onClick={() => setShowQuiz(true)}>
               {isCompleted ? 'Review assessment' : 'Start assessment'}
             </Button>
+          </div>
+        </section>
+
+        <section
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
+          aria-labelledby="reading-revision-heading"
+        >
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">A simple revision loop</p>
+              <h2 id="reading-revision-heading" className="mt-1 text-lg font-semibold text-foreground">Read, recall, practise</h2>
+              <ol className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                <li><span className="mr-2 font-semibold text-foreground">1.</span>Study one resource section at a time.</li>
+                <li><span className="mr-2 font-semibold text-foreground">2.</span>Recall key ideas in your topic notes.</li>
+                <li><span className="mr-2 font-semibold text-foreground">3.</span>Take the assessment and review explanations.</li>
+                <li><span className="mr-2 font-semibold text-foreground">4.</span>Revisit missed concepts with flashcards.</li>
+              </ol>
+            </div>
+            <div className="grid shrink-0 gap-2 sm:min-w-48">
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setShowNotes(true)}>
+                <FileText aria-hidden="true" className="mr-2 h-4 w-4" />Open notes
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
+              >
+                <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />Review flashcards
+              </Button>
+              <Button type="button" variant="ghost" className="min-h-11" onClick={() => router.push('/study-planner/schedule')}>
+                Plan a reading session
+              </Button>
+            </div>
           </div>
         </section>
 

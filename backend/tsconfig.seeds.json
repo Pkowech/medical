@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "prisma/seeds/**/*.ts",
+    "scripts/**/*seed*.ts",
+    "scripts/convert_extract_to_seed.ts",
+    "verify-seed.ts",
+    "materials-seed-code.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}
