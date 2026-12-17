@@ -316,6 +316,7 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
     grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
 
     before = _prometheus_counter(metrics_url, "linfa_prediction_total")
+    blended_before = _prometheus_counter(metrics_url, "linfa_prediction_blended_total")
     channel = grpc.insecure_channel(target)
     try:
         stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
@@ -332,6 +333,7 @@ def test_rust_analytics_linfa_artifact_is_used_by_performance_grpc():
         channel.close()
 
     assert _prometheus_counter(metrics_url, "linfa_prediction_total") > before
+    assert _prometheus_counter(metrics_url, "linfa_prediction_blended_total") > blended_before
 
 
 @pytest.mark.integration

@@ -208,7 +208,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   const [isLoading, setIsLoading] = useState(true);
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [showMaterialModal, setShowMaterialModal] = useState(false);
-  const [showQuiz, setShowQuiz] = useState(false);
+  const [showQuiz, setShowQuiz] = useState(searchParams.get('panel') === 'quiz');
   const [showNotes, setShowNotes] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [offlineUserId, setOfflineUserId] = useState<string>();
@@ -653,7 +653,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 )}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
               {isCompleted && (
                 <div className="flex items-center gap-1 text-green-600 dark:text-green-400 px-3 py-1.5 bg-green-50 dark:bg-green-950 rounded-lg">
                   <CheckCircle className="w-4 h-4" />
@@ -673,6 +673,15 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
               >
                 <FileText className="mr-2 h-4 w-4" />
                 Notes
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowQuiz(true)}
+                className="min-h-11 shrink-0"
+              >
+                <Brain aria-hidden="true" className="mr-2 h-4 w-4" />
+                {isCompleted ? 'Review quiz' : 'Start quiz'}
               </Button>
               <Button
                 variant={isBookmarked ? 'default' : 'outline'}
@@ -854,17 +863,6 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              onClick={() => {
-                recordCourseActivity('reading', courseId, topicId);
-                setShowQuiz(true);
-              }}
-              className="shrink-0"
-            >
-              <Brain className="mr-2 h-4 w-4" />
-              {isCompleted ? 'Retake assessment' : 'Start assessment'}
-            </Button>
           </div>
         </section>
 

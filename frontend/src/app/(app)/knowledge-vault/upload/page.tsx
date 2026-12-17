@@ -1,4 +1,4 @@
-import UploadMaterialPage from '@/app/(app)/study-planner/materials/upload/page';
+import UploadMaterialPage from '@/features/materials/components/UploadMaterialPage';
 import { getPageMetadata } from '@/core/metadata/pageMetadata';
 import type { Metadata } from 'next';
 

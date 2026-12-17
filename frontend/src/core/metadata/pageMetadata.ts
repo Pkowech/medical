@@ -243,11 +243,6 @@ export const pageMetadata: RouteMetadata[] = [
     description: 'Practice with questions from this course unit.',
   },
   {
-    path: '/quiz/:unitId',
-    title: 'Quiz Session',
-    description: 'Complete this medical learning quiz.',
-  },
-  {
     path: '/rewards',
     title: 'Rewards',
     description: 'View rewards earned through your learning activity.',
@@ -289,21 +284,6 @@ export const pageMetadata: RouteMetadata[] = [
   },
   {
     path: '/knowledge-vault/:id',
-    title: 'Study Material',
-    description: 'View this study resource and its details.',
-  },
-  {
-    path: '/study-planner/materials',
-    title: 'Study Materials',
-    description: 'Browse and organize your study materials.',
-  },
-  {
-    path: '/study-planner/materials/upload',
-    title: 'Upload Study Material',
-    description: 'Add a study resource to your materials library.',
-  },
-  {
-    path: '/study-planner/materials/:id',
     title: 'Study Material',
     description: 'View this study resource and its details.',
   },

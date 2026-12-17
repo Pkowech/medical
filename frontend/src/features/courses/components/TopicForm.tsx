@@ -429,7 +429,7 @@ export const TopicForm: React.FC<TopicFormProps> = ({
                   your profile and linked to this topic.
                 </p>
                 <a
-                  href="/study-planner/materials/upload"
+                  href="/knowledge-vault/upload"
                   target="_blank"
                   rel="noreferrer"
                   className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"

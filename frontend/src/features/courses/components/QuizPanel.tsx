@@ -910,22 +910,22 @@ export const QuizPanel = ({
           : 'mt-6 rounded-xl border border-border bg-card/80 p-6 shadow-sm backdrop-blur-sm dark:border-border/50 dark:bg-card/50'
       } animate-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none`}
     >
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-bold text-foreground dark:text-foreground">
+      <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2 sm:mb-6 sm:gap-3">
+        <h3 className="min-w-0 flex-1 text-base font-bold text-foreground dark:text-foreground sm:text-lg">
           {scope === 'topic'
             ? 'Topic Mastery Quiz'
             : scope === 'assessment'
               ? (lessonTitle || 'Assessment')
               : 'Unit Quiz'}
         </h3>
-        <span className="text-sm font-medium text-muted-foreground bg-muted dark:bg-secondary px-3 py-1 rounded-full">
+        <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground dark:bg-secondary sm:px-3 sm:text-sm">
           Question {currentQuestionIndex + 1} of {questions.length}
         </span>
         {timeRemainingSeconds !== null && (
           <span
             role="timer"
             aria-live="off"
-            className={`text-sm font-semibold tabular-nums ${
+            className={`shrink-0 text-sm font-semibold tabular-nums ${
               timeRemainingSeconds === 0 ? 'text-red-600' : 'text-muted-foreground'
             }`}
           >
@@ -954,7 +954,7 @@ export const QuizPanel = ({
 
       <div className="space-y-6">
         <div className="p-6 bg-background/50 dark:bg-card/30 border border-border dark:border-border/50 rounded-xl">
-          <h4 className="text-lg font-semibold text-foreground dark:text-foreground mb-6 leading-snug">
+          <h4 className="mb-5 break-words text-base font-semibold leading-snug text-foreground dark:text-foreground sm:mb-6 sm:text-lg">
             {currentQuestion.text}
           </h4>
           <div className="space-y-3">
@@ -978,7 +978,7 @@ export const QuizPanel = ({
                   aria-pressed={isSelected}
                   className={`w-full min-h-14 flex items-center justify-between p-4 rounded-xl border ${borderClass} ${bgClass} transition-all duration-200 text-left group hover:shadow-md active:scale-[0.99] disabled:cursor-default motion-reduce:transition-none`}
                 >
-                  <span className={`text-sm font-medium ${textClass}`}>{option.text}</span>
+                  <span className={`min-w-0 break-words text-left text-sm font-medium ${textClass}`}>{option.text}</span>
                   {isSubmitted && isSelected && <CheckCircle className="w-5 h-5 text-blue-500" />}
                 </button>
               );
@@ -994,14 +994,14 @@ export const QuizPanel = ({
         )}
 
         <div
-          className={`flex gap-4 ${immersive ? 'sticky bottom-0 -mx-4 mt-3 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-4 dark:from-slate-900 dark:via-slate-900/95 sm:-mx-6 sm:px-6' : ''}`}
+          className={`flex gap-2 sm:gap-4 ${immersive ? 'sticky bottom-0 -mx-4 mt-3 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-4 dark:from-slate-900 dark:via-slate-900/95 sm:-mx-6 sm:px-6' : ''}`}
         >
           {currentQuestionIndex > 0 && (
             <button
               type="button"
               onClick={handlePrevious}
               disabled={isSubmitting || timeRemainingSeconds === 0}
-              className="min-h-14 rounded-xl border border-border px-6 py-4 font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-12 shrink-0 rounded-xl border border-border px-3 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-14 sm:px-6 sm:py-4 sm:text-base"
             >
               Previous
             </button>
@@ -1010,7 +1010,7 @@ export const QuizPanel = ({
             type="button"
             onClick={handleNext}
             disabled={(!isSubmitted && !selectedOptions.length) || isSubmitting || timeRemainingSeconds === 0}
-            className="min-h-14 flex-1 bg-slate-900 dark:bg-blue-600 text-white font-bold py-4 rounded-xl hover:opacity-90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 active:scale-[0.99] motion-reduce:transition-none"
+            className="min-h-12 min-w-0 flex-1 rounded-xl bg-slate-900 py-3 font-bold text-white shadow-lg transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99] motion-reduce:transition-none dark:bg-blue-600 sm:min-h-14 sm:py-4"
           >
             {isSubmitting
               ? isSubmitted || currentQuestionIndex === questions.length - 1

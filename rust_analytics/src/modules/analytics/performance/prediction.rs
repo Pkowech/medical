@@ -269,60 +269,67 @@ pub fn load_performance_model(path: &str) -> Result<PerformanceModel, String> {
 /// Load a Linfa artifact and verify its metadata checksum for v4 artifacts.
 /// Earlier versions remain readable while existing deployments are upgraded.
 pub fn load_verified_performance_model(path: &str) -> Result<PerformanceModel, String> {
-    let artifact_path = resolve_active_performance_model_path(Path::new(path))?;
+    load_verified_performance_model_with_version(path).map(|(model, _)| model)
+}
+
+/// Load and verify the selected immutable artifact, returning its manifest
+/// version from the same active-pointer read used to choose the artifact.
+pub fn load_verified_performance_model_with_version(
+    path: &str,
+) -> Result<(PerformanceModel, String), String> {
+    let (artifact_path, active_version) = resolve_active_performance_artifact(Path::new(path))?;
     let artifact_path_str = artifact_path
         .to_str()
         .ok_or_else(|| "Linfa artifact path is not valid UTF-8".to_string())?;
     let model = load_performance_model(artifact_path_str)?;
-    if model.model_version != PERFORMANCE_MODEL_VERSION {
-        return Ok(model);
+    if model.model_version == PERFORMANCE_MODEL_VERSION {
+        let metadata_path = artifact_path.with_extension("metadata.json");
+        let metadata_bytes = std::fs::read(&metadata_path).map_err(|error| {
+            format!(
+                "Missing Linfa v4 metadata sidecar {}: {error}",
+                metadata_path.display()
+            )
+        })?;
+        let metadata: serde_json::Value = serde_json::from_slice(&metadata_bytes)
+            .map_err(|error| format!("Invalid Linfa metadata sidecar: {error}"))?;
+        let expected = metadata
+            .get("artifact_sha256")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "Linfa v4 metadata has no artifact_sha256".to_string())?;
+        let artifact = std::fs::read(&artifact_path)
+            .map_err(|error| format!("Failed to read Linfa artifact: {error}"))?;
+        let actual = format!("{:x}", Sha256::digest(artifact));
+        if expected != actual {
+            return Err("Linfa artifact checksum does not match its metadata".to_string());
+        }
     }
-
-    let metadata_path = artifact_path.with_extension("metadata.json");
-    let metadata_bytes = std::fs::read(&metadata_path).map_err(|error| {
-        format!(
-            "Missing Linfa v4 metadata sidecar {}: {error}",
-            metadata_path.display()
-        )
-    })?;
-    let metadata: serde_json::Value = serde_json::from_slice(&metadata_bytes)
-        .map_err(|error| format!("Invalid Linfa metadata sidecar: {error}"))?;
-    let expected = metadata
-        .get("artifact_sha256")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| "Linfa v4 metadata has no artifact_sha256".to_string())?;
-    let artifact = std::fs::read(&artifact_path)
-        .map_err(|error| format!("Failed to read Linfa artifact: {error}"))?;
-    let actual = format!("{:x}", Sha256::digest(artifact));
-    if expected != actual {
-        return Err("Linfa artifact checksum does not match its metadata".to_string());
-    }
-    Ok(model)
+    let version = active_version.unwrap_or_else(|| model.model_version.clone());
+    Ok((model, version))
 }
 
 /// Return the immutable artifact version selected by the active manifest, or
 /// the model format version for a legacy deployment without a manifest.
 pub fn active_performance_model_version(path: &str) -> Result<String, String> {
     let configured_path = Path::new(path);
-    let manifest_path = configured_path.with_extension("active.json");
-    if manifest_path.is_file() {
-        resolve_active_performance_model_path(configured_path)?;
-        let manifest: ActivePerformanceArtifact = serde_json::from_slice(
-            &std::fs::read(&manifest_path)
-                .map_err(|error| format!("Failed to read Linfa active manifest: {error}"))?,
-        )
-        .map_err(|error| format!("Invalid Linfa active manifest: {error}"))?;
-        return Ok(manifest.version);
-    }
-    load_performance_model(path).map(|model| model.model_version)
+    let (_, active_version) = resolve_active_performance_artifact(configured_path)?;
+    active_version.map_or_else(
+        || load_performance_model(path).map(|model| model.model_version),
+        Ok,
+    )
+}
+
+/// Whether a configured active slot has either a legacy artifact or a
+/// manifest-backed versioned artifact source.
+pub fn performance_model_source_exists(path: &Path) -> bool {
+    path.is_file() || path.with_extension("active.json").is_file()
 }
 
 /// Resolve a single-file active pointer to its immutable artifact version.
 /// Legacy deployments without a pointer continue to use the configured path.
-fn resolve_active_performance_model_path(path: &Path) -> Result<PathBuf, String> {
+fn resolve_active_performance_artifact(path: &Path) -> Result<(PathBuf, Option<String>), String> {
     let manifest_path = path.with_extension("active.json");
     if !manifest_path.is_file() {
-        return Ok(path.to_path_buf());
+        return Ok((path.to_path_buf(), None));
     }
 
     let manifest: ActivePerformanceArtifact = serde_json::from_slice(
@@ -356,7 +363,7 @@ fn resolve_active_performance_model_path(path: &Path) -> Result<PathBuf, String>
             artifact_path.display()
         ));
     }
-    Ok(artifact_path)
+    Ok((artifact_path, Some(manifest.version)))
 }
 
 /// Compatibility helper for callers migrating to explicit train/infer stages.
@@ -395,8 +402,8 @@ mod tests {
         .expect("write active manifest");
 
         assert_eq!(
-            resolve_active_performance_model_path(&active_path).expect("resolve active artifact"),
-            artifact_path
+            resolve_active_performance_artifact(&active_path).expect("resolve active artifact"),
+            (artifact_path, Some("123-seed42-7".to_string()))
         );
         assert_eq!(
             active_performance_model_version(active_path.to_str().expect("path is UTF-8"))
@@ -413,9 +420,27 @@ mod tests {
             .to_string(),
         )
         .expect("write invalid active manifest");
-        assert!(resolve_active_performance_model_path(&active_path)
+        assert!(resolve_active_performance_artifact(&active_path)
             .unwrap_err()
             .contains("outside"));
+        std::fs::remove_dir_all(directory).expect("remove model directory");
+    }
+
+    #[test]
+    fn linfa_model_source_detection_supports_legacy_and_manifest_layouts() {
+        let directory =
+            std::env::temp_dir().join(format!("linfa-model-source-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).expect("create model directory");
+        let active_path = directory.join("performance.json");
+        assert!(!performance_model_source_exists(&active_path));
+
+        std::fs::write(&active_path, b"legacy model").expect("write legacy artifact");
+        assert!(performance_model_source_exists(&active_path));
+        std::fs::remove_file(&active_path).expect("remove legacy artifact");
+
+        std::fs::write(active_path.with_extension("active.json"), b"manifest")
+            .expect("write active manifest");
+        assert!(performance_model_source_exists(&active_path));
         std::fs::remove_dir_all(directory).expect("remove model directory");
     }
 

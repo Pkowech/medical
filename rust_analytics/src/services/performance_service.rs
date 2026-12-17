@@ -742,6 +742,9 @@ impl PerformanceService {
         let mut score = result.score;
         if let Some((linfa_score, weight)) = self.linfa_prediction_for_user(&user_id).await {
             score = (score * (1.0 - weight) + linfa_score * weight).clamp(0.0, 1.0);
+            if weight > 0.0 {
+                crate::observability::metrics::inc_linfa_prediction_blended();
+            }
         }
 
         Ok(Response::new(PredictPerformanceResponse { score }))
@@ -770,7 +773,9 @@ impl PerformanceService {
             crate::observability::metrics::inc_linfa_fallback();
             return None;
         };
-        if !std::path::Path::new(&path).is_file() {
+        if !crate::modules::analytics::performance::prediction::performance_model_source_exists(
+            std::path::Path::new(path),
+        ) {
             crate::observability::metrics::inc_linfa_fallback();
             return None;
         }

@@ -1249,15 +1249,13 @@ fn model_deployment_readiness() -> serde_json::Value {
         let path = crate::config::model_paths::linfa_model_path();
         match path.to_str() {
             Some(path) => {
-                match crate::modules::analytics::performance::prediction::load_verified_performance_model(
+                match crate::modules::analytics::performance::prediction::load_verified_performance_model_with_version(
                     path,
                 ) {
-                    Ok(model) => {
-                        let version = crate::modules::analytics::performance::prediction::active_performance_model_version(path)
-                            .unwrap_or(model.model_version);
+                    Ok((_model, version)) => {
                         ("available", Some(version))
                     }
-                    Err(_) if linfa_artifact_source_exists(std::path::Path::new(path)) => {
+                    Err(_) if crate::modules::analytics::performance::prediction::performance_model_source_exists(std::path::Path::new(path)) => {
                         ("invalid", None)
                     }
                     Err(_) => ("missing", None),
@@ -1286,11 +1284,6 @@ fn model_deployment_readiness() -> serde_json::Value {
             "invalid_active_models": burn_invalid_active_models
         }
     })
-}
-
-#[cfg(feature = "ml")]
-fn linfa_artifact_source_exists(path: &std::path::Path) -> bool {
-    path.is_file() || path.with_extension("active.json").is_file()
 }
 
 #[cfg(feature = "ml")]
@@ -1338,7 +1331,7 @@ fn burn_model_volume_readiness(model_root: &std::path::Path) -> (usize, usize) {
 
 #[cfg(all(test, feature = "ml"))]
 mod model_readiness_tests {
-    use super::{burn_model_volume_readiness, linfa_artifact_source_exists};
+    use super::burn_model_volume_readiness;
     use sha2::{Digest, Sha256};
     use std::fs;
 
@@ -1399,10 +1392,18 @@ mod model_readiness_tests {
         fs::create_dir_all(&model_root).expect("create model root");
         let configured_path = model_root.join("performance.json");
 
-        assert!(!linfa_artifact_source_exists(&configured_path));
+        assert!(
+            !crate::modules::analytics::performance::prediction::performance_model_source_exists(
+                &configured_path
+            )
+        );
         fs::write(configured_path.with_extension("active.json"), "not json")
             .expect("write invalid pointer");
-        assert!(linfa_artifact_source_exists(&configured_path));
+        assert!(
+            crate::modules::analytics::performance::prediction::performance_model_source_exists(
+                &configured_path
+            )
+        );
 
         fs::remove_dir_all(model_root).expect("remove temporary model root");
     }

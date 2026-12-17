@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { useParams } from 'next/navigation';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 import { TopicViewer } from '@/features/courses/components/TopicViewer';

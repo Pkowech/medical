@@ -1,4 +1,4 @@
-import MaterialViewPage from '@/app/(app)/study-planner/materials/[id]/page';
+import MaterialViewPage from '@/features/materials/components/MaterialViewPage';
 import { getPageMetadata } from '@/core/metadata/pageMetadata';
 import type { Metadata } from 'next';
 

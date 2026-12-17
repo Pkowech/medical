@@ -57,6 +57,16 @@ static LINFA_PREDICTION_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     c
 });
 
+static LINFA_PREDICTION_BLENDED_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
+    let c = IntCounter::with_opts(Opts::new(
+        "linfa_prediction_blended_total",
+        "Linfa predictions that contributed to the returned performance score",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(c.clone())).unwrap();
+    c
+});
+
 static LINFA_FAILURE_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     let c = IntCounter::with_opts(Opts::new(
         "linfa_failure_total",
@@ -127,6 +137,10 @@ pub fn inc_linfa_prediction() {
     LINFA_PREDICTION_TOTAL.inc();
 }
 
+pub fn inc_linfa_prediction_blended() {
+    LINFA_PREDICTION_BLENDED_TOTAL.inc();
+}
+
 pub fn inc_linfa_failure() {
     LINFA_FAILURE_TOTAL.inc();
 }
@@ -174,6 +188,7 @@ pub fn gather_metrics() -> String {
     Lazy::force(&BKT_UPDATE_IMPROVEMENT_TOTAL);
     Lazy::force(&ADAPTIVE_QUESTION_SELECTED);
     Lazy::force(&LINFA_PREDICTION_TOTAL);
+    Lazy::force(&LINFA_PREDICTION_BLENDED_TOTAL);
     Lazy::force(&LINFA_FAILURE_TOTAL);
     Lazy::force(&LINFA_FALLBACK_TOTAL);
     Lazy::force(&BURN_PREDICTION_TOTAL);
@@ -198,6 +213,7 @@ mod tests {
         inc_bkt_update(true);
         inc_adaptive_question_selected("anatomy");
         inc_linfa_prediction();
+        inc_linfa_prediction_blended();
         inc_linfa_failure();
         inc_linfa_fallback();
         inc_burn_prediction();
@@ -208,6 +224,7 @@ mod tests {
         assert!(out.contains("bkt_update_total"));
         assert!(out.contains("adaptive_question_selected_total"));
         assert!(out.contains("linfa_prediction_total"));
+        assert!(out.contains("linfa_prediction_blended_total"));
         assert!(out.contains("linfa_fallback_total"));
         assert!(out.contains("burn_prediction_total"));
         assert!(out.contains("polars_batch_users_total"));
@@ -217,6 +234,7 @@ mod tests {
     fn test_first_scrape_exposes_idle_model_series() {
         let out = gather_metrics();
         assert!(out.contains("linfa_prediction_total"));
+        assert!(out.contains("linfa_prediction_blended_total"));
         assert!(out.contains("linfa_failure_total"));
         assert!(out.contains("linfa_fallback_total"));
         assert!(out.contains("burn_prediction_total"));

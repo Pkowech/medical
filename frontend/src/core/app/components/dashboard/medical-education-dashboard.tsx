@@ -400,7 +400,7 @@ const MedicalEducationDashboard = () => {
                   type="button"
                   onClick={() => {
                     if (deadline.type === 'quiz') {
-                      router.push(`/quiz/${deadline.id}`);
+                      router.push(`/quiz/unit/${encodeURIComponent(deadline.id)}`);
                     } else if (deadline.courseId) {
                       router.push(`/courses/${deadline.courseId}`);
                     } else if (deadline.type === 'goal') {
