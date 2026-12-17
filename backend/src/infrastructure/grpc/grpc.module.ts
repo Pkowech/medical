@@ -62,6 +62,25 @@ const createDisabledAnalyticsClient = (): ClientGrpc &
   };
 };
 
+export function validateAnalyticsGrpcTarget(
+  grpcUrl: string,
+  nodeEnvironment: string,
+): void {
+  const grpcHost = grpcUrl
+    .replace(/^(?:https?:\/\/)?/i, '')
+    .split('/')[0]
+    .replace(/:\d+$/, '')
+    .toLowerCase();
+  if (
+    nodeEnvironment === 'production' &&
+    (grpcHost === 'onrender.com' || grpcHost.endsWith('.onrender.com'))
+  ) {
+    throw new Error(
+      'Use the Rust Analytics internal hostname for gRPC in production; public .onrender.com service URLs do not provide private gRPC routing.',
+    );
+  }
+}
+
 const createAnalyticsClient = (
   configService: ConfigService,
 ): ClientGrpc & OnApplicationShutdown => {
@@ -80,6 +99,9 @@ const createAnalyticsClient = (
       'ANALYTICS_GRPC_URL or RUST_ANALYTICS_GRPC_URL must be configured when ENABLE_GRPC=true',
     );
   }
+
+  const nodeEnvironment = configService.get<string>('NODE_ENV', 'development');
+  validateAnalyticsGrpcTarget(grpcUrl, nodeEnvironment);
 
   const apiKey = configService.get<string>('RUST_ANALYTICS_API_KEY');
   if (!apiKey) {

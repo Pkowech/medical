@@ -228,3 +228,4 @@ backend/python_analytics/.pytest_cache/
 seed-data/pdfs/
 backend/seed-data/pdfs/
 rust_analytics/seed-data/pdfs/
+backend/tests/analytics-grpc-target.test.ts
