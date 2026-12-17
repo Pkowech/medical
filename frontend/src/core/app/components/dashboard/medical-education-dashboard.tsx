@@ -403,22 +403,6 @@ const MedicalEducationDashboard = () => {
                     {activeCourse ? 'Continue learning' : firstCourse ? 'Review a course' : 'Explore courses'}
                     <ArrowRight className="h-4 w-4" />
                   </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={handlePracticeQuiz}
-                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card/70 px-3 text-sm font-medium text-foreground transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    >
-                      Practice quiz
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => router.push('/study-planner')}
-                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card/70 px-3 text-sm font-medium text-foreground transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    >
-                      Plan a session
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>
@@ -454,6 +438,35 @@ const MedicalEducationDashboard = () => {
           </div>
         </section>
 
+        <section aria-labelledby="quick-actions-heading" className="rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 id="quick-actions-heading" className="text-base font-semibold text-foreground sm:text-lg">Quick actions</h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">Pick up a study task in one tap.</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+            {[
+              { label: activeCourse ? 'Continue learning' : 'Explore courses', icon: PlayCircle, action: handleContinueLearning, tint: 'text-emerald-600 dark:text-emerald-400', fill: 'bg-emerald-500/10' },
+              { label: 'Practice quiz', icon: ClipboardList, action: handlePracticeQuiz, tint: 'text-blue-600 dark:text-blue-400', fill: 'bg-blue-500/10' },
+              { label: 'Plan a session', icon: Calendar, action: () => router.push('/study-planner'), tint: 'text-violet-600 dark:text-violet-400', fill: 'bg-violet-500/10' },
+              { label: 'View progress', icon: TrendingUp, action: () => router.push('/progress'), tint: 'text-amber-600 dark:text-amber-400', fill: 'bg-amber-500/10' },
+            ].map(({ label, icon: Icon, action, tint, fill }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={action}
+                className="group flex min-h-[5.5rem] min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background/60 px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-20 sm:flex-col sm:items-start sm:justify-center"
+              >
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${fill} ${tint}`}>
+                  <Icon aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <span className="text-sm font-medium leading-snug text-foreground">{label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* Recent learning outcomes */}
         <section aria-labelledby="learning-snapshot" className="space-y-3">
           <div>
@@ -462,7 +475,7 @@ const MedicalEducationDashboard = () => {
             </h2>
             <p className="text-sm text-muted-foreground">A quick look at your recent progress.</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             <StatCard
               icon={GraduationCap}
               title="Courses"

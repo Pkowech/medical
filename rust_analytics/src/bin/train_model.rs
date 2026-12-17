@@ -11,6 +11,8 @@ use std::{
 const FEATURE_COUNT: usize =
     rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES.len();
 const MINIMUM_LOGISTIC_CLASS_SAMPLES: usize = 50;
+const MINIMUM_LOGISTIC_TRAINING_CLASS_SAMPLES: usize = 20;
+const MINIMUM_LOGISTIC_VALIDATION_CLASS_SAMPLES: usize = 10;
 const MINIMUM_LINFA_SAMPLES: usize = 100;
 const MINIMUM_LINFA_GROUPS: usize = 5;
 const SEED: u64 = 42;
@@ -23,6 +25,8 @@ struct ArtifactMetadata {
     #[serde(default)]
     artifact_sha256: String,
     algorithm: String,
+    #[serde(default)]
+    split_strategy: String,
     seed: u64,
     training_samples: usize,
     validation_samples: usize,
@@ -63,27 +67,41 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(true)
         .from_reader(dataset.as_slice());
-    validate_csv_headers(reader.headers()?, "label", &[])?;
+    validate_csv_headers(reader.headers()?, "label", &["observed_at"])?;
     let rows = reader.records().collect::<Result<Vec<_>, _>>()?;
 
     let mut features = Vec::with_capacity(rows.len());
     let mut labels = Vec::with_capacity(rows.len());
+    let mut timestamps = Vec::with_capacity(rows.len());
     for (line, row) in rows.iter().enumerate() {
-        if row.len() != FEATURE_COUNT + 1 {
+        if row.len() != FEATURE_COUNT + 2 {
             return Err(format!(
-                "row {} must contain {FEATURE_COUNT} features and one binary label",
+                "row {} must contain {FEATURE_COUNT} features, one binary label, and observed_at",
                 line + 1
             )
             .into());
         }
         let values = row
             .iter()
+            .take(FEATURE_COUNT)
             .map(str::parse::<f32>)
             .collect::<Result<Vec<_>, _>>()?;
-        let label = values[FEATURE_COUNT];
+        let label = row
+            .get(FEATURE_COUNT)
+            .ok_or("missing binary label")?
+            .parse::<f32>()?;
+        let observed_at = row
+            .get(FEATURE_COUNT + 1)
+            .ok_or("missing observed_at timestamp")?;
+        let timestamp = chrono::DateTime::parse_from_rfc3339(observed_at).map_err(|error| {
+            format!(
+                "row {} has an invalid observed_at timestamp: {error}",
+                line + 1
+            )
+        })?;
         if !label.is_finite()
             || !(label == 0.0 || label == 1.0)
-            || values[..FEATURE_COUNT].iter().any(|v| !v.is_finite())
+            || values.iter().any(|v| !v.is_finite())
         {
             return Err(format!(
                 "row {} contains a non-finite feature or non-binary label",
@@ -91,6 +109,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             )
             .into());
         }
+        if timestamps
+            .last()
+            .is_some_and(|previous| timestamp < *previous)
+        {
+            return Err(format!(
+                "row {} is out of chronological order; sort the CSV by observed_at ascending",
+                line + 1
+            )
+            .into());
+        }
+        timestamps.push(timestamp);
         features.push(values[..FEATURE_COUNT].to_vec());
         labels.push(label);
     }
@@ -102,26 +131,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .into());
     }
 
-    use rand::{seq::SliceRandom, SeedableRng};
-    let mut groups = [Vec::new(), Vec::new()];
-    for (i, label) in labels.iter().enumerate() {
-        groups[*label as usize].push(i);
-    }
-    if groups
+    let class_counts = labels.iter().fold([0usize; 2], |mut counts, label| {
+        counts[*label as usize] += 1;
+        counts
+    });
+    if class_counts
         .iter()
-        .any(|group| group.len() < MINIMUM_LOGISTIC_CLASS_SAMPLES)
+        .any(|count| *count < MINIMUM_LOGISTIC_CLASS_SAMPLES)
     {
-        return Err(format!("At least {MINIMUM_LOGISTIC_CLASS_SAMPLES} examples of each outcome are required for reliable stratified evaluation").into());
+        return Err(format!("At least {MINIMUM_LOGISTIC_CLASS_SAMPLES} examples of each outcome are required for reliable chronological evaluation").into());
     }
-    let mut rng = rand::rngs::StdRng::seed_from_u64(SEED);
-    let mut train = Vec::new();
-    let mut valid = Vec::new();
-    for group in &mut groups {
-        group.shuffle(&mut rng);
-        let n_valid = (group.len() / 5).clamp(1, group.len() - 1);
-        valid.extend_from_slice(&group[..n_valid]);
-        train.extend_from_slice(&group[n_valid..]);
-    }
+    let (train, valid) = chronological_holdout_indices(&labels).map_err(std::io::Error::other)?;
     let (raw_train_x, train_y): (Vec<_>, Vec<_>) = train
         .iter()
         .map(|&i| (features[i].clone(), labels[i]))
@@ -212,6 +232,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         training_data_sha256,
         artifact_sha256,
         algorithm: "logistic_regression_sgd".to_string(),
+        split_strategy: "chronological_80_20_v1".to_string(),
         seed: SEED,
         training_samples: train.len(),
         validation_samples: valid.len(),
@@ -325,6 +346,7 @@ fn validate_burn_candidate_metadata(
     if metadata.model_id != user_id
         || metadata.version != version
         || metadata.algorithm != "logistic_regression_sgd"
+        || metadata.split_strategy != "chronological_80_20_v1"
         || metadata.feature_count != FEATURE_COUNT
         || metadata.feature_names != expected_features
         || metadata.training_samples < MINIMUM_LOGISTIC_CLASS_SAMPLES * 2
@@ -429,6 +451,37 @@ async fn promote_burn_candidate(user_id: &str, version: &str) -> Result<(), Box<
     rust_analytics::config::model_paths::publish_burn_model(&user_id, version, &artifact_path)?;
     println!("Promoted Burn candidate {version} for user {user_id}.");
     Ok(())
+}
+
+fn chronological_holdout_indices(labels: &[f32]) -> Result<(Vec<usize>, Vec<usize>), String> {
+    if labels.len() < MINIMUM_LOGISTIC_CLASS_SAMPLES * 2 {
+        return Err("Chronological evaluation requires at least 100 labeled rows".to_string());
+    }
+    let split = labels.len() * 4 / 5;
+    let training_counts = labels[..split]
+        .iter()
+        .fold([0usize; 2], |mut counts, label| {
+            counts[*label as usize] += 1;
+            counts
+        });
+    let validation_counts = labels[split..]
+        .iter()
+        .fold([0usize; 2], |mut counts, label| {
+            counts[*label as usize] += 1;
+            counts
+        });
+    if training_counts
+        .iter()
+        .any(|count| *count < MINIMUM_LOGISTIC_TRAINING_CLASS_SAMPLES)
+        || validation_counts
+            .iter()
+            .any(|count| *count < MINIMUM_LOGISTIC_VALIDATION_CLASS_SAMPLES)
+    {
+        return Err(format!(
+            "Chronological holdout requires at least {MINIMUM_LOGISTIC_TRAINING_CLASS_SAMPLES} training and {MINIMUM_LOGISTIC_VALIDATION_CLASS_SAMPLES} validation examples of each outcome"
+        ));
+    }
+    Ok(((0..split).collect(), (split..labels.len()).collect()))
 }
 
 fn fit_scaler(rows: &[Vec<f32>]) -> (Vec<f32>, Vec<f32>) {
@@ -949,8 +1002,8 @@ async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        atomic_replace, grouped_holdout_indices, linfa_version_path, stage_burn_artifact_in,
-        validate_csv_headers, MINIMUM_LINFA_GROUPS,
+        atomic_replace, chronological_holdout_indices, grouped_holdout_indices, linfa_version_path,
+        stage_burn_artifact_in, validate_csv_headers, MINIMUM_LINFA_GROUPS,
     };
     use csv::StringRecord;
     use std::fs;
@@ -969,6 +1022,19 @@ mod tests {
             "label",
         ]);
         assert!(validate_csv_headers(&valid, "label", &[]).is_ok());
+        let burn = StringRecord::from(vec![
+            "completed_materials",
+            "average_score",
+            "study_time",
+            "difficulty_preference",
+            "learning_style",
+            "engagement_level",
+            "quiz_performance",
+            "material_interaction",
+            "label",
+            "observed_at",
+        ]);
+        assert!(validate_csv_headers(&burn, "label", &["observed_at"]).is_ok());
 
         let swapped = StringRecord::from(vec![
             "average_score",
@@ -998,6 +1064,20 @@ mod tests {
         ]);
         assert!(validate_csv_headers(&linfa, "target", &["user_id"]).is_ok());
         assert!(validate_csv_headers(&linfa, "target", &[]).is_err());
+    }
+
+    #[test]
+    fn burn_holdout_uses_latest_rows_and_requires_both_classes_in_each_split() {
+        let labels = (0..100).map(|index| (index % 2) as f32).collect::<Vec<_>>();
+        let (training, validation) = chronological_holdout_indices(&labels).unwrap();
+        assert_eq!(training, (0..80).collect::<Vec<_>>());
+        assert_eq!(validation, (80..100).collect::<Vec<_>>());
+
+        let labels_without_recent_positive = vec![1.0; 80]
+            .into_iter()
+            .chain(vec![0.0; 20])
+            .collect::<Vec<_>>();
+        assert!(chronological_holdout_indices(&labels_without_recent_positive).is_err());
     }
 
     #[test]

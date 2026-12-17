@@ -271,10 +271,12 @@ jobs:
           RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID: 00000000-0000-0000-0000-000000000002
           RUST_ANALYTICS_LINFA_TEST_USER_ID: 00000000-0000-0000-0000-000000000003
           RUST_ANALYTICS_METRICS_URL: http://127.0.0.1:18000/metrics
+          RUST_ANALYTICS_REQUIRE_GRPC_TESTS: "1"
         run: |
           mkdir -p "$RUST_ANALYTICS_MODEL_DIR"
           python - <<'PY'
           import csv
+          from datetime import datetime, timedelta, timezone
           import math
           import os
           from pathlib import Path
@@ -288,16 +290,18 @@ jobs:
           burn_path = root / "burn-smoke.csv"
           with burn_path.open("w", newline="") as output:
               writer = csv.writer(output)
-              writer.writerow([*fields, "label"])
-              for label in (0, 1):
-                  for sample in range(100):
-                      offset = sample / 1000
-                      writer.writerow([
-                          label * 10 + offset, label * 50 + offset,
-                          label * 200 + offset, 0.1 + label * 0.8,
-                          0.2 + label * 0.6, label * 0.8,
-                          label * 100 + offset, label * 0.8, label,
-                      ])
+              writer.writerow([*fields, "label", "observed_at"])
+              start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+              for sample in range(200):
+                  label = sample % 2
+                  offset = sample / 1000
+                  writer.writerow([
+                      label * 10 + offset, label * 50 + offset,
+                      label * 200 + offset, 0.1 + label * 0.8,
+                      0.2 + label * 0.6, label * 0.8,
+                      label * 100 + offset, label * 0.8, label,
+                      (start + timedelta(minutes=sample)).isoformat(),
+                  ])
 
           linfa_path = root / "linfa-smoke.csv"
           with linfa_path.open("w", newline="") as output:
@@ -317,7 +321,11 @@ jobs:
           ./rust_analytics/target/debug/train_model "$RUST_ANALYTICS_BURN_TEST_USER_ID" "$RUNNER_TEMP/burn-smoke.csv"
           export DATABASE_URL="$database_url"
           burn_user_dir="$RUST_ANALYTICS_MODEL_DIR/logistic_regression/$RUST_ANALYTICS_BURN_TEST_USER_ID"
-          metadata_path=$(find "$burn_user_dir" -maxdepth 1 -type f -name '*.json' -print -quit)
+          metadata_path=$(find "$burn_user_dir" -maxdepth 1 -type f -name '*.json' ! -name 'active.json' -print -quit)
+          if [ -z "$metadata_path" ]; then
+            echo "No versioned Burn metadata found in $burn_user_dir" >&2
+            exit 1
+          fi
           burn_version=$(basename "$metadata_path" .json)
           ./rust_analytics/target/debug/train_model promote "$RUST_ANALYTICS_BURN_TEST_USER_ID" "$burn_version"
           ./rust_analytics/target/debug/train_model linfa "$RUNNER_TEMP/linfa-smoke.csv" "$LINFA_MODEL_PATH"

@@ -402,3 +402,33 @@ jobs:
             sleep 20
           done
           echo "Rust analytics health check failed" >&2; exit 1
+
+      - name: Rust analytics readiness and metrics check
+        env:
+          RUST_HEALTH_URL: ${{ secrets.RUST_HEALTH_URL }}
+        run: |
+          health_url="${RUST_HEALTH_URL%/}"
+          base_url="${health_url%/health}"
+          ready_url="${base_url}/ready"
+          metrics_url="${base_url}/metrics"
+          ready=""
+          for i in 1 2 3 4 5; do
+            if ready=$(curl --fail --silent --show-error "$ready_url") \
+              && echo "$ready" | jq -e '.status == "ready" and .dependencies.database == "ready"' >/dev/null; then
+              echo "Rust analytics database readiness confirmed"
+              break
+            fi
+            if [ "$i" -eq 5 ]; then
+              echo "Rust analytics readiness check failed: $ready" >&2
+              exit 1
+            fi
+            sleep 20
+          done
+
+          metrics=$(curl --fail --silent --show-error "$metrics_url")
+          for metric in polars_batch_users_total linfa_prediction_total burn_prediction_total; do
+            if ! echo "$metrics" | grep -q "^${metric} "; then
+              echo "Rust analytics metric is missing: $metric" >&2
+              exit 1
+            fi
+          done
