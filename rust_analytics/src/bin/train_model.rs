@@ -86,6 +86,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .take(FEATURE_COUNT)
             .map(str::parse::<f32>)
             .collect::<Result<Vec<_>, _>>()?;
+        let model_features = values
+            .iter()
+            .map(|value| f64::from(*value))
+            .collect::<Vec<_>>();
+        rust_analytics::modules::analytics::core::feature_extraction::validate_model_features(
+            &model_features,
+        )
+        .map_err(|error| format!("row {} has invalid model features: {error}", line + 1))?;
         let label = row
             .get(FEATURE_COUNT)
             .ok_or("missing binary label")?
@@ -611,6 +619,10 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
             .take(FEATURE_COUNT + 1)
             .map(str::parse::<f64>)
             .collect::<Result<Vec<_>, _>>()?;
+        rust_analytics::modules::analytics::core::feature_extraction::validate_model_features(
+            &values[..FEATURE_COUNT],
+        )
+        .map_err(|error| format!("row {} has invalid model features: {error}", index + 1))?;
         let target = values[FEATURE_COUNT];
         if values.iter().any(|value| !value.is_finite()) || !(0.0..=1.0).contains(&target) {
             return Err(format!(
@@ -711,6 +723,7 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         "seed": SEED,
         "training_samples": training_indices.len(),
         "validation_samples": validation_indices.len(),
+        "validation_prediction_transform": "clamp_0_1_v1",
         "validation_mae": model_mae,
         "training_mean_baseline_mae": baseline_mae,
         "feature_count": FEATURE_COUNT,
@@ -1260,14 +1273,14 @@ mod tests {
             let value = sample as f64 / 119.0;
             let user_id = format!("00000000-0000-4000-8000-{:012}", sample % 12);
             let features = [
+                (value * 20.0).floor(),
+                20.0 + 60.0 * value.powi(2),
+                300.0 * value.powi(3),
                 value,
-                value * value,
-                value.sin(),
-                value.cos(),
                 value.sqrt(),
-                value.ln_1p(),
-                value.powi(3),
-                (value / 2.0).exp(),
+                value.powf(0.7),
+                100.0 * value.powf(1.5),
+                (value.exp() - 1.0) / (std::f64::consts::E - 1.0),
             ];
             let mut row = features.iter().map(ToString::to_string).collect::<Vec<_>>();
             row.extend([(0.1 + 0.8 * value).to_string(), user_id]);
@@ -1289,6 +1302,20 @@ mod tests {
             model.model_version,
             rust_analytics::modules::analytics::performance::prediction::PERFORMANCE_MODEL_VERSION
         );
+        let active_manifest: serde_json::Value = serde_json::from_slice(
+            &fs::read(active_path.with_extension("active.json")).expect("read active manifest"),
+        )
+        .expect("parse active manifest");
+        let artifact_path = active_path.parent().expect("artifact parent").join(
+            active_manifest["artifact_path"]
+                .as_str()
+                .expect("manifest artifact path"),
+        );
+        let metadata: serde_json::Value = serde_json::from_slice(
+            &fs::read(artifact_path.with_extension("metadata.json")).expect("read metadata"),
+        )
+        .expect("parse metadata");
+        assert_eq!(metadata["validation_prediction_transform"], "clamp_0_1_v1");
         assert!(!active_path.exists());
 
         fs::remove_dir_all(directory).expect("remove temporary model directory");

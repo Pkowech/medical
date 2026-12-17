@@ -32,6 +32,15 @@ const initialStats: AchievementStats = {
   nextRankProgress: 0,
 };
 
+const unwrapResponse = (value: unknown): unknown => {
+  let payload = value;
+  for (let depth = 0; depth < 3; depth += 1) {
+    if (!payload || typeof payload !== 'object' || !('data' in payload)) break;
+    payload = (payload as { data?: unknown }).data;
+  }
+  return payload;
+};
+
 export function AchievementsPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -46,8 +55,12 @@ export function AchievementsPanel() {
         apiService.get<Achievement[]>('/users/achievements'),
         apiService.get<AchievementStats>('/users/achievement-summary'),
       ]);
-      setAchievements(Array.isArray(achievementsResponse.data) ? achievementsResponse.data : []);
-      setStats(statsResponse.data ?? initialStats);
+      const achievementPayload = unwrapResponse(achievementsResponse.data);
+      const statsPayload = unwrapResponse(statsResponse.data);
+      setAchievements(Array.isArray(achievementPayload) ? achievementPayload as Achievement[] : []);
+      setStats(statsPayload && typeof statsPayload === 'object'
+        ? { ...initialStats, ...(statsPayload as Partial<AchievementStats>) }
+        : initialStats);
     } catch {
       setError(true);
     } finally {
@@ -99,6 +112,30 @@ export function AchievementsPanel() {
     { label: 'Milestones', value: `${stats.totalEarned}/${stats.totalPossible}`, icon: Target },
     { label: 'Next rank', value: `${Math.round(stats.nextRankProgress)}%`, icon: Clock },
   ];
+
+  const trackingUnavailable = achievements.length === 0
+    && stats.totalEarned === 0
+    && stats.totalPossible === 10
+    && stats.points === 0
+    && stats.rank === 'Beginner'
+    && stats.nextRankProgress === 0;
+
+  if (trackingUnavailable) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
+          <Trophy aria-hidden="true" className="h-10 w-10 text-muted-foreground" />
+          <div>
+            <h3 className="font-semibold text-foreground">Achievement tracking isn’t available yet</h3>
+            <p className="mt-1 max-w-lg text-sm text-muted-foreground">Your learning activity is available in Progress. Achievement points and milestones will appear here once tracking is enabled.</p>
+          </div>
+          <Button asChild className="min-h-11">
+            <Link href="/progress">View learning progress</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <section aria-label="Achievement progress" className="space-y-4 sm:space-y-5">

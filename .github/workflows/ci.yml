@@ -305,7 +305,7 @@ jobs:
                       label * 10 + offset, label * 50 + offset,
                       label * 200 + offset, 0.1 + label * 0.8,
                       0.2 + label * 0.6, label * 0.8,
-                      label * 100 + offset, label * 0.8, label,
+                      label * 100, label * 0.8, label,
                       (start + timedelta(minutes=sample)).isoformat(),
                   ])
 
@@ -317,9 +317,10 @@ jobs:
                   value = sample / 119
                   user_id = f"00000000-0000-4000-8000-{sample % 12:012d}"
                   writer.writerow([
-                      value, value * value, math.sin(value), math.cos(value),
-                      math.sqrt(value), math.log1p(value), value ** 3,
-                      math.exp(value / 2), 0.1 + 0.8 * value, user_id,
+                      int(value * 20), 20 + 60 * value ** 2, 300 * value ** 3,
+                      value, math.sqrt(value), value ** 0.7,
+                      100 * value ** 1.5, math.expm1(value) / math.expm1(1),
+                      0.1 + 0.8 * value, user_id,
                   ])
           PY
           database_url="$DATABASE_URL"
@@ -355,6 +356,7 @@ jobs:
           linfa_digest = hashlib.sha256(linfa_artifact_path.read_bytes()).hexdigest()
           assert linfa_artifact["model_version"] == "linfa-linear-v4"
           assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
+          assert linfa_metadata["validation_prediction_transform"] == "clamp_0_1_v1"
           assert linfa_metadata["validation_learner_count"] >= 1
           assert linfa_metadata["artifact_sha256"] == linfa_digest
           metadata_path = next(
@@ -409,7 +411,7 @@ jobs:
           readiness=$(curl --fail --silent http://127.0.0.1:18000/ready)
           echo "$readiness" | jq -e '.models.linfa.artifact_status == "available" and (.models.linfa.active_version | type == "string" and length > 0) and .models.burn.volume_active_models == 2 and .models.burn.invalid_active_models == 0' >/dev/null
           python -m pytest backend/tests/test_analytics_service_checks.py -q \
-            -k 'grpc_health_reports_ready or grpc_requires_api_key or grpc_metrics_refresh or polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_corrupt_sidecar_rejects_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc or linfa_corrupt_sidecar_falls_back or cannot_update_authoritative_quiz_attempts or legacy_business_http_routes_are_disabled_by_default'
+            -k 'grpc_health_reports_ready or grpc_requires_api_key or grpc_metrics_refresh or polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_rejects_out_of_range_features or burn_corrupt_sidecar_rejects_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc or linfa_corrupt_sidecar_falls_back or cannot_update_authoritative_quiz_attempts or legacy_business_http_routes_are_disabled_by_default'
 
   docker-build-check:
     name: Docker build smoke check (no push)

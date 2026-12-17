@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { usePageHeader } from '@/core/providers/HeaderContext';
 import {
   BookOpen,
@@ -93,10 +94,7 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
   const weeks = path.estimatedDurationWeeks ?? 0;
 
   return (
-    <div
-      onClick={() => onNavigate(path.id)}
-      className="group relative flex flex-col bg-card text-card-foreground border border-border rounded-2xl overflow-hidden cursor-pointer hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/5 transition-all duration-300 h-full"
-    >
+    <article className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground transition-all duration-300 hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/5">
       {/* ── Header strip ── */}
       <div className="relative h-32 bg-slate-900 dark:bg-background p-5 flex flex-col justify-between overflow-hidden shrink-0">
         {/* subtle grid texture */}
@@ -128,7 +126,9 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
         </div>
 
         <div className="relative">
-          <h3 className="text-base font-bold text-white leading-snug line-clamp-2 group-hover:text-indigo-200 transition-colors">{path.title}</h3>
+          <h3 className="line-clamp-2 text-base font-bold leading-snug text-white transition-colors group-hover:text-indigo-200">
+            <Link href={`/learning-paths/${encodeURIComponent(path.id)}`} className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{path.title}</Link>
+          </h3>
           <div className="flex items-center gap-3 mt-2 text-[10px] font-semibold text-white/50 uppercase tracking-widest">
             <span className="flex items-center gap-1">
               <Users className="w-3 h-3" />
@@ -182,7 +182,7 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
         <div className="mt-auto pt-1 space-y-2">
           {!isEnrolled ? (
             <button
-              onClick={e => { e.stopPropagation(); onEnroll(path.id); }}
+              onClick={() => onEnroll(path.id)}
               className="min-h-11 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all hover:bg-indigo-700 active:scale-[0.98]"
             >
               Enroll in Path
@@ -191,20 +191,20 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
             <>
               <div className="flex gap-2">
                 <button
-                  onClick={e => { e.stopPropagation(); onNavigate(path.id); }}
+                  onClick={() => onNavigate(path.id)}
                   className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                 >
                   <BookOpen className="w-3.5 h-3.5" /> Courses
                 </button>
                 <button
-                  onClick={e => { e.stopPropagation(); onSchedule(); }}
+                  onClick={onSchedule}
                   className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                 >
                   <Calendar className="w-3.5 h-3.5" /> Schedule
                 </button>
               </div>
               <button
-                onClick={e => { e.stopPropagation(); onNavigate(path.id); }}
+                onClick={() => onNavigate(path.id)}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all hover:bg-indigo-700 active:scale-[0.98]"
               >
                 <Zap className="w-4 h-4" /> Resume Learning
@@ -213,7 +213,7 @@ const PathCard: React.FC<PathCardProps> = ({ path, isEnrolled, progress, onEnrol
           )}
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 
@@ -453,9 +453,7 @@ export const LearningPathInterface: React.FC = () => {
 
   const enrollInPath = async (pathId: string) => {
     try {
-      await api.post(`/learning-paths/${pathId}/enroll`, {
-        preferences: { daily_study_goal_minutes: 60, reminder_settings: { enabled: true, frequency: 'daily', time: '09:00' } },
-      });
+      await learningPathService.enroll(pathId);
       toast.success('Successfully enrolled in learning path');
       await fetchUserProgress();
       router.push(`/learning-paths/${pathId}`);

@@ -243,6 +243,32 @@ def test_rust_analytics_burn_rpc_runs_registered_artifact():
 
 @pytest.mark.integration
 @pytest.mark.grpc
+def test_rust_analytics_burn_rejects_out_of_range_features():
+    """Burn RPC must reject values outside the model feature schema."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_BURN_TEST_USER_ID")
+    grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        with pytest.raises(grpc.RpcError) as error:
+            stub.PredictBurnModel(
+                analytics_pb2.PredictBurnRequest(
+                    user_id=user_id,
+                    features=[0.0, 100.1, 0.0, 0.5, 0.5, 0.5, 75.0, 0.5],
+                ),
+                metadata=(("x-api-key", api_key),),
+                timeout=30,
+            )
+        assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+    finally:
+        channel.close()
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
 def test_rust_analytics_burn_corrupt_sidecar_rejects_artifact():
     """Burn must refuse a modified artifact and expose the inference failure."""
     target = _rust_grpc_target()

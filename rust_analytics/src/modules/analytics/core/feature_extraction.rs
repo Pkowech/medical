@@ -13,6 +13,39 @@ pub const MODEL_FEATURE_NAMES: [&str; 8] = [
     "material_interaction",
 ];
 
+/// Enforce the units and ranges shared by Linfa training data and live feature
+/// extraction. This prevents valid-looking but differently scaled CSV values
+/// from being promoted into the serving path.
+pub fn validate_model_features(features: &[f64]) -> Result<(), String> {
+    if features.len() != MODEL_FEATURE_NAMES.len() {
+        return Err(format!(
+            "Expected {} model features, got {}",
+            MODEL_FEATURE_NAMES.len(),
+            features.len()
+        ));
+    }
+    if features.iter().any(|value| !value.is_finite()) {
+        return Err("Model features must be finite".to_string());
+    }
+    if features[0] < 0.0 || features[2] < 0.0 {
+        return Err("completed_materials and study_time must be non-negative".to_string());
+    }
+    if !(0.0..=100.0).contains(&features[1]) || !(0.0..=100.0).contains(&features[6]) {
+        return Err(
+            "average_score and quiz_performance must use percentage units [0, 100]".to_string(),
+        );
+    }
+    if [features[3], features[4], features[5], features[7]]
+        .iter()
+        .any(|value| !(0.0..=1.0).contains(value))
+    {
+        return Err(
+            "difficulty_preference, learning_style, engagement_level, and material_interaction must be in [0, 1]".to_string(),
+        );
+    }
+    Ok(())
+}
+
 #[derive(Debug, sqlx::FromRow, Serialize, Deserialize)]
 pub struct LearningHistoryItem {
     pub material_id: String,
@@ -31,6 +64,7 @@ pub struct UserFeatures {
     pub completed_materials: i64,
     pub average_score: f64,
     pub study_time: i64,
+    pub recent_quiz_performance: f64,
     pub preferred_categories: Vec<String>,
     pub difficulty_preference: f64,
     pub learning_style: f64,
@@ -40,7 +74,7 @@ pub struct UserFeatures {
 }
 
 impl UserFeatures {
-    /// Canonical order shared by offline training, persisted artifacts, and inference.
+    /// Legacy order retained for Burn and Linfa v1-v4 artifacts.
     pub fn model_features(&self) -> [f64; 8] {
         [
             self.completed_materials as f64,
@@ -52,6 +86,14 @@ impl UserFeatures {
             self.quiz_performance,
             self.material_interaction,
         ]
+    }
+
+    /// Linfa v5 replaces the duplicate all-time score input with the mean of
+    /// the five most recent completed quizzes.
+    pub fn linfa_model_features(&self) -> [f64; 8] {
+        let mut features = self.model_features();
+        features[6] = self.recent_quiz_performance;
+        features
     }
 }
 
@@ -65,7 +107,7 @@ fn preference_value(preferences: &Option<serde_json::Value>, key: &str) -> f64 {
         .as_ref()
         .and_then(|value| value.get(key))
         .and_then(serde_json::Value::as_f64)
-        .filter(|value| value.is_finite())
+        .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
         .unwrap_or(0.5)
 }
 
@@ -94,6 +136,20 @@ pub async fn extract_user_features(
         "SELECT COALESCE(AVG(percentage), 0)::double precision
          FROM quiz_attempts
          WHERE user_id = $1 AND completed_at IS NOT NULL",
+    )
+    .bind(&user_id)
+    .fetch_one(pool)
+    .await?;
+
+    let recent_quiz_performance: f64 = sqlx::query_scalar(
+        "SELECT COALESCE(AVG(recent.percentage), 0)::double precision
+         FROM (
+             SELECT percentage
+             FROM quiz_attempts
+             WHERE user_id = $1 AND completed_at IS NOT NULL
+             ORDER BY completed_at DESC, id DESC
+             LIMIT 5
+         ) AS recent",
     )
     .bind(&user_id)
     .fetch_one(pool)
@@ -137,7 +193,7 @@ pub async fn extract_user_features(
 
     let material_interaction: f64 = sqlx::query_scalar(
         "SELECT COALESCE(
-             AVG(LEAST(1.0, view_count * 0.2 + download_count * 0.8)),
+             AVG(GREATEST(0.0, LEAST(1.0, view_count * 0.2 + download_count * 0.8))),
              0
          )::double precision
          FROM material_events
@@ -152,18 +208,27 @@ pub async fn extract_user_features(
         completed_materials,
         average_score,
         study_time,
+        recent_quiz_performance,
         preferred_categories,
         difficulty_preference: preference_value(&user.preferences, "difficultyPreference"),
         learning_style: preference_value(&user.preferences, "learningStyle"),
         engagement_level,
-        quiz_performance: average_score,
+        quiz_performance: recent_quiz_performance,
         material_interaction,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::preference_value;
+    use super::{preference_value, validate_model_features};
+
+    #[test]
+    fn model_feature_validation_enforces_units_and_ranges() {
+        assert!(validate_model_features(&[0.0, 100.0, 0.0, 0.0, 0.5, 1.0, 99.0, 0.4]).is_ok());
+        assert!(validate_model_features(&[0.0, 100.1, 0.0, 0.0, 0.5, 1.0, 99.0, 0.4]).is_err());
+        assert!(validate_model_features(&[0.0, 100.0, 0.0, 0.0, 0.5, 1.01, 99.0, 0.4]).is_err());
+        assert!(validate_model_features(&[0.0, 100.0, 0.0, 0.0, 0.5, 1.0, 99.0]).is_err());
+    }
 
     #[test]
     fn preference_value_uses_stored_numeric_preference() {
@@ -175,5 +240,11 @@ mod tests {
     #[test]
     fn preference_value_uses_neutral_prior_when_unset() {
         assert_eq!(preference_value(&None, "difficultyPreference"), 0.5);
+    }
+
+    #[test]
+    fn preference_value_uses_neutral_prior_for_out_of_range_value() {
+        let preferences = Some(serde_json::json!({"difficultyPreference": 1.5}));
+        assert_eq!(preference_value(&preferences, "difficultyPreference"), 0.5);
     }
 }

@@ -10,7 +10,7 @@ import { usePermissions } from '@/features/auth/hooks/usePermissions';
 import { courseService } from '@/features/courses/services/courseService';
 import { materialService } from '@/features/courses/services/materialService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
-import { BookOpen, CheckCircle2, ChevronRight, ClipboardList, FileText, Layers3 } from 'lucide-react';
+import { AlertCircle, BookOpen, CheckCircle2, ChevronRight, ClipboardList, FileText, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 
 export default function InstructorDashboardPage() {
@@ -19,8 +19,10 @@ export default function InstructorDashboardPage() {
   const { allRoles } = usePermissions();
   const canManageCourses = allRoles.includes(Role.instructor) || allRoles.includes(Role.admin);
   const [courseStats, setCourseStats] = useState({ total: 0, published: 0, draft: 0 });
-  const [materialStats, setMaterialStats] = useState({ total: 0, reviewed: 0, pending: 0 });
+  const [materialCount, setMaterialCount] = useState(0);
   const [loadingOverview, setLoadingOverview] = useState(true);
+  const [overviewError, setOverviewError] = useState(false);
+  const [overviewAttempt, setOverviewAttempt] = useState(0);
 
   useEffect(() => {
     if (isLoading) return;
@@ -39,32 +41,29 @@ export default function InstructorDashboardPage() {
     const loadOverview = async () => {
       try {
         setLoadingOverview(true);
-        const courses = await courseService.getCourses({ page: 1, limit: 50, instructorId: user.id });
+        setOverviewError(false);
+        const [courses, publishedCourses, draftCourses] = await Promise.all([
+          courseService.getCourses({ page: 1, limit: 1, instructorId: user.id }),
+          courseService.getCourses({ page: 1, limit: 1, instructorId: user.id, status: 'published' }),
+          courseService.getCourses({ page: 1, limit: 1, instructorId: user.id, status: 'draft' }),
+        ]);
         const materials = await materialService.getMaterialsPaginated({
           page: 1,
-          limit: 50,
-          scope: 'all',
+          limit: 1,
+          scope: 'owned',
         });
 
         if (cancelled) return;
 
-        const published = courses.items.filter(course => course.status === 'published').length;
-        const draft = courses.items.filter(course => course.status !== 'published').length;
-        const reviewed = materials.items.filter(material => material.courseId || material.userId).length;
-        const pending = Math.max(0, materials.items.length - reviewed);
-
         setCourseStats({
           total: courses.total ?? courses.items.length,
-          published,
-          draft,
+          published: publishedCourses.total ?? publishedCourses.items.length,
+          draft: draftCourses.total ?? draftCourses.items.length,
         });
-        setMaterialStats({
-          total: materials.total ?? materials.items.length,
-          reviewed,
-          pending,
-        });
+        setMaterialCount(materials.total ?? materials.items.length);
       } catch (error) {
         console.error('Failed to load instructor overview data', error);
+        if (!cancelled) setOverviewError(true);
       } finally {
         if (!cancelled) setLoadingOverview(false);
       }
@@ -75,12 +74,12 @@ export default function InstructorDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [canManageCourses, user?.id]);
+  }, [canManageCourses, overviewAttempt, user?.id]);
 
   const overviewCards = useMemo(() => [
     {
       title: 'Courses',
-      value: loadingOverview ? '—' : String(courseStats.total),
+      value: loadingOverview || overviewError ? '—' : String(courseStats.total),
       description: 'Active course catalog',
       icon: BookOpen,
       tone: 'text-blue-600',
@@ -88,7 +87,7 @@ export default function InstructorDashboardPage() {
     },
     {
       title: 'Published',
-      value: loadingOverview ? '—' : String(courseStats.published),
+      value: loadingOverview || overviewError ? '—' : String(courseStats.published),
       description: 'Ready for learners',
       icon: CheckCircle2,
       tone: 'text-emerald-600',
@@ -96,7 +95,7 @@ export default function InstructorDashboardPage() {
     },
     {
       title: 'Question bank',
-      value: loadingOverview ? '—' : 'Live',
+      value: 'Open',
       description: 'Author and review assessments',
       icon: ClipboardList,
       tone: 'text-indigo-600',
@@ -104,21 +103,21 @@ export default function InstructorDashboardPage() {
     },
     {
       title: 'Resources',
-      value: loadingOverview ? '—' : String(materialStats.total),
+      value: loadingOverview || overviewError ? '—' : String(materialCount),
       description: 'Uploaded and linked materials',
       icon: FileText,
       tone: 'text-violet-600',
       href: '/instructor/materials',
     },
     {
-      title: 'Pending review',
-      value: loadingOverview ? '—' : String(Math.max(0, materialStats.pending)),
-      description: 'Awaiting moderation',
-      icon: Layers3,
+      title: 'Draft courses',
+      value: loadingOverview || overviewError ? '—' : String(courseStats.draft),
+      description: 'Not yet published',
+      icon: FileText,
       tone: 'text-amber-600',
-      href: '/moderator',
+      href: '/instructor/content',
     },
-  ], [courseStats, loadingOverview, materialStats]);
+  ], [courseStats, loadingOverview, materialCount, overviewError]);
 
   if (isLoading || !isAuthenticated || !canManageCourses || !user?.id) {
     return <LoadingSpinner fullScreen />;
@@ -170,8 +169,16 @@ export default function InstructorDashboardPage() {
       <section aria-labelledby="instructor-overview" className="space-y-3">
         <div>
           <h2 id="instructor-overview" className="text-lg font-semibold text-foreground">Teaching overview</h2>
-          <p className="text-sm text-muted-foreground">A quick look at your courses, resources, and review queue.</p>
+          <p className="text-sm text-muted-foreground">A quick look at your published courses, drafts, and teaching resources.</p>
         </div>
+        {overviewError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            <span className="flex items-center gap-2"><AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />Overview data could not be loaded. Metrics are hidden until the request succeeds.</span>
+            <button type="button" onClick={() => setOverviewAttempt(value => value + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-current/20 px-3 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40">
+              <RotateCw aria-hidden="true" className="h-4 w-4" />Retry
+            </button>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           {overviewCards.map(({ title, value, description, icon: Icon, tone, href }) => (
             <Link key={title} href={href} className="block">

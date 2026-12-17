@@ -804,8 +804,16 @@ impl PerformanceService {
                     return None;
                 }
             };
-        let values = features.model_features().to_vec();
-        let input = match ndarray::Array2::from_shape_vec((1, values.len()), values) {
+        let values = features.model_features();
+        if let Err(error) =
+            crate::modules::analytics::core::feature_extraction::validate_model_features(&values)
+        {
+            tracing::warn!(%error, "Linfa features violated the training schema; using BKT/history prediction");
+            crate::observability::metrics::inc_linfa_failure();
+            crate::observability::metrics::inc_linfa_fallback();
+            return None;
+        }
+        let input = match ndarray::Array2::from_shape_vec((1, values.len()), values.to_vec()) {
             Ok(input) => input,
             Err(error) => {
                 tracing::warn!(%error, "Could not shape Linfa features");
@@ -944,6 +952,14 @@ impl PerformanceService {
                 "Model features must be finite and representable as f32",
             ));
         }
+        let model_features = features_f32
+            .iter()
+            .map(|value| f64::from(*value))
+            .collect::<Vec<_>>();
+        crate::modules::analytics::core::feature_extraction::validate_model_features(
+            &model_features,
+        )
+        .map_err(Status::invalid_argument)?;
         let (score, version) =
             crate::domain::services::burn_model_service::predict_with_saved_model(
                 &r.user_id,
