@@ -60,51 +60,6 @@ fn build_linfa_feature_vector_response(
     }
 }
 
-#[cfg(test)]
-mod feature_vector_contract_tests {
-    use super::build_linfa_feature_vector_response;
-    use crate::modules::analytics::core::feature_extraction::UserFeatures;
-
-    #[test]
-    fn feature_vector_rpc_uses_and_identifies_the_linfa_v5_contract() {
-        use prost::Message;
-
-        let features = UserFeatures {
-            completed_materials: 3,
-            average_score: 72.0,
-            study_time: 180,
-            recent_quiz_performance: 84.0,
-            preferred_categories: Vec::new(),
-            difficulty_preference: 0.5,
-            learning_style: 0.6,
-            engagement_level: 0.4,
-            quiz_performance: 72.0,
-            material_interaction: 0.3,
-        };
-
-        let response = build_linfa_feature_vector_response("learner".to_string(), &features);
-
-        assert_eq!(
-            response.feature_schema_version,
-            "linfa_performance_features_v5"
-        );
-        assert_eq!(response.features[1], 72.0);
-        assert_eq!(response.features[6], 84.0);
-        assert_eq!(response.feature_map["quiz_performance"], 84.0);
-        assert_eq!(response.feature_map["recent_quiz_performance"], 84.0);
-
-        let decoded = crate::analytics_proto::GetUserFeatureVectorResponse::decode(
-            response.encode_to_vec().as_slice(),
-        )
-        .expect("feature vector protobuf should round-trip");
-        assert_eq!(
-            decoded.feature_schema_version,
-            response.feature_schema_version
-        );
-        assert_eq!(decoded.features[6], 84.0);
-    }
-}
-
 pub struct LearningService {
     pool: Pool<Postgres>,
 }
@@ -1142,5 +1097,50 @@ impl LearningService {
                 }),
             },
         ))
+    }
+}
+
+#[cfg(test)]
+mod feature_vector_contract_tests {
+    use super::build_linfa_feature_vector_response;
+    use crate::modules::analytics::core::feature_extraction::UserFeatures;
+
+    #[test]
+    fn feature_vector_rpc_uses_and_identifies_the_linfa_v5_contract() {
+        use prost::Message;
+
+        let features = UserFeatures {
+            completed_materials: 3,
+            average_score: 72.0,
+            study_time: 180,
+            recent_quiz_performance: 84.0,
+            preferred_categories: Vec::new(),
+            difficulty_preference: 0.5,
+            learning_style: 0.6,
+            engagement_level: 0.4,
+            quiz_performance: 72.0,
+            material_interaction: 0.3,
+        };
+
+        let response = build_linfa_feature_vector_response("learner".to_string(), &features);
+
+        assert_eq!(
+            response.feature_schema_version,
+            "linfa_performance_features_v5"
+        );
+        assert_eq!(response.features[1], 72.0);
+        assert_eq!(response.features[6], 84.0);
+        assert_eq!(response.feature_map["quiz_performance"], 84.0);
+        assert_eq!(response.feature_map["recent_quiz_performance"], 84.0);
+
+        let decoded = crate::analytics_proto::GetUserFeatureVectorResponse::decode(
+            response.encode_to_vec().as_slice(),
+        )
+        .expect("feature vector protobuf should round-trip");
+        assert_eq!(
+            decoded.feature_schema_version,
+            response.feature_schema_version
+        );
+        assert_eq!(decoded.features[6], 84.0);
     }
 }

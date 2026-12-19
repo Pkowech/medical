@@ -378,7 +378,7 @@ export const authOptions: NextAuthOptions = {
 
         const timeoutValue = process.env.AUTH_BACKEND_TIMEOUT_MS;
         const timeoutMs =
-          timeoutValue === undefined ? 8000 : Number(timeoutValue);
+          timeoutValue === undefined ? 30000 : Number(timeoutValue);
         if (
           !Number.isInteger(timeoutMs) ||
           timeoutMs < 1000 ||
@@ -540,7 +540,11 @@ export const authOptions: NextAuthOptions = {
           clearTimeout(timeout);
           if (isAbortError(err)) {
             console.error('Authorize error: request to backend timed out after', timeoutMs, 'ms');
-            throw new Error(AUTH_ERROR_MESSAGES[AuthErrorCode.REQUEST_TIMEOUT]);
+            throw new AuthError(
+              AUTH_ERROR_MESSAGES[AuthErrorCode.REQUEST_TIMEOUT],
+              AuthErrorCode.REQUEST_TIMEOUT,
+              408,
+            );
           } else {
             console.error('Authorize error calling backend:', err);
           }
@@ -548,7 +552,11 @@ export const authOptions: NextAuthOptions = {
             throw err;
           }
           if (err instanceof TypeError) {
-            throw new Error(AUTH_ERROR_MESSAGES[AuthErrorCode.SERVICE_UNAVAILABLE]);
+            throw new AuthError(
+              AUTH_ERROR_MESSAGES[AuthErrorCode.SERVICE_UNAVAILABLE],
+              AuthErrorCode.SERVICE_UNAVAILABLE,
+              503,
+            );
           }
           throw new Error(
             err instanceof Error

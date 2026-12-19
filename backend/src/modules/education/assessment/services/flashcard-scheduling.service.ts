@@ -60,7 +60,15 @@ export class FlashcardSchedulingService {
       flashcard: {
         question: {
           is: {
-            AND: questionScope,
+            AND: [
+              ...questionScope,
+              { isActive: true },
+              {
+                questionModerationCase: {
+                  is: null,
+                },
+              },
+            ],
           },
         },
       },
@@ -86,6 +94,19 @@ export class FlashcardSchedulingService {
     const cards = await this.prisma.userFlashcardProgress.findMany({
       where: {
         userId,
+        flashcard: {
+          OR: [
+            { questionId: null },
+            {
+              question: {
+                is: {
+                  isActive: true,
+                  questionModerationCase: { is: null },
+                },
+              },
+            },
+          ],
+        },
         ...this.getProgressScopeWhere(filters),
       },
       select: {
@@ -134,6 +155,19 @@ export class FlashcardSchedulingService {
     return this.prisma.userFlashcardProgress.findMany({
       where: {
         userId,
+        flashcard: {
+          OR: [
+            { questionId: null },
+            {
+              question: {
+                is: {
+                  isActive: true,
+                  questionModerationCase: { is: null },
+                },
+              },
+            },
+          ],
+        },
         nextReview: { lte: new Date() },
         ...this.getProgressScopeWhere(filters),
       },

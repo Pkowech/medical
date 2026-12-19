@@ -1,6 +1,7 @@
 import { FormField } from './FormField';
 import React, { useState } from 'react';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { getAuthErrorDetails } from '@/features/auth/services/authErrors';
 
 export const LoginForm: React.FC = () => {
   const { login } = useAuth();
@@ -18,11 +19,10 @@ export const LoginForm: React.FC = () => {
       const result = await login(email, password);
 
       if (result?.error) {
-        setError(result.error);
+        setError(getAuthErrorDetails(result.error).message);
       }
     } catch (err: unknown) {
-      const message = err && typeof err === 'object' && 'message' in err ? String(err.message) : 'Login failed';
-      setError(message);
+      setError(getAuthErrorDetails(err, 'Sign-in could not be confirmed. Please retry.').message);
     } finally {
       setLoading(false);
     }

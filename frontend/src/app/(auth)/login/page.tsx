@@ -237,6 +237,7 @@ function LoginContent() {
             AuthErrorCode.SERVICE_UNAVAILABLE,
             AuthErrorCode.NETWORK_ERROR,
             AuthErrorCode.REQUEST_TIMEOUT,
+            AuthErrorCode.SIGN_IN_UNCONFIRMED,
           ].includes(authError.code)
         );
         setShowResendVerification(authError.code === 'EMAIL_NOT_VERIFIED');
@@ -256,6 +257,7 @@ function LoginContent() {
           AuthErrorCode.SERVICE_UNAVAILABLE,
           AuthErrorCode.NETWORK_ERROR,
           AuthErrorCode.REQUEST_TIMEOUT,
+          AuthErrorCode.SIGN_IN_UNCONFIRMED,
         ].includes(authError.code)
       );
       setShowResendVerification(authError.code === 'EMAIL_NOT_VERIFIED');

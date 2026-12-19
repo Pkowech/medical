@@ -31,6 +31,14 @@ export class QuestionBankService {
     return `questions:${JSON.stringify(filters)}`;
   }
 
+  private async getBlockedQuestionIds(): Promise<string[]> {
+    const cases = await this.prisma.questionModerationCase.findMany({
+      where: { status: { in: ['open', 'in_review'] } },
+      select: { questionId: true },
+    });
+    return cases.map(item => item.questionId);
+  }
+
   @ApiOperation({ summary: 'Create a new question' })
   // Prisma model types are type-only; use runtime-safe Object for Swagger decorators
   @ApiResponse({
@@ -43,6 +51,7 @@ export class QuestionBankService {
     createdBy: string,
   ): Promise<Question> {
     await this.validateCourseAndUnit(dto.courseId, dto.unitId);
+    await this.validateTopics(dto.topicIds ?? [], dto.unitId, dto.courseId);
     this.validateQuestionOptions(dto.type, dto.options);
 
     const question = await this.prisma.$transaction(async (tx) => {
@@ -64,6 +73,11 @@ export class QuestionBankService {
           usageCount: 0,
           averageScore: 0,
           createdBy,
+          sourceType: dto.sourceType,
+          sourceLabel: dto.sourceLabel,
+          sourceMaterialId: dto.sourceMaterialId,
+          sourcePage: dto.sourcePage,
+          originalQuestionNumber: dto.originalQuestionNumber,
         },
       });
 
@@ -77,6 +91,33 @@ export class QuestionBankService {
           })),
         });
       }
+
+      await tx.questionVersion.create({
+        data: {
+          questionId: question.id,
+          version: 1,
+          text: question.text,
+          type: question.type,
+          difficulty: question.difficulty,
+          category: question.category,
+          explanation: question.explanation,
+          choices: question.choices,
+          optionsSnapshot: dto.options ?? [],
+          conceptsCovered: question.conceptsCovered,
+          tags: question.tags,
+          points: question.points,
+          status: 'draft',
+          createdBy,
+        },
+      });
+      await tx.questionAuditEvent.create({
+        data: {
+          questionId: question.id,
+          actorId: createdBy,
+          action: 'created',
+          after: { version: 1, status: 'draft' },
+        },
+      });
 
       return tx.question.findUnique({
         where: { id: question.id },
@@ -138,7 +179,11 @@ export class QuestionBankService {
     } = filters;
 
     const normalizedSearch = search?.trim();
-    const where: Prisma.QuestionWhereInput = { isActive };
+    const blockedQuestionIds = await this.getBlockedQuestionIds();
+    const where: Prisma.QuestionWhereInput = {
+      isActive,
+      ...(blockedQuestionIds.length ? { id: { notIn: blockedQuestionIds } } : {}),
+    };
     if (normalizedSearch) {
       const taggedQuestionIds = await this.prisma.$queryRaw<
         Array<{ id: string }>
@@ -235,7 +280,11 @@ export class QuestionBankService {
       adaptiveAlgorithm = 'irt',
     } = config;
 
-    const where: any = { isActive: true };
+    const blockedQuestionIds = await this.getBlockedQuestionIds();
+    const where: any = {
+      isActive: true,
+      ...(blockedQuestionIds.length ? { id: { notIn: blockedQuestionIds } } : {}),
+    };
     if (targetDifficulty) {
       where.difficulty = targetDifficulty;
     }
@@ -352,6 +401,29 @@ export class QuestionBankService {
           'The selected unit does not belong to the selected course',
         );
       }
+    }
+  }
+
+  private async validateTopics(
+    topicIds: string[],
+    unitId?: string,
+    courseId?: string,
+  ): Promise<void> {
+    if (!topicIds.length) return;
+    const topics = await this.prisma.topic.findMany({
+      where: { id: { in: topicIds } },
+      select: { id: true, unitId: true, unit: { select: { courseId: true } } },
+    });
+    if (topics.length !== new Set(topicIds).size) {
+      throw new NotFoundException('One or more topics were not found');
+    }
+    if (topics.some(topic =>
+      (unitId && topic.unitId !== unitId) ||
+      (courseId && topic.unit.courseId !== courseId),
+    )) {
+      throw new InvalidQuestionTypeException(
+        'Every topic must belong to the selected unit and course',
+      );
     }
   }
 

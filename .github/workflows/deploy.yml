@@ -322,13 +322,54 @@ jobs:
 
       - name: Trigger Render deploy
         env:
+          IMAGE: ${{ needs.build-rust.outputs.image }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID_RUST }}
         run: |
-          curl --fail-with-body --silent --show-error -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+          deploy=$(curl --fail-with-body --silent --show-error -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
             -H "Authorization: Bearer ${RENDER_API_KEY}" \
             -H "Content-Type: application/json" \
-            -d "{}"
+            -d "{}")
+          deploy_id=$(echo "$deploy" | jq -er '.id | strings')
+          if [ -z "$deploy_id" ]; then
+            echo "::error::Render did not return a deployment ID."
+            exit 1
+          fi
+
+          for attempt in $(seq 1 90); do
+            deploy=$(curl --fail-with-body --silent --show-error \
+              "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${deploy_id}" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Accept: application/json")
+            status=$(echo "$deploy" | jq -er '.status | strings')
+            case "$status" in
+              live)
+                deployed_image=$(echo "$deploy" | jq -er '.image.ref | strings')
+                if [ "$deployed_image" != "$IMAGE" ]; then
+                  echo "::error::Render marked deployment live with image '$deployed_image'; expected '$IMAGE'."
+                  exit 1
+                fi
+                echo "Rust Analytics deployment is live with the requested image: $IMAGE"
+                exit 0
+                ;;
+              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                echo "::error::Render deployment $deploy_id ended with status '$status'."
+                echo "$deploy" | jq .
+                exit 1
+                ;;
+              created|queued|build_in_progress|pre_deploy_in_progress|update_in_progress)
+                sleep 10
+                ;;
+              *)
+                echo "::error::Render returned an unrecognized deployment status: '$status'."
+                echo "$deploy" | jq .
+                exit 1
+                ;;
+            esac
+          done
+
+          echo "::error::Render deployment $deploy_id did not become live within 15 minutes."
+          exit 1
 
   # ──────────────────────────────────────────────
   # 7. Smoke tests

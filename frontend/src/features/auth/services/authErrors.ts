@@ -5,7 +5,7 @@ export class AuthError extends Error {
     public statusCode: number = 400
   ) {
     super(message);
-    this.name = 'AuthError';
+    this.name = code;
   }
 }
 
@@ -31,6 +31,7 @@ export enum AuthErrorCode {
   RECOVERY_NOT_CONFIGURED = 'RECOVERY_NOT_CONFIGURED',
   NETWORK_ERROR = 'NETWORK_ERROR',
   REQUEST_TIMEOUT = 'REQUEST_TIMEOUT',
+  SIGN_IN_UNCONFIRMED = 'SIGN_IN_UNCONFIRMED',
 }
 
 export const AUTH_ERROR_MESSAGES = {
@@ -55,6 +56,8 @@ export const AUTH_ERROR_MESSAGES = {
   [AuthErrorCode.RECOVERY_NOT_CONFIGURED]: 'Password recovery is not configured yet. You can change your password in Settings while signed in.',
   [AuthErrorCode.NETWORK_ERROR]: 'We could not connect right now. Check your connection and try again later.',
   [AuthErrorCode.REQUEST_TIMEOUT]: 'Signing in is taking longer than expected. Please try again in a moment.',
+  [AuthErrorCode.SIGN_IN_UNCONFIRMED]:
+    'Sign-in could not be confirmed. Check your details, or wait a moment and retry if the server is starting up.',
 };
 
 export interface AuthErrorDetails {
@@ -148,8 +151,16 @@ export function getAuthErrorDetails(
 
     const nextAuthErrors: Record<string, { code: AuthErrorCode; message: string }> = {
       CredentialsSignin: {
-        code: AuthErrorCode.INVALID_CREDENTIALS,
-        message: 'Invalid username/email or password.',
+        code: AuthErrorCode.SIGN_IN_UNCONFIRMED,
+        message: AUTH_ERROR_MESSAGES[AuthErrorCode.SIGN_IN_UNCONFIRMED],
+      },
+      AuthError: {
+        code: AuthErrorCode.SIGN_IN_UNCONFIRMED,
+        message: AUTH_ERROR_MESSAGES[AuthErrorCode.SIGN_IN_UNCONFIRMED],
+      },
+      Error: {
+        code: AuthErrorCode.SIGN_IN_UNCONFIRMED,
+        message: AUTH_ERROR_MESSAGES[AuthErrorCode.SIGN_IN_UNCONFIRMED],
       },
       Configuration: {
         code: AuthErrorCode.SERVICE_UNAVAILABLE,
@@ -260,6 +271,16 @@ export function getAuthErrorDetails(
     code = AuthErrorCode.ACCOUNT_LOCKED;
   } else if (normalized.includes('permission')) {
     code = AuthErrorCode.INSUFFICIENT_PERMISSIONS;
+  } else if (
+    /(timed out|timeout|aborted|taking longer than expected)/.test(normalized)
+  ) {
+    code = AuthErrorCode.REQUEST_TIMEOUT;
+  } else if (
+    /(temporarily unavailable|service unavailable|failed to fetch|network error)/.test(
+      normalized,
+    )
+  ) {
+    code = AuthErrorCode.SERVICE_UNAVAILABLE;
   } else if (statusCode === 401) {
     code = AuthErrorCode.INVALID_CREDENTIALS;
   } else if (statusCode === 403) {

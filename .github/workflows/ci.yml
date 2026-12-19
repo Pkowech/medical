@@ -325,9 +325,9 @@ jobs:
           with linfa_path.open("w", newline="") as output:
               writer = csv.writer(output)
               writer.writerow([*fields, "target", "user_id"])
-              for sample in range(120):
-                  value = sample / 119
-                  user_id = f"00000000-0000-4000-8000-{sample % 12:012d}"
+              for sample in range(125):
+                  value = sample / 124
+                  user_id = f"00000000-0000-4000-8000-{sample % 25:012d}"
                   writer.writerow([
                       int(value * 20), 20 + 60 * value ** 2, 300 * value ** 3,
                       value, math.sqrt(value), value ** 0.7,
@@ -369,7 +369,8 @@ jobs:
           assert linfa_metadata["feature_schema_version"] == "linfa_performance_features_v5"
           assert linfa_metadata["split_strategy"] == "grouped_learner_holdout_v1"
           assert linfa_metadata["validation_prediction_transform"] == "clamp_0_1_v1"
-          assert linfa_metadata["validation_learner_count"] >= 1
+          assert linfa_metadata["validation_learner_count"] >= 5
+          assert linfa_metadata["validation_metric"] == "learner_macro_mae_v1"
           assert linfa_metadata["validation_mae"] < linfa_metadata["training_mean_baseline_mae"]
           assert linfa_metadata["artifact_sha256"] == linfa_digest
           fallback_dir = root / "logistic_regression" / fallback_user

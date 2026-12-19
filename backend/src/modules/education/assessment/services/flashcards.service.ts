@@ -113,8 +113,8 @@ export class FlashcardsService {
     userId: string,
     idempotencyKey: string,
   ): Promise<UserFlashcardProgress> {
-    if (quality < 1 || quality > 5) {
-      throw new BadRequestException('Quality must be between 1 and 5');
+    if (!Number.isInteger(quality) || quality < 0 || quality > 5) {
+      throw new BadRequestException('Quality must be an integer between 0 and 5');
     }
     if (
       typeof idempotencyKey !== 'string' ||
@@ -181,8 +181,12 @@ export class FlashcardsService {
         nextReviewDate: userProgress.nextReview,
       };
       const result = this.sm2Algorithm.reviewCard(sm2Card, quality);
-      const progress = await tx.userFlashcardProgress.update({
-        where: { id: userFlashcardProgressId },
+      const progressUpdate = await tx.userFlashcardProgress.updateMany({
+        where: {
+          id: userFlashcardProgressId,
+          userId,
+          updatedAt: userProgress.updatedAt,
+        },
         data: {
           easeFactor: result.updated.easeFactor,
           interval: result.updated.interval,
@@ -191,6 +195,14 @@ export class FlashcardsService {
           correctStreak: result.updated.correctStreak,
           repetitions: result.updated.repetitions,
         },
+      });
+      if (progressUpdate.count !== 1) {
+        throw new ConflictException(
+          'This flashcard was reviewed elsewhere. Refresh the session and try again.',
+        );
+      }
+      const progress = await tx.userFlashcardProgress.findUniqueOrThrow({
+        where: { id: userFlashcardProgressId },
       });
 
       const flashcardResult = await tx.flashcardResult.create({

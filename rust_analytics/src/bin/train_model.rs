@@ -14,7 +14,8 @@ const MINIMUM_LOGISTIC_CLASS_SAMPLES: usize = 50;
 const MINIMUM_LOGISTIC_TRAINING_CLASS_SAMPLES: usize = 20;
 const MINIMUM_LOGISTIC_VALIDATION_CLASS_SAMPLES: usize = 10;
 const MINIMUM_LINFA_SAMPLES: usize = 100;
-const MINIMUM_LINFA_GROUPS: usize = 5;
+const MINIMUM_LINFA_GROUPS: usize = 25;
+const MINIMUM_LINFA_VALIDATION_GROUPS: usize = 5;
 const SEED: u64 = 42;
 
 #[derive(Serialize, serde::Deserialize)]
@@ -681,18 +682,35 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
         &validation_x,
     )
     .map_err(std::io::Error::other)?;
-    // The serving path clamps the Linfa estimate to [0, 1] before blending it
-    // with BKT/history. Evaluate that same output so promotion reflects the
-    // predictor users will actually receive.
-    let model_mae = clamped_mae(predictions.iter().copied(), &validation_y)?;
-    let baseline = training_y.sum() / training_y.len() as f64;
-    let baseline_mae = validation_y
+    // Evaluate the serving output and give each held-out learner equal weight,
+    // so high-activity learners cannot dominate the promotion decision.
+    let validation_learner_ids = validation_indices
         .iter()
-        .map(|target| (baseline - target).abs())
-        .sum::<f64>()
-        / validation_y.len() as f64;
+        .map(|&index| user_ids[index].clone())
+        .collect::<Vec<_>>();
+    let model_mae = learner_macro_mae(
+        predictions.iter().copied(),
+        &validation_y,
+        &validation_learner_ids,
+    )?;
+    let baseline = training_y.sum() / training_y.len() as f64;
+    let baseline_mae = learner_macro_mae(
+        std::iter::repeat_n(baseline, validation_y.len()),
+        &validation_y,
+        &validation_learner_ids,
+    )?;
+    let validation_learner_count = validation_learner_ids
+        .iter()
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    if validation_learner_count < MINIMUM_LINFA_VALIDATION_GROUPS {
+        return Err(format!(
+            "Linfa grouped evaluation requires at least {MINIMUM_LINFA_VALIDATION_GROUPS} held-out learners"
+        )
+        .into());
+    }
     if !model_mae.is_finite() || !baseline_mae.is_finite() || model_mae >= baseline_mae {
-        return Err(format!("Linfa candidate MAE {model_mae:.4} did not beat baseline {baseline_mae:.4}; artifact not promoted").into());
+        return Err(format!("Linfa candidate learner-macro MAE {model_mae:.4} did not beat baseline {baseline_mae:.4}; artifact not promoted").into());
     }
 
     let artifact = Path::new(artifact_path);
@@ -709,16 +727,12 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
     )?;
     atomic_replace(&temporary, &versioned_artifact)?;
     let artifact_sha256 = format!("{:x}", Sha256::digest(fs::read(&versioned_artifact)?));
-    let validation_learner_count = validation_indices
-        .iter()
-        .map(|&index| user_ids[index].as_str())
-        .collect::<std::collections::HashSet<_>>()
-        .len();
     let metadata = serde_json::json!({
         "model_version": model.model_version,
         "feature_schema_version": rust_analytics::modules::analytics::performance::prediction::PERFORMANCE_FEATURE_SCHEMA_VERSION,
         "algorithm": "linfa_linear_regression",
         "split_strategy": "grouped_learner_holdout_v1",
+        "validation_metric": "learner_macro_mae_v1",
         "training_data_sha256": format!("{:x}", Sha256::digest(&bytes)),
         "artifact_sha256": artifact_sha256,
         "seed": SEED,
@@ -761,37 +775,51 @@ fn train_linfa_model(csv_path: &str, artifact_path: &str) -> Result<(), Box<dyn 
 
     publish_linfa_active_pointer(artifact, &version, &versioned_artifact)?;
     println!(
-        "Promoted Linfa version {version} through {} (holdout MAE {model_mae:.4}, baseline {baseline_mae:.4})",
+        "Promoted Linfa version {version} through {} (held-out learner-macro MAE {model_mae:.4}, baseline {baseline_mae:.4})",
         artifact.with_extension("active.json").display(),
     );
     Ok(())
 }
 
-fn clamped_mae(
+fn learner_macro_mae(
     predictions: impl IntoIterator<Item = f64>,
     targets: &[f64],
+    learner_ids: &[String],
 ) -> Result<f64, std::io::Error> {
     let predictions = predictions.into_iter().collect::<Vec<_>>();
-    if predictions.is_empty() || predictions.len() != targets.len() {
+    if predictions.is_empty()
+        || predictions.len() != targets.len()
+        || predictions.len() != learner_ids.len()
+    {
         return Err(std::io::Error::other(
-            "MAE requires equally sized, non-empty prediction and target arrays",
+            "Learner-macro MAE requires equally sized, non-empty predictions, targets, and learner IDs",
         ));
     }
     if predictions
         .iter()
         .chain(targets.iter())
         .any(|value| !value.is_finite())
+        || learner_ids.iter().any(|learner_id| learner_id.is_empty())
     {
         return Err(std::io::Error::other(
-            "MAE predictions and targets must be finite",
+            "Learner-macro MAE predictions and targets must be finite and learner IDs non-empty",
         ));
     }
-    Ok(predictions
-        .iter()
-        .zip(targets)
-        .map(|(prediction, target)| (prediction.clamp(0.0, 1.0) - target).abs())
+
+    let mut errors_by_learner = std::collections::HashMap::<&str, (f64, usize)>::new();
+    for ((prediction, target), learner_id) in predictions.iter().zip(targets).zip(learner_ids) {
+        let entry = errors_by_learner
+            .entry(learner_id.as_str())
+            .or_insert((0.0, 0));
+        entry.0 += (prediction.clamp(0.0, 1.0) - target).abs();
+        entry.1 += 1;
+    }
+
+    Ok(errors_by_learner
+        .values()
+        .map(|(error_sum, sample_count)| error_sum / *sample_count as f64)
         .sum::<f64>()
-        / targets.len() as f64)
+        / errors_by_learner.len() as f64)
 }
 
 fn linfa_version_path(active_path: &Path, version: &str) -> std::path::PathBuf {
@@ -1082,18 +1110,36 @@ async fn snapshot_active_burn_models() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        atomic_replace, chronological_holdout_indices, clamped_mae, grouped_holdout_indices,
+        atomic_replace, chronological_holdout_indices, grouped_holdout_indices, learner_macro_mae,
         linfa_version_path, publish_linfa_active_pointer, stage_burn_artifact_in,
         train_linfa_model, validate_csv_headers, MINIMUM_LINFA_GROUPS,
+        MINIMUM_LINFA_VALIDATION_GROUPS,
     };
     use csv::StringRecord;
     use std::fs;
 
     #[test]
-    fn linfa_holdout_mae_matches_the_served_clamped_prediction() {
-        let mae = clamped_mae([-0.5, 0.25, 1.5], &[0.0, 0.5, 1.0]).expect("valid MAE");
+    fn linfa_holdout_macro_mae_matches_served_clamped_prediction() {
+        let learners = vec!["a".into(), "b".into(), "c".into()];
+        let mae = learner_macro_mae([-0.5, 0.25, 1.5], &[0.0, 0.5, 1.0], &learners)
+            .expect("valid learner macro MAE");
         assert!((mae - (0.0 + 0.25 + 0.0) / 3.0).abs() < 1e-12);
-        assert!(clamped_mae([0.1], &[]).is_err());
+        assert!(learner_macro_mae([0.1], &[], &[]).is_err());
+    }
+
+    #[test]
+    fn linfa_promotion_metric_weights_each_validation_learner_equally() {
+        let learner_ids = vec![
+            "learner-a".to_string(),
+            "learner-a".to_string(),
+            "learner-a".to_string(),
+            "learner-b".to_string(),
+        ];
+        let macro_mae =
+            learner_macro_mae([0.1, 0.1, 0.1, 1.0], &[0.0, 0.0, 0.0, 0.0], &learner_ids)
+                .expect("valid learner macro MAE");
+        assert!((macro_mae - 0.55).abs() < f64::EPSILON);
+        assert!(learner_macro_mae([0.0], &[0.0], &[]).is_err());
     }
 
     #[test]
@@ -1170,7 +1216,7 @@ mod tests {
 
     #[test]
     fn grouped_holdout_keeps_each_learner_in_exactly_one_split() {
-        let user_ids = (0..10)
+        let user_ids = (0..MINIMUM_LINFA_GROUPS)
             .flat_map(|group| {
                 std::iter::repeat_n(format!("00000000-0000-4000-8000-{group:012}"), 3)
             })
@@ -1188,6 +1234,7 @@ mod tests {
         assert_eq!(training.len() + validation.len(), user_ids.len());
         assert!(!training.is_empty());
         assert!(!validation.is_empty());
+        assert!(validation_users.len() >= MINIMUM_LINFA_VALIDATION_GROUPS);
     }
 
     #[test]
@@ -1270,9 +1317,9 @@ mod tests {
         header.extend(["target".to_string(), "user_id".to_string()]);
         writer.write_record(header).expect("write training header");
 
-        for sample in 0..120 {
-            let value = sample as f64 / 119.0;
-            let user_id = format!("00000000-0000-4000-8000-{:012}", sample % 12);
+        for sample in 0..125 {
+            let value = sample as f64 / 124.0;
+            let user_id = format!("00000000-0000-4000-8000-{:012}", sample % 25);
             let features = [
                 (value * 20.0).floor(),
                 20.0 + 60.0 * value.powi(2),
@@ -1317,6 +1364,8 @@ mod tests {
         )
         .expect("parse metadata");
         assert_eq!(metadata["validation_prediction_transform"], "clamp_0_1_v1");
+        assert_eq!(metadata["validation_metric"], "learner_macro_mae_v1");
+        assert!(metadata["validation_learner_count"].as_u64().unwrap() >= 5);
         assert_eq!(
             metadata["feature_schema_version"],
             "linfa_performance_features_v5"

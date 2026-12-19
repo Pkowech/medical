@@ -93,6 +93,9 @@ export class FlashcardsController {
     @Body('idempotencyKey') idempotencyKey: string,
     @CurrentUser() currentUser: User,
   ) {
+    if (!Number.isInteger(quality) || quality < 0 || quality > 5) {
+      throw new BadRequestException('quality must be an integer between 0 and 5');
+    }
     if (
       typeof idempotencyKey !== 'string' ||
       idempotencyKey.trim().length === 0 ||

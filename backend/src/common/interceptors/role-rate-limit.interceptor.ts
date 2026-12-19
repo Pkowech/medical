@@ -68,4 +68,8 @@ export class RoleRateLimitInterceptor implements NestInterceptor {
         throw new HttpException(
           'Rate limit exceeded. Please try again later.',
           HttpStatus.TOO_MANY_REQUESTS,
-  
+        );
+      }
+    }
+  }
+}

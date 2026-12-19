@@ -239,6 +239,7 @@ function configureRateLimiting(
         .digest('hex');
       return `${ip}:${identifierHash}`;
     },
+    skipSuccessfulRequests: true,
     message: 'Too many login attempts, please try again after 15 minutes',
     standardHeaders: true,
     legacyHeaders: false,
