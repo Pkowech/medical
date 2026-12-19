@@ -2,8 +2,10 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import redisConfig from './config/redis.config';
+import { throttlerConfig } from './config/throttler.config';
 import { LoggerModule } from 'nestjs-pino';
 import { validateConfig } from './config/validation';
 import { randomUUID } from 'crypto';
@@ -12,6 +14,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 
 // Infrastructure Imports
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { RedisService } from './infrastructure/redis/redis.service';
+import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { HealthModule } from './infrastructure/health/health.module';
 import { MetricsModule } from './infrastructure/metrics/metrics.module';
@@ -48,6 +52,7 @@ import { EngagementCommunicationModule } from '#modules/engagement-communication
 import { IntegrationsModule } from '#infrastructure/integrations/integrations.module';
 import { SearchModule } from '#infrastructure/search/search.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { RoleRateLimitInterceptor } from '#common/interceptors/role-rate-limit.interceptor';
 
 const shouldEnableRedis =
   process.env.ENABLE_REDIS !== 'false' &&
@@ -60,10 +65,14 @@ const redisModules = shouldEnableRedis
 @Module({
   imports: [
     // System Configuration
-    ThrottlerModule.forRoot([
-      { ttl: 60, limit: 1000 },
-      { name: 'auth', ttl: 900, limit: 5 },
-    ]),
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisService],
+      useFactory: (redisService: RedisService) => ({
+        ...throttlerConfig,
+        storage: new RedisThrottlerStorage(redisService),
+      }),
+    }),
     ScheduleModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
@@ -153,6 +162,10 @@ const redisModules = shouldEnableRedis
     EventEmitterModule.forRoot(),
   ],
   controllers: [AppController],
-  providers: [AppService, ConfigService],
+  providers: [
+    AppService,
+    ConfigService,
+    { provide: APP_INTERCEPTOR, useClass: RoleRateLimitInterceptor },
+  ],
 })
 export class AppModule {}

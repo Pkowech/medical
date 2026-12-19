@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RoleGuard } from '#common/guards/roles.guard';
 import { Roles } from '#common/decorators/roles.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
+import { UseRoleRateLimitCategory } from '#common/decorators/role-rate-limit-category.decorator';
 import { ExaminationService } from '../services/examination.service';
 import {
   CreateExaminationBlueprintDto,
@@ -15,6 +16,7 @@ import {
 @ApiBearerAuth()
 @Controller('examinations')
 @UseGuards(JwtAuthGuard)
+@UseRoleRateLimitCategory('medical')
 export class ExaminationController {
   constructor(private readonly examinationService: ExaminationService) {}
 

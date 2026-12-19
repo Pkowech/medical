@@ -10,7 +10,7 @@ Course notes, past papers, and marking keys are learning content; they do not co
 
 The `PredictPerformance` gRPC response carries the exact Linfa v5 feature vector used for its optional Linfa inference, tagged with `feature_schema_version`. Set `ANALYTICS_TRAINING_DATA_CAPTURE=true` on the backend to persist that vector with a prediction. Capture is off by default. Completed topic quizzes link their score and configured pass result to the latest pending prediction for that learner and topic created no later than the attempt’s completion time. The quiz completion timestamp is retained for chronological evaluation, and the unique attempt ID makes repeated quiz-submission events idempotent. After predictions have been matched to observed assessment results, set a stable `ANALYTICS_TRAINING_PSEUDONYM_KEY` of at least 32 characters and export the labeled rows into a new, empty directory:
 
-```sh
+````sh
 pnpm analytics:export-training-data ./restricted-model-data/run-001
 ```
 
@@ -30,7 +30,7 @@ Every backend gRPC call receives a transport deadline capped by `RUST_GRPC_MAX_C
 
 Prepare a CSV with finite numeric feature values, a binary label (`0` or `1`), and an RFC 3339 `observed_at` timestamp. The exact ordered header is `completed_materials,average_score,study_time,difficulty_preference,learning_style,engagement_level,quiz_performance,material_interaction,label,observed_at`. Use non-negative counts and study minutes; `average_score` and `quiz_performance` must be percentages in `[0, 100]`; `difficulty_preference`, `learning_style`, `engagement_level`, and `material_interaction` must be in `[0, 1]`. Sort rows by timestamp ascending. Include at least 100 rows and 50 examples of each label; the latest 20% must contain at least ten examples of each class, and the first 80% at least twenty. When user preference JSON contains numeric `difficultyPreference` and `learningStyle` values, both must use the same `[0, 1]` encoding as training; absent or invalid values use `0.5` at inference. Categorical profile labels are not implicitly converted to numeric values.
 
-```sh
+````sh
 /usr/local/bin/train_model <user-uuid> <dataset.csv>
 # with DATABASE_URL unset, this saves a validated, inactive candidate
 /usr/local/bin/train_model promote <user-uuid> <version>
@@ -44,17 +44,27 @@ The compatibility RPC `PredictBurnModel` loads the registered logistic artifact 
 
 Prepare a CSV with the same eight ordered feature names followed by `target,user_id`. The gRPC `GetUserFeatureVector` returns the v5 vector and a `feature_schema_version` field so data collectors can verify the input semantics. `average_score` is the learner's all-time completed-quiz mean; `quiz_performance` is the mean of the five most recent completed quizzes, so the v5 inputs do not contain the duplicated score column used by v4. Compute both from activity available before the target outcome. Use non-negative counts and study minutes; both score fields must be percentages in `[0, 100]`; `difficulty_preference`, `learning_style`, `engagement_level`, and `material_interaction` must be in `[0, 1]`. Keep preference values consistent with the numeric `[0, 1]` values stored in `users.preferences`; absent or invalid preference values use `0.5` at inference. Categorical profile labels are not converted to numeric values. `user_id` must be a valid learner UUID. Include at least 100 rows from at least five distinct learners; every learner's rows stay together in the deterministic 80/20 grouped holdout (seed `42`), preventing learner leakage between training and validation. Targets must be finite and in `[0, 1]`. The trainer compares holdout MAE with the training-mean baseline using `[0, 1]`-clamped predictions, matching the value the gRPC serving path blends into its response. Promotion requires strictly lower MAE. Metadata records the v5 feature schema, grouped split strategy, clamped-output metric semantics, number of held-out learners, and SHA-256 checksum of the artifact. It writes a versioned v5 artifact and matching metadata, then atomically publishes a single active manifest that points to that immutable artifact. Inference and readiness resolve the manifest and verify the v4/v5 checksum; existing v1â€“v4 artifacts remain readable with their historical feature semantics. The prior legacy active file is archived on first promotion, and versioned files are retained for rollback:
 
-```sh
+````sh
 /usr/local/bin/train_model linfa performance.csv /var/lib/rust_analytics/models/linfa/performance.json
 ```
 
 Roll back by using a version listed in the sibling versioned artifact filename. Rollback atomically switches the same active manifest:
 
-```sh
+````sh
 /usr/local/bin/train_model linfa-rollback /var/lib/rust_analytics/models/linfa/performance.json <version>
 ```
 
 Set `LINFA_MODEL_PATH` to the active artifact slot and `LINFA_ENABLED=true` to blend its clamped estimate with the BKT and recent-quiz prediction. `LINFA_WEIGHT` controls its share (default `0.4`, clamped to `[0, 1]`). If the sibling `<stem>.active.json` manifest is absent, the configured path is treated as a legacy active artifact. Linfa v1 artifacts remain readable without a scaler. If Linfa is disabled, missing, or invalid, the gRPC prediction falls back to BKT and quiz history and increments fallback/failure metrics.
+
+## Repairing a Burn pointer after promotion failure
+
+Burn promotion updates the active ml_models row and then publishes the model-volume pointer. If the command reports that pointer publication failed after registration, the database row is already active and serving can use it while the artifact path remains valid. Restore database-to-volume portability by running the snapshot command from an environment with the active database and the service's persistent model volume mounted:
+
+```sh
+/usr/local/bin/train_model snapshot-active
+```
+
+The command stages each active registry artifact and republishes its user pointer. It fails if an active artifact is missing or unreadable; restore the source artifact before retrying. Do not replace the database or detach the disk until snapshot-active succeeds. Keep its output with the model migration record.
 
 ## Rollback and audit
 
@@ -66,7 +76,7 @@ Treat `RUST_ANALYTICS_MODEL_DIR` as the durable model store. Each promoted Burn 
 
 The environment-gated gRPC integration test `test_rust_analytics_burn_uses_volume_manifest_without_registry_row` uses `RUST_ANALYTICS_BURN_VOLUME_ONLY_USER_ID`. Point it at a valid UUID that has an `active.json` model-volume manifest but no active `ml_models` row; it sends explicit features so the test does not depend on user-history tables.
 
-```sh
+````sh
 /usr/local/bin/train_model rollback <user-uuid> <version>
 ```
 

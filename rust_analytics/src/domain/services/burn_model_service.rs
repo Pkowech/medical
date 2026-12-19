@@ -17,7 +17,11 @@ pub fn predict_with_saved_model(
     Ok((score, artifact.model_version))
 }
 
-fn validate_artifact_owner(user_id: &str, path: &str, model_version: &str) -> Result<(), String> {
+pub fn validate_artifact_owner(
+    user_id: &str,
+    path: &str,
+    model_version: &str,
+) -> Result<(), String> {
     let metadata_path = std::path::Path::new(path).with_extension("json");
     let metadata_bytes = match std::fs::read(&metadata_path) {
         Ok(bytes) => bytes,

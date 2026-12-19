@@ -1314,11 +1314,17 @@ fn burn_model_volume_readiness(model_root: &std::path::Path) -> (usize, usize) {
         let loadable =
             crate::modules::analytics::models::logistic_model::load_model_artifact(&artifact_path)
                 .is_some_and(|artifact| {
-                    crate::modules::analytics::models::logistic_model::predict_with_artifact(
-                        vec![0.0; artifact.feature_count],
-                        &artifact,
+                    crate::domain::services::burn_model_service::validate_artifact_owner(
+                        &user_id,
+                        &artifact_path,
+                        &artifact.model_version,
                     )
                     .is_ok()
+                        && crate::modules::analytics::models::logistic_model::predict_with_artifact(
+                            vec![0.0; artifact.feature_count],
+                            &artifact,
+                        )
+                        .is_ok()
                 });
         if loadable {
             active += 1;
@@ -1358,7 +1364,8 @@ mod model_readiness_tests {
         let artifact_hash = format!("{:x}", Sha256::digest(fs::read(&artifact_path).unwrap()));
         fs::write(
             artifact_path.with_extension("json"),
-            serde_json::json!({ "artifact_sha256": artifact_hash }).to_string(),
+            serde_json::json!({ "artifact_sha256": artifact_hash, "model_id": user_id })
+                .to_string(),
         )
         .expect("write artifact metadata");
         fs::write(
@@ -1372,6 +1379,13 @@ mod model_readiness_tests {
         .expect("publish active model manifest");
 
         assert_eq!(burn_model_volume_readiness(&model_root), (1, 0));
+
+        fs::write(
+            artifact_path.with_extension("json"),
+            serde_json::json!({ "artifact_sha256": artifact_hash, "model_id": "00000000-0000-0000-0000-000000000022" }).to_string(),
+        )
+        .expect("write mismatched artifact owner");
+        assert_eq!(burn_model_volume_readiness(&model_root), (0, 1));
 
         fs::write(
             artifact_path.with_extension("json"),

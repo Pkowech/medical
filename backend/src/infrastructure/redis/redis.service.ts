@@ -825,16 +825,31 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async ttl(key: string): Promise<number> {
     const client = this.getConnectedClient();
-    if (!client) {
+    if (client) {
+      try {
+        return await client.ttl(key);
+      } catch (error) {
+        this.logger.warn(
+          'Redis ttl failed, falling back to memory:',
+          getErrorMessage(error),
+        );
+      }
+    }
+
+    const entry = this.memoryStore.get(key);
+    if (!entry) {
       return -2;
     }
-    try {
-      const res = await client.ttl(key);
-      return res;
-    } catch (err) {
-      this.logger.warn('Redis ttl failed, returning -2', getErrorMessage(err));
+    if (entry.expiry === undefined) {
+      return -1;
+    }
+
+    const remainingSeconds = Math.ceil((entry.expiry - Date.now()) / 1000);
+    if (remainingSeconds <= 0) {
+      this.deleteFromMemory(key);
       return -2;
     }
+    return remainingSeconds;
   }
 
   async keys(pattern: string): Promise<string[]> {

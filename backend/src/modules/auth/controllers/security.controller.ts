@@ -31,9 +31,11 @@ import {
 import type { AuthenticatedRequest } from '#common/dto/user.dto';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Public } from '#common/constants/auth.constants';
+import { UseRoleRateLimitCategory } from '#common/decorators/role-rate-limit-category.decorator';
 
 @ApiTags('Security')
 @Controller('auth/security')
+@UseRoleRateLimitCategory('auth')
 export class SecurityController {
   constructor(
     private readonly securityService: SecurityService,
@@ -169,7 +171,7 @@ export class SecurityController {
   @Public()
   @Post('email/resend-request')
   @UseGuards(ThrottlerGuard)
-  @Throttle({ auth: { limit: 3, ttl: 900 } })
+  @Throttle({ default: { limit: 3, ttl: 900_000 } })
   @ApiOperation({ summary: 'Request an email verification message' })
   @ApiResponse({
     status: 200,
@@ -190,7 +192,7 @@ export class SecurityController {
   @Public()
   @Post('recovery/initiate')
   @UseGuards(ThrottlerGuard)
-  @Throttle({ auth: { limit: 5, ttl: 900 } })
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @ApiOperation({ summary: 'Initiate account recovery' })
   @ApiResponse({
     status: 200,
@@ -210,7 +212,7 @@ export class SecurityController {
   @Public()
   @Post('recovery/verify')
   @UseGuards(ThrottlerGuard)
-  @Throttle({ auth: { limit: 5, ttl: 900 } })
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @ApiOperation({ summary: 'Verify account recovery request' })
   @ApiResponse({ status: 200, description: 'Recovery request verified' })
   @ApiResponse({

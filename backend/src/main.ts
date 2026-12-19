@@ -1,4 +1,5 @@
 import { json, urlencoded, type NextFunction, type Request, type Response } from 'express';
+import { createHash } from 'crypto';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { NestFactory, Reflector } from '@nestjs/core';
@@ -225,6 +226,19 @@ function configureRateLimiting(
       DEFAULT_RATE_LIMIT_WINDOW_MS,
     ),
     max: isProduction ? config.get<number>('AUTH_LOGIN_RATE_LIMIT_MAX', 5) : 50,
+    keyGenerator: (request) => {
+      const ip = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+      const identifier = request.body?.email ?? request.body?.username;
+      if (typeof identifier !== 'string' || !identifier.trim()) {
+        return ip;
+      }
+
+      const normalizedIdentifier = identifier.trim().toLowerCase();
+      const identifierHash = createHash('sha256')
+        .update(normalizedIdentifier)
+        .digest('hex');
+      return `${ip}:${identifierHash}`;
+    },
     message: 'Too many login attempts, please try again after 15 minutes',
     standardHeaders: true,
     legacyHeaders: false,

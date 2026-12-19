@@ -36,11 +36,13 @@ import {
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { UseRoleRateLimitCategory } from '#common/decorators/role-rate-limit-category.decorator';
 
 @ApiTags('Materials')
 @Controller('materials')
 @UseGuards(JwtAuthGuard)
+@UseRoleRateLimitCategory('medical')
 @ApiBearerAuth()
 export class MaterialsController {
   private readonly logger = new Logger(MaterialsController.name);
@@ -53,6 +55,7 @@ export class MaterialsController {
 
   @Post('upload')
   @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 50 * 1024 * 1024 }, // 50MB max

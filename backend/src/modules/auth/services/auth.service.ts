@@ -33,7 +33,6 @@ import { ApiResponseDto } from '#common/dto/base';
 import { ErrorMessages } from '#common/constants/error-messages';
 import { RolesService } from '#modules/auth/services/roles.service';
 import { ConfigService } from '@nestjs/config';
-import { RoleLimitingService } from './role-limiting.service'; // Inject for guest rate limit
 import type { JwtPayload } from '#common/dto/security.dto';
 import { securityEventTypes } from '#common/dto/security.dto';
 import { Prisma } from '@prisma/client';
@@ -131,7 +130,6 @@ export class AuthService {
     private readonly permissionCalculationService: PermissionCalculationService,
     private readonly usersService: UsersService,
     private readonly rolesService: RolesService,
-    private readonly roleLimitingService: RoleLimitingService, // Added for guest rate limit
     private readonly configService: ConfigService,
     private readonly passwordVerificationGate: PasswordVerificationGate,
     private readonly metrics: MetricsService,

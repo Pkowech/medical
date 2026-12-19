@@ -23,6 +23,7 @@ import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { RoleGuard } from '../../../../common/guards/roles.guard';
 import { Roles } from '../../../../common/decorators/roles.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
+import { UseRoleRateLimitCategory } from '#common/decorators/role-rate-limit-category.decorator';
 import { ClinicalCasesService } from '../services/clinical-cases.service';
 import { CaseComplexity, CaseSpecialty, CaseStatus } from '@prisma/client';
 import {
@@ -33,6 +34,7 @@ import {
 
 @ApiTags('clinical-cases')
 @Controller('clinical-cases')
+@UseRoleRateLimitCategory('medical')
 export class ClinicalCasesController {
   constructor(private readonly clinicalCasesService: ClinicalCasesService) {}
 

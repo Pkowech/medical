@@ -1,12 +1,9 @@
 import { FormField } from './FormField';
 import React, { useState } from 'react';
 import { useAuth } from '@/features/auth/hooks/useAuth';
-import { RateLimitInfo } from '@/shared/components/layout/RateLimitInfo';
-import { useRateLimit } from '@/shared/hooks/useRateLimit';
 
 export const LoginForm: React.FC = () => {
   const { login } = useAuth();
-  const { checkLimit } = useRateLimit();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -18,13 +15,6 @@ export const LoginForm: React.FC = () => {
     setLoading(true);
 
     try {
-      const isAllowed = await checkLimit('auth/login');
-      if (!isAllowed) {
-        setError('Too many login attempts. Please try again later.');
-        setLoading(false);
-        return;
-      }
-
       const result = await login(email, password);
 
       if (result?.error) {
@@ -60,8 +50,6 @@ export const LoginForm: React.FC = () => {
       />
 
       {error && <div className="text-red-500 text-sm">{error}</div>}
-
-      <RateLimitInfo endpoint="auth/login" className="mt-2" />
 
       <button
         type="submit"

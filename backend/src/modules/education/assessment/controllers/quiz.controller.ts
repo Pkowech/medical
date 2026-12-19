@@ -30,6 +30,7 @@ import { TopicQuizService } from '../services/topic-quiz.service';
 import { WeaknessOrchestrationService } from '../services/weakness-orchestration.service';
 import { MaterialQuestionGenerationService } from '../services/material-question-generation.service';
 import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
+import { UseRoleRateLimitCategory } from '#common/decorators/role-rate-limit-category.decorator';
 import { RoleGuard } from '#common/guards/roles.guard';
 import { Roles } from '#common/decorators/roles.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
@@ -52,6 +53,7 @@ import {
 @ApiBearerAuth()
 @Controller('quizzes')
 @UseGuards(JwtAuthGuard)
+@UseRoleRateLimitCategory('medical')
 export class QuizController {
   constructor(
     private readonly quizService: QuizService,

@@ -310,6 +310,7 @@ model ExamPaper {
   quiz            Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
   examination     ExaminationDefinition? @relation(fields: [examinationId], references: [id], onDelete: SetNull)
   blueprint       ExaminationBlueprint? @relation(fields: [examinationBlueprintId], references: [id], onDelete: SetNull)
+  course          Course?             @relation(fields: [courseId], references: [id], onDelete: SetNull)
 
   @@index([paperType])
   @@index([courseId])
@@ -1014,6 +1015,7 @@ model Course {
   progress            Progress[]
   units               Unit[]
   learningPathModules LearningPathModule[]
+  examPapers         ExamPaper[]
   curriculumCourses   CurriculumCourse[]
 
   @@index([categoryId])

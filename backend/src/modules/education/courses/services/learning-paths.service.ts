@@ -399,7 +399,7 @@ export class LearningPathsService {
         } else if (mod.type === 'assessment' && targetResourceId) {
           const quiz = await tx.quiz.findUnique({
             where: { id: targetResourceId },
-            select: { id: true, isPublished: true },
+            select: { id: true, isPublished: true, unitId: true, topic: { select: { unit: { select: { courseId: true } } } } },
           });
           if (!quiz || !quiz.isPublished) {
             throw new BadRequestException(
@@ -407,6 +407,18 @@ export class LearningPathsService {
             );
           }
           quizId = quiz.id;
+          if (mod.unitId && quiz.unitId !== mod.unitId) {
+            throw new BadRequestException(`Quiz ${targetResourceId} does not belong to unit ${mod.unitId}.`);
+          }
+          if (mod.courseId) {
+            const quizCourseId = quiz.topic?.unit.courseId ?? (quiz.unitId
+              ? (await tx.unit.findUnique({ where: { id: quiz.unitId }, select: { courseId: true } }))?.courseId
+              : null);
+            if (quizCourseId !== mod.courseId) {
+              throw new BadRequestException(`Quiz ${targetResourceId} does not belong to course ${mod.courseId}.`);
+            }
+            courseId = mod.courseId;
+          }
         }
 
         const validTypes: string[] = [
@@ -415,6 +427,7 @@ export class LearningPathsService {
           'assessment',
           'milestone',
           'resource',
+          'clinical_case',
         ];
         if (!validTypes.includes(mod.type)) {
           throw new BadRequestException(
@@ -718,6 +731,7 @@ export class LearningPathsService {
           'assessment',
           'resource',
           'milestone',
+          'clinical_case',
         ];
         if (!validModuleTypes.includes(module.type)) {
           throw new BadRequestException(

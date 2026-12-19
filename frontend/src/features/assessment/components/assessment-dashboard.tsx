@@ -193,9 +193,12 @@ export function AssessmentDashboard() {
     const searchableText = getAssessmentSearchText(assessment);
     return fieldKeywords.some(keyword => searchableText.includes(keyword));
   });
-  const visibleAssessments = isExplicitSearch
+  // Courses own topic/unit teaching and topical quizzes. This hub focuses on
+  // exam delivery, past papers, and diagnosis/revision.
+  const visibleAssessments = (isExplicitSearch
     ? currentSearchResult?.assessments ?? []
-    : relevantAssessments;
+    : relevantAssessments
+  ).filter(assessment => assessment.isPastPaper || assessment.type === 'adaptive');
   const categories = ['All', ...new Set(visibleAssessments.map(assessment => assessment.category))];
 
   const filteredAssessments = visibleAssessments.filter(assessment => {
@@ -294,7 +297,7 @@ export function AssessmentDashboard() {
             Where would you like to start?
           </h2>
           <p className="text-sm text-muted-foreground">
-            Choose an assessment for your course or practice with a past paper.
+            Prepare for an exam with past papers, diagnosis, and focused revision.
           </p>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -302,16 +305,16 @@ export function AssessmentDashboard() {
             <Link href="#available-assessments">
               <span className="inline-flex min-w-0 items-center gap-2 text-left">
                 <BookOpen aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <span>Browse course assessments</span>
+                <span>Revise with flashcards</span>
               </span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
           </Button>
           <Button asChild variant="outline" className="min-h-11 w-full min-w-0 justify-between whitespace-normal">
-            <Link href="/past-papers">
+            <Link href="/flashcards">
               <span className="inline-flex min-w-0 items-center gap-2 text-left">
                 <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <span>Browse past papers</span>
+                <span>Open flashcards</span>
               </span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
@@ -339,7 +342,7 @@ export function AssessmentDashboard() {
           >
             <BookOpen className="h-4 w-4" />
             <span className="sm:hidden">Assessments</span>
-            <span className="hidden sm:inline">Curriculum Assessments</span>
+            <span className="hidden sm:inline">Exam &amp; Revision</span>
           </TabsTrigger>
           <TabsTrigger
             value="history"
@@ -386,7 +389,7 @@ export function AssessmentDashboard() {
                   setSearchResult(null);
                   setSelectedCategory('All');
                 }}
-                placeholder="Search all assessments by title, topic, course, or specialty..."
+                placeholder="Search past papers by title, course, year, or specialty..."
                 className="min-h-11 w-full rounded-lg border border-input bg-background py-2 pl-9 pr-4 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
