@@ -272,6 +272,7 @@ model QuizQuestion {
   id                     String   @id @default(uuid())
   quizId                 String   @map("quiz_id")
   questionId             String   @map("question_id")
+  questionVersionId      String?  @map("question_version_id")
   order                  Int      @default(0)
   /// Scoring weight for this quiz's version of the question; authoritative during grading.
   points                 Int      @default(1)
@@ -281,6 +282,7 @@ model QuizQuestion {
   sourcePage             Int?     @map("source_page")
   marks                  Float?
   question               Question @relation(fields: [questionId], references: [id])
+  questionVersion        QuestionVersion? @relation(fields: [questionVersionId], references: [id], onDelete: Restrict)
   quiz                   Quiz     @relation(fields: [quizId], references: [id])
 
   @@unique([quizId, questionId])

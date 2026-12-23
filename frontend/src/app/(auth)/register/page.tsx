@@ -70,7 +70,7 @@ export default function RegisterPage() {
             : 'Your account was created, but the verification email could not be delivered. Request a new link before signing in.'
           : 'Your account is ready. Sign in to continue.',
       });
-      router.push('/login?callbackUrl=%2Fonboarding');
+      router.push('/login?registered=true&callbackUrl=%2Fonboarding');
     } catch (err: unknown) {
       useAuthStore.getState().clearError();
       const authError = getAuthErrorDetails(
