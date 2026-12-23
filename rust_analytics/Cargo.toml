@@ -2,6 +2,7 @@
 name = "rust_analytics"
 version = "0.1.0"
 edition = "2021"
+exclude = [".pytest_cache/**"]
 
 [lib]
 path = "src/lib.rs"

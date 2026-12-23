@@ -284,15 +284,15 @@ const getOutputTracingRoot = () => {
 const nextConfig = {
   // Keep this value identical across all instances for a single deployment.
   // It versions Next.js client navigations and static URLs during rollouts.
-  deploymentId:
+  deploymentId: (
     process.env.NEXT_DEPLOYMENT_ID ||
     process.env.GITHUB_SHA ||
     process.env.VERCEL_GIT_COMMIT_SHA ||
     process.env.RENDER_GIT_COMMIT ||
     process.env.RAILWAY_GIT_COMMIT_SHA ||
     process.env.GIT_SHA ||
-    process.env.SOURCE_VERSION ||
-    undefined,
+    process.env.SOURCE_VERSION
+  )?.slice(0, 32),
 
   // ========== BUILD & OUTPUT ==========
   output: process.env.DOCKER_BUILD === 'true' ? 'standalone' : undefined,

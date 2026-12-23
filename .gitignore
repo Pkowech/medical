@@ -228,3 +228,11 @@ backend/python_analytics/.pytest_cache/
 seed-data/pdfs/
 backend/seed-data/pdfs/
 rust_analytics/seed-data/pdfs/
+frontend/public/fallback-7wcAmMDvJJjOZ_nc2YJnq.js
+.gitignore
+frontend/public/worker-7wcAmMDvJJjOZ_nc2YJnq.js
+rust_analytics/target-release-verification/.rustc_info.json
+rust_analytics/target-release-verification/CACHEDIR.TAG
+rust_analytics/target-release-verification/release/.cargo-artifact-lock
+rust_analytics/target-release-verification/release/.cargo-build-lock
+rust_analytics/target-release-verification/release/.cargo-lock
