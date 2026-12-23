@@ -212,7 +212,7 @@ export class QuizManagementService {
             difficulty: question.difficulty,
             category: question.category,
             explanation: question.explanation,
-            optionsSnapshot: createdOptions,
+            optionsSnapshot: JSON.parse(JSON.stringify(createdOptions)) as Prisma.InputJsonValue,
             conceptsCovered: question.conceptsCovered ?? [],
             tags: question.tags ?? [],
             points: question.points ?? 1,

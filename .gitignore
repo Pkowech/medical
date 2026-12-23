@@ -236,3 +236,4 @@ rust_analytics/target-release-verification/CACHEDIR.TAG
 rust_analytics/target-release-verification/release/.cargo-artifact-lock
 rust_analytics/target-release-verification/release/.cargo-build-lock
 rust_analytics/target-release-verification/release/.cargo-lock
+frontend/public/sw.js

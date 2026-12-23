@@ -102,7 +102,7 @@ export class QuestionBankService {
           category: question.category,
           explanation: question.explanation,
           choices: question.choices,
-          optionsSnapshot: dto.options ?? [],
+          optionsSnapshot: JSON.parse(JSON.stringify(dto.options ?? [])) as Prisma.InputJsonValue,
           conceptsCovered: question.conceptsCovered,
           tags: question.tags,
           points: question.points,
