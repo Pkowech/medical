@@ -10,7 +10,7 @@ def test_goal_lifecycle_schema_and_migration_are_additive():
     schema = (ROOT / "prisma" / "schema.prisma").read_text(encoding="utf-8")
     migration = (
         ROOT / "prisma" / "migrations" /
-        "20261201000000_add_goal_lifecycle_status" / "migration.sql"
+        "20261223110000_add_goal_lifecycle_status" / "migration.sql"
     ).read_text(encoding="utf-8")
 
     assert "lifecycleStatus" in schema

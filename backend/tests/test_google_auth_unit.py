@@ -85,11 +85,11 @@ const service = new AuthService(
   { getEffectivePermissionsForRole: async () => ['access_courses'] },
   usersService,
   {},
-  {},
   { get: (key, fallback) => key === 'GOOGLE_CLIENT_ID' ? configClientId : fallback },
   {},
   { recordAuthStage: () => undefined },
   { trackSession: async (id, session) => { trackedSessions.push({ id, session }); } },
+  {},
 );
 
 (async () => {

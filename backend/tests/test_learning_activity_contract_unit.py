@@ -510,6 +510,7 @@ let progress = {
   id: 'flashcard-progress-1',
   userId: 'user-1',
   flashcardId: 'flashcard-1',
+  updatedAt: new Date('2026-03-01T00:00:00.000Z'),
   easeFactor: 2.5,
   interval: 1,
   repetitions: 1,
@@ -524,10 +525,11 @@ service.prisma = {
   $transaction: async callback => callback({
     userFlashcardProgress: {
       findFirst: async () => ({ ...progress }),
-      update: async ({ data }) => {
+      updateMany: async ({ data }) => {
         progress = { ...progress, ...data };
-        return progress;
+        return { count: 1 };
       },
+      findUniqueOrThrow: async () => ({ ...progress }),
     },
     userActivity: {
       createMany: async ({ data }) => {

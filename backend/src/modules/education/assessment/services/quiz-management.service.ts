@@ -145,14 +145,31 @@ export class QuizManagementService {
     const quiz = await this.prisma.$transaction(async (tx) => {
       const questionRecords: Array<{
         questionId: string;
+        questionVersionId: string;
         order: number;
         points: number;
       }> = [];
       const existingQuestionIds = [...new Set(data.existingQuestionIds ?? [])];
       if (existingQuestionIds.length > 0) {
         const existingQuestions = await tx.question.findMany({
-          where: { id: { in: existingQuestionIds }, isActive: true },
-          select: { id: true, points: true, type: true },
+          where: {
+            id: { in: existingQuestionIds },
+            isActive: true,
+            questionModerationCase: { is: null },
+          },
+          select: {
+            id: true,
+            points: true,
+            type: true,
+            versions: {
+              where: data.isPublished
+                ? { status: 'published' }
+                : { status: { in: ['published', 'approved', 'draft'] } },
+              orderBy: { version: 'desc' },
+              take: 1,
+              select: { id: true },
+            },
+          },
         });
         if (existingQuestions.length !== existingQuestionIds.length) {
           throw new BadRequestException(
@@ -163,8 +180,12 @@ export class QuizManagementService {
           assertLearnerSupportedQuestionTypes(existingQuestions);
         }
         for (const question of existingQuestions) {
+          if (!question.versions[0]) {
+            throw new BadRequestException(`Question ${question.id} has no immutable version`);
+          }
           questionRecords.push({
             questionId: question.id,
+            questionVersionId: question.versions[0].id,
             order: questionRecords.length + 1,
             points: question.points,
           });
@@ -231,6 +252,11 @@ export class QuizManagementService {
         });
         questionRecords.push({
           questionId: createdQuestion.id,
+          questionVersionId: (await tx.questionVersion.findFirstOrThrow({
+            where: { questionId: createdQuestion.id },
+            orderBy: { version: 'desc' },
+            select: { id: true },
+          })).id,
           order: questionRecords.length + 1,
           points: question.points ?? 1,
         });

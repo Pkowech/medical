@@ -130,6 +130,7 @@ const service = Object.create(QuestionBankService.prototype);
 let tagSearchParameters;
 let questionWhere;
 service.prisma = {
+  questionModerationCase: { findMany: async () => [] },
   $queryRaw: async (query, searchTerm) => {
     tagSearchParameters = { query, searchTerm };
     return [{ id: 'tagged-question' }];
@@ -184,6 +185,8 @@ service.prisma = {
       findUnique: async ({ where }) => ({ id: where.id }),
     },
     option: { createMany: async () => undefined },
+    questionVersion: { create: async () => undefined },
+    questionAuditEvent: { create: async () => undefined },
   }),
 };
 service.redisService = {
