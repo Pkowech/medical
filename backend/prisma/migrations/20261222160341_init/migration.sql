@@ -253,6 +253,45 @@ CREATE TABLE "question_topics" (
 );
 
 -- CreateTable
+CREATE TABLE "question_versions" (
+    "id" TEXT NOT NULL,
+    "question_id" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "text" TEXT NOT NULL,
+    "type" "QuestionType" NOT NULL,
+    "difficulty" "QuestionDifficulty" NOT NULL,
+    "category" "QuestionCategory" NOT NULL,
+    "explanation" TEXT,
+    "choices" JSONB,
+    "options_snapshot" JSONB NOT NULL,
+    "concepts_covered" TEXT[],
+    "tags" TEXT[],
+    "points" INTEGER NOT NULL DEFAULT 1,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "change_note" TEXT,
+    "created_by" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "published_at" TIMESTAMP(3),
+
+    CONSTRAINT "question_versions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "question_audit_events" (
+    "id" TEXT NOT NULL,
+    "question_id" TEXT NOT NULL,
+    "version_id" TEXT,
+    "actor_id" TEXT,
+    "action" VARCHAR(50) NOT NULL,
+    "reason" TEXT,
+    "before" JSONB,
+    "after" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "question_audit_events_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "question_options" (
     "id" TEXT NOT NULL,
     "question_id" TEXT NOT NULL,
@@ -543,6 +582,24 @@ CREATE TABLE "user_flashcard_progress" (
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "user_flashcard_progress_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "flashcard_review_sessions" (
+    "id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "mode" TEXT NOT NULL DEFAULT 'due',
+    "course_id" TEXT,
+    "unit_id" TEXT,
+    "topic_id" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'active',
+    "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completed_at" TIMESTAMP(3),
+    "cards_shown" INTEGER NOT NULL DEFAULT 0,
+    "cards_reviewed" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "flashcard_review_sessions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -2072,6 +2129,11 @@ CREATE TABLE "prediction_validations" (
     "prediction_date" TIMESTAMP(3) NOT NULL,
     "predicted_score" DOUBLE PRECISION NOT NULL,
     "actual_score" DOUBLE PRECISION,
+    "outcome_attempt_id" TEXT,
+    "actual_passed" BOOLEAN,
+    "actual_outcome_date" TIMESTAMP(3),
+    "feature_snapshot" JSONB,
+    "feature_schema_version" VARCHAR(80),
     "precision" DOUBLE PRECISION,
     "recall" DOUBLE PRECISION,
     "is_calibrated" BOOLEAN NOT NULL DEFAULT false,
@@ -2237,6 +2299,24 @@ CREATE INDEX "questions_difficulty_idx" ON "questions"("difficulty");
 
 -- CreateIndex
 CREATE INDEX "question_topics_topic_id_idx" ON "question_topics"("topic_id");
+
+-- CreateIndex
+CREATE INDEX "question_versions_question_id_status_idx" ON "question_versions"("question_id", "status");
+
+-- CreateIndex
+CREATE INDEX "question_versions_status_published_at_idx" ON "question_versions"("status", "published_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "question_versions_question_id_version_key" ON "question_versions"("question_id", "version");
+
+-- CreateIndex
+CREATE INDEX "question_audit_events_question_id_created_at_idx" ON "question_audit_events"("question_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "question_audit_events_actor_id_created_at_idx" ON "question_audit_events"("actor_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "question_audit_events_action_created_at_idx" ON "question_audit_events"("action", "created_at");
 
 -- CreateIndex
 CREATE INDEX "question_options_question_id_idx" ON "question_options"("question_id");
@@ -2414,6 +2494,12 @@ CREATE INDEX "user_flashcard_progress_next_review_idx" ON "user_flashcard_progre
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_flashcard_progress_user_id_flashcard_id_key" ON "user_flashcard_progress"("user_id", "flashcard_id");
+
+-- CreateIndex
+CREATE INDEX "flashcard_review_sessions_user_id_status_idx" ON "flashcard_review_sessions"("user_id", "status");
+
+-- CreateIndex
+CREATE INDEX "flashcard_review_sessions_user_id_started_at_idx" ON "flashcard_review_sessions"("user_id", "started_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
@@ -3265,6 +3351,9 @@ CREATE INDEX "prediction_audits_user_id_created_at_idx" ON "prediction_audits"("
 CREATE INDEX "prediction_audits_prediction_type_idx" ON "prediction_audits"("prediction_type");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "prediction_validations_outcome_attempt_id_key" ON "prediction_validations"("outcome_attempt_id");
+
+-- CreateIndex
 CREATE INDEX "prediction_validations_user_id_idx" ON "prediction_validations"("user_id");
 
 -- CreateIndex
@@ -3358,6 +3447,9 @@ ALTER TABLE "question_topics" ADD CONSTRAINT "question_topics_question_id_fkey" 
 ALTER TABLE "question_topics" ADD CONSTRAINT "question_topics_topic_id_fkey" FOREIGN KEY ("topic_id") REFERENCES "topics"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "question_versions" ADD CONSTRAINT "question_versions_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "question_options" ADD CONSTRAINT "question_options_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3419,6 +3511,9 @@ ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_examination_id_fkey" FOREI
 
 -- AddForeignKey
 ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_examination_blueprint_id_fkey" FOREIGN KEY ("examination_blueprint_id") REFERENCES "examination_blueprints"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "exam_papers" ADD CONSTRAINT "exam_papers_course_id_fkey" FOREIGN KEY ("course_id") REFERENCES "courses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "examination_definitions" ADD CONSTRAINT "examination_definitions_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;

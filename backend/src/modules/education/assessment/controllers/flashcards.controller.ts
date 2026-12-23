@@ -37,6 +37,23 @@ export class FlashcardsController {
     return this.flashcardsService.createFlashcard(currentUser.id, dto);
   }
 
+  @Post('sessions')
+  async startReviewSession(
+    @Body() body: { mode?: string; courseId?: string; unitId?: string; topicId?: string },
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.flashcardsService.startReviewSession(currentUser.id, body);
+  }
+
+  @Post('sessions/:sessionId/complete')
+  async completeReviewSession(
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Body() body: { cardsShown?: number; cardsReviewed?: number },
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.flashcardsService.completeReviewSession(currentUser.id, sessionId, body);
+  }
+
   @Get('due/me')
   async getMyDueCards(
     @Query('courseId') courseId: string | undefined,

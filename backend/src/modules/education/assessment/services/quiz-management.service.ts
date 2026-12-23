@@ -202,6 +202,33 @@ export class QuizManagementService {
           },
           select: { id: true },
         });
+        const createdOptions = question.options ?? [];
+        await tx.questionVersion.create({
+          data: {
+            questionId: createdQuestion.id,
+            version: 1,
+            text: question.questionText,
+            type: question.type,
+            difficulty: question.difficulty,
+            category: question.category,
+            explanation: question.explanation,
+            optionsSnapshot: createdOptions,
+            conceptsCovered: question.conceptsCovered ?? [],
+            tags: question.tags ?? [],
+            points: question.points ?? 1,
+            status: data.isPublished ? 'published' : 'draft',
+            createdBy: creatorId,
+            publishedAt: data.isPublished ? new Date() : null,
+          },
+        });
+        await tx.questionAuditEvent.create({
+          data: {
+            questionId: createdQuestion.id,
+            actorId: creatorId,
+            action: 'imported',
+            after: { version: 1, status: data.isPublished ? 'published' : 'draft' },
+          },
+        });
         questionRecords.push({
           questionId: createdQuestion.id,
           order: questionRecords.length + 1,

@@ -29,6 +29,41 @@ export class FlashcardsService {
     private readonly sm2Algorithm: SM2AlgorithmService,
   ) {}
 
+  async startReviewSession(
+    userId: string,
+    input: { mode?: string; courseId?: string; unitId?: string; topicId?: string },
+  ) {
+    return this.prisma.flashcardReviewSession.create({
+      data: {
+        userId,
+        mode: input.mode ?? 'due',
+        courseId: input.courseId,
+        unitId: input.unitId,
+        topicId: input.topicId,
+      },
+    });
+  }
+
+  async completeReviewSession(
+    userId: string,
+    sessionId: string,
+    input: { cardsShown?: number; cardsReviewed?: number },
+  ) {
+    const session = await this.prisma.flashcardReviewSession.findFirst({
+      where: { id: sessionId, userId },
+    });
+    if (!session) throw new NotFoundException('Flashcard review session not found');
+    return this.prisma.flashcardReviewSession.update({
+      where: { id: session.id },
+      data: {
+        status: 'completed',
+        completedAt: new Date(),
+        cardsShown: input.cardsShown ?? session.cardsShown,
+        cardsReviewed: input.cardsReviewed ?? session.cardsReviewed,
+      },
+    });
+  }
+
   @ApiOperation({ summary: 'Create a new flashcard' })
   @ApiResponse({
     status: 201,

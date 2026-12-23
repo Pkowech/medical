@@ -833,6 +833,7 @@ async fn get_user_performance_profile_handler(
 }
 
 async fn prometheus_metrics_handler() -> impl Responder {
+    let _ = model_deployment_readiness();
     HttpResponse::Ok()
         .content_type("text/plain; version=0.0.4")
         .body(obs_metrics::gather_metrics())
@@ -1272,6 +1273,13 @@ fn model_deployment_readiness() -> serde_json::Value {
         burn_model_volume_readiness(&crate::config::model_paths::model_root());
     #[cfg(not(feature = "ml"))]
     let (burn_volume_active_models, burn_invalid_active_models) = (0, 0);
+
+    obs_metrics::set_model_deployment_status(
+        linfa_enabled,
+        linfa_status == "available",
+        burn_volume_active_models,
+        burn_invalid_active_models,
+    );
 
     serde_json::json!({
         "linfa": {

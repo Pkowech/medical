@@ -546,6 +546,10 @@ def test_rust_analytics_metrics_are_scrapable_without_api_key():
     assert "burn_prediction_total" in response.text
     assert "linfa_prediction_total" in response.text
     assert "polars_batch_users_total" in response.text
+    assert "rust_analytics_linfa_enabled" in response.text
+    assert "rust_analytics_linfa_artifact_available" in response.text
+    assert "rust_analytics_burn_volume_active_models" in response.text
+    assert "rust_analytics_burn_invalid_active_models" in response.text
 
 
 @pytest.mark.integration

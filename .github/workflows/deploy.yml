@@ -474,7 +474,9 @@ jobs:
           done
 
           metrics=$(curl --fail --silent --show-error "$metrics_url")
-          for metric in polars_batch_users_total linfa_prediction_total burn_prediction_total; do
+          for metric in polars_batch_users_total linfa_prediction_total burn_prediction_total \
+            rust_analytics_linfa_enabled rust_analytics_linfa_artifact_available \
+            rust_analytics_burn_volume_active_models rust_analytics_burn_invalid_active_models; do
             if ! echo "$metrics" | grep -q "^${metric} "; then
               echo "Rust analytics metric is missing: $metric" >&2
               exit 1

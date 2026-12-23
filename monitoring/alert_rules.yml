@@ -204,6 +204,24 @@ groups:
           summary: "Linfa fallback usage increased"
           description: "More than 10 predictions fell back to BKT/history over the last 5 minutes"
 
+      - alert: LinfaArtifactUnavailable
+        expr: rust_analytics_linfa_enabled == 1 and rust_analytics_linfa_artifact_available == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Enabled Linfa model artifact is unavailable"
+          description: "Linfa is enabled but its active artifact is missing, invalid, or cannot be loaded."
+
+      - alert: BurnVolumeArtifactInvalid
+        expr: rust_analytics_burn_invalid_active_models > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Burn model volume contains invalid active pointers"
+          description: "At least one active Burn model pointer cannot resolve to a verified artifact."
+
       # BKT gap spike - many BKT-derived gaps in a short time
       - alert: BKTGapSpike
         expr: increase(bkt_gaps_derived_total[5m]) > 10

@@ -1,6 +1,6 @@
 use once_cell::sync::Lazy;
 use prometheus::{
-    Encoder, GaugeVec, HistogramVec, IntCounter, IntCounterVec, Opts, Registry, TextEncoder,
+    Encoder, Gauge, GaugeVec, HistogramVec, IntCounter, IntCounterVec, Opts, Registry, TextEncoder,
 };
 // use std::collections::HashMap; // Not used
 
@@ -109,6 +109,46 @@ static BURN_FAILURE_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     c
 });
 
+static RUST_ANALYTICS_LINFA_ENABLED: Lazy<Gauge> = Lazy::new(|| {
+    let gauge = Gauge::with_opts(Opts::new(
+        "rust_analytics_linfa_enabled",
+        "Whether Linfa inference is enabled by runtime configuration",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(gauge.clone())).unwrap();
+    gauge
+});
+
+static RUST_ANALYTICS_LINFA_ARTIFACT_AVAILABLE: Lazy<Gauge> = Lazy::new(|| {
+    let gauge = Gauge::with_opts(Opts::new(
+        "rust_analytics_linfa_artifact_available",
+        "Whether the configured active Linfa artifact and metadata load and verify successfully",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(gauge.clone())).unwrap();
+    gauge
+});
+
+static RUST_ANALYTICS_BURN_VOLUME_ACTIVE_MODELS: Lazy<Gauge> = Lazy::new(|| {
+    let gauge = Gauge::with_opts(Opts::new(
+        "rust_analytics_burn_volume_active_models",
+        "Number of active Burn model artifacts available from the persistent model volume",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(gauge.clone())).unwrap();
+    gauge
+});
+
+static RUST_ANALYTICS_BURN_INVALID_ACTIVE_MODELS: Lazy<Gauge> = Lazy::new(|| {
+    let gauge = Gauge::with_opts(Opts::new(
+        "rust_analytics_burn_invalid_active_models",
+        "Number of active Burn model volume pointers with missing or invalid artifacts",
+    ))
+    .unwrap();
+    REGISTRY.register(Box::new(gauge.clone())).unwrap();
+    gauge
+});
+
 static POLARS_BATCH_USERS_TOTAL: Lazy<IntCounter> = Lazy::new(|| {
     let c = IntCounter::with_opts(Opts::new(
         "polars_batch_users_total",
@@ -188,6 +228,18 @@ pub fn inc_burn_failure() {
     BURN_FAILURE_TOTAL.inc();
 }
 
+pub fn set_model_deployment_status(
+    linfa_enabled: bool,
+    linfa_artifact_available: bool,
+    burn_volume_active_models: usize,
+    burn_invalid_active_models: usize,
+) {
+    RUST_ANALYTICS_LINFA_ENABLED.set(if linfa_enabled { 1.0 } else { 0.0 });
+    RUST_ANALYTICS_LINFA_ARTIFACT_AVAILABLE.set(if linfa_artifact_available { 1.0 } else { 0.0 });
+    RUST_ANALYTICS_BURN_VOLUME_ACTIVE_MODELS.set(burn_volume_active_models as f64);
+    RUST_ANALYTICS_BURN_INVALID_ACTIVE_MODELS.set(burn_invalid_active_models as f64);
+}
+
 pub fn inc_polars_batch_users(count: u64) {
     POLARS_BATCH_USERS_TOTAL.inc_by(count);
 }
@@ -235,6 +287,10 @@ pub fn gather_metrics() -> String {
     Lazy::force(&LINFA_FALLBACK_TOTAL);
     Lazy::force(&BURN_PREDICTION_TOTAL);
     Lazy::force(&BURN_FAILURE_TOTAL);
+    Lazy::force(&RUST_ANALYTICS_LINFA_ENABLED);
+    Lazy::force(&RUST_ANALYTICS_LINFA_ARTIFACT_AVAILABLE);
+    Lazy::force(&RUST_ANALYTICS_BURN_VOLUME_ACTIVE_MODELS);
+    Lazy::force(&RUST_ANALYTICS_BURN_INVALID_ACTIVE_MODELS);
     Lazy::force(&POLARS_BATCH_USERS_TOTAL);
     Lazy::force(&ANALYTICS_GRPC_REQUESTS);
     Lazy::force(&ANALYTICS_GRPC_DURATION);
@@ -297,8 +353,30 @@ mod tests {
         assert!(out.contains("linfa_fallback_total"));
         assert!(out.contains("burn_prediction_total"));
         assert!(out.contains("burn_prediction_failure_total"));
+        assert!(out.contains("rust_analytics_linfa_enabled"));
+        assert!(out.contains("rust_analytics_linfa_artifact_available"));
+        assert!(out.contains("rust_analytics_burn_volume_active_models"));
+        assert!(out.contains("rust_analytics_burn_invalid_active_models"));
         assert!(out.contains("polars_batch_users_total"));
         assert!(out.contains("analytics_grpc_requests_total"));
         assert!(out.contains("analytics_grpc_request_duration_seconds"));
+    }
+
+    #[test]
+    fn model_deployment_status_metrics_report_artifact_state_and_counts() {
+        set_model_deployment_status(true, false, 2, 1);
+        let out = gather_metrics();
+        assert!(out
+            .lines()
+            .any(|line| line == "rust_analytics_linfa_enabled 1"));
+        assert!(out
+            .lines()
+            .any(|line| line == "rust_analytics_linfa_artifact_available 0"));
+        assert!(out
+            .lines()
+            .any(|line| line == "rust_analytics_burn_volume_active_models 2"));
+        assert!(out
+            .lines()
+            .any(|line| line == "rust_analytics_burn_invalid_active_models 1"));
     }
 }
