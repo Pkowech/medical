@@ -120,11 +120,11 @@ export default withAuth(
         : 'none',
     });
 
-    // Middleware reads the cookie directly, before the client can refresh an expired token.
-    const hasValidToken = Boolean(
-      token &&
-      customToken?.accessToken &&
-      !customToken.error &&
+    const hasSessionToken = Boolean(
+      token && customToken?.accessToken && !customToken.error
+    );
+    const hasFreshAccessToken = Boolean(
+      hasSessionToken &&
       typeof customToken.accessTokenExpires === 'number' &&
       customToken.accessTokenExpires > Date.now()
     );
@@ -134,7 +134,7 @@ export default withAuth(
     // Keep marketing pages for guests; authenticated users belong in the app.
     if (isPublic) {
       if (
-        hasValidToken &&
+        hasFreshAccessToken &&
         (isMarketingPath(pathname) ||
           pathname.startsWith('/login') ||
           pathname.startsWith('/register'))
@@ -146,7 +146,7 @@ export default withAuth(
     }
 
     // If no valid token, redirect to login (not home page)
-    if (!hasValidToken) {
+    if (!hasSessionToken) {
       log('Session invalid or expired, redirecting to login', {
         pathname,
         hasToken: Boolean(token),
