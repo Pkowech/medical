@@ -436,8 +436,9 @@ jobs:
         run: >-
           docker run --rm
           --volume "$GITHUB_WORKSPACE/monitoring:/etc/prometheus:ro"
+          --entrypoint=/bin/promtool
           prom/prometheus:v2.55.0
-          promtool check config /etc/prometheus/prometheus.yml
+          check config /etc/prometheus/prometheus.yml
 
   docker-build-check:
     name: Docker build smoke check (no push)
