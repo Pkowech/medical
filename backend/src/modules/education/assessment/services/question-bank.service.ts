@@ -101,7 +101,10 @@ export class QuestionBankService {
           difficulty: question.difficulty,
           category: question.category,
           explanation: question.explanation,
-          choices: question.choices,
+          choices:
+            question.choices === null
+              ? Prisma.DbNull
+              : question.choices,
           optionsSnapshot: JSON.parse(JSON.stringify(dto.options ?? [])) as Prisma.InputJsonValue,
           conceptsCovered: question.conceptsCovered,
           tags: question.tags,
