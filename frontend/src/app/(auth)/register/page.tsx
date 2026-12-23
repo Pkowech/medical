@@ -15,15 +15,20 @@ export default function RegisterPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { register, isLoading } = useAuthStore();
-  const { isAuthenticated, signIn: nextAuthSignIn } = useAuth();
+  const { isAuthenticated, session, signIn: nextAuthSignIn } = useAuth();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [socialLoading, setSocialLoading] = useState(false);
 
   useEffect(() => {
+    if (session?.error) {
+      router.replace('/login?callbackUrl=%2Fdashboard');
+      return;
+    }
+
     if (isAuthenticated) {
       router.replace('/dashboard');
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, router, session?.error]);
 
   const [formData, setFormData] = useState<AuthFormData>({
     firstName: '',

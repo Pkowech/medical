@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -165,6 +166,12 @@ export class QuestionBankService {
     dto: UpdateQuestionBankDto,
     updatedBy: string,
   ): Promise<Question> {
+    if (Object.values(dto).every((value) => value === undefined)) {
+      throw new BadRequestException(
+        'At least one question field must be provided',
+      );
+    }
+
     const updatedQuestion = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
@@ -229,6 +236,11 @@ export class QuestionBankService {
           ...(dto.questionText !== undefined ? { text: dto.questionText } : {}),
           ...(dto.type !== undefined ? { type: dto.type } : {}),
           ...(dto.difficulty !== undefined ? { difficulty: dto.difficulty } : {}),
+          ...(dto.difficulty !== undefined
+            ? {
+                difficultyIndex: QuizUtils.getDifficultyIndex(dto.difficulty),
+              }
+            : {}),
           ...(dto.category !== undefined ? { category: dto.category } : {}),
           ...(dto.points !== undefined ? { points: dto.points } : {}),
           ...(dto.explanation !== undefined

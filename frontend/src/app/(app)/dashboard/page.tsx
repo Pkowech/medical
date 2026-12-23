@@ -25,8 +25,8 @@ export default function DashboardPage() {
   useEffect(() => {
     if (status === 'loading') return;
     const customSession = session as CustomSession;
-    if (customSession?.error === 'TokenExpiredError') {
-      console.warn('Dashboard: Token expired, redirecting to sign-in');
+    if (customSession?.error) {
+      console.warn('Dashboard: Session is invalid, redirecting to sign-in');
       router.replace('/login?callbackUrl=%2Fdashboard');
     } else if (status === 'unauthenticated' && !isOffline && !storeUser) {
       console.warn('Dashboard: User unauthenticated, redirecting to sign-in');

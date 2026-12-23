@@ -57,11 +57,7 @@ const navigationGroups: { id: string; label: string; itemIds: readonly string[] 
     label: 'Progress',
     itemIds: ['progress-tracking', 'achievements'],
   },
-  {
-    id: 'community',
-    label: 'Community',
-    itemIds: ['community'],
-  },
+  
   {
     id: 'account',
     label: 'Account & tools',

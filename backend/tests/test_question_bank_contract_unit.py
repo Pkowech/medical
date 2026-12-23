@@ -318,3 +318,168 @@ service.redisService = {
 });
 """
     )
+
+
+def test_explanation_override_creates_a_new_question_version():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { InstructorOverrideService } =
+  require('./src/modules/education/courses/services/instructor-override.service.ts');
+
+const question = {
+  id: 'question-1',
+  text: 'Question text?',
+  type: 'multiple_choice',
+  difficulty: 'medium',
+  category: 'general',
+  explanation: 'Original explanation',
+  choices: null,
+  conceptsCovered: [],
+  tags: [],
+  points: 1,
+  options: [{ text: 'Answer', isCorrect: true, order: 0 }],
+};
+let createdVersion;
+const tx = {
+  $queryRaw: async () => [],
+  instructorOverride: { create: async () => undefined },
+  question: {
+    update: async ({ data }) => Object.assign(question, data),
+    findUniqueOrThrow: async () => question,
+  },
+  questionVersion: {
+    findFirst: async () => ({ version: 1 }),
+    create: async ({ data }) => {
+      createdVersion = data;
+      return { id: 'version-2', ...data };
+    },
+  },
+  questionAuditEvent: { create: async () => undefined },
+};
+
+const service = Object.create(InstructorOverrideService.prototype);
+service.prisma = {
+  question: {
+    findUnique: async () => ({
+      unitId: 'unit-1',
+      topicIds: [],
+      quizQuestions: [],
+    }),
+  },
+  $transaction: async callback => callback(tx),
+  userResponse: { findMany: async () => [] },
+};
+service.redisService = { delPattern: async () => undefined, del: async () => undefined };
+service.logger = { log: () => undefined, error: () => undefined };
+
+(async () => {
+  await service.applyOverride({
+    instructorId: 'instructor-1',
+    questionId: 'question-1',
+    action: 'update_explanation',
+    newExplanation: 'Revised explanation',
+  });
+  assert.equal(createdVersion.version, 2);
+  assert.equal(createdVersion.explanation, 'Revised explanation');
+  assert.equal(createdVersion.status, 'draft');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_ai_generated_question_drafts_receive_initial_versions():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { MaterialQuestionGenerationService } =
+  require('./src/modules/education/assessment/services/material-question-generation.service.ts');
+
+const versions = [];
+const tx = {
+  $queryRaw: async () => [],
+  question: {
+    create: async () => ({ id: `question-${versions.length + 1}` }),
+    findUniqueOrThrow: async ({ where }) => ({
+      id: where.id,
+      text: 'Generated question text?',
+      type: 'multiple_choice',
+      difficulty: 'medium',
+      category: 'general',
+      explanation: 'Generated explanation',
+      choices: null,
+      conceptsCovered: [],
+      tags: [],
+      points: 1,
+      options: [
+        { text: 'Correct', isCorrect: true, order: 0 },
+        { text: 'Incorrect', isCorrect: false, order: 1 },
+      ],
+    }),
+  },
+  questionVersion: {
+    findFirst: async () => null,
+    create: async ({ data }) => {
+      versions.push(data);
+      return { id: `version-${versions.length}`, ...data };
+    },
+  },
+  questionAuditEvent: { create: async () => undefined },
+};
+
+const service = Object.create(MaterialQuestionGenerationService.prototype);
+service.prisma = {
+  unit: {
+    findUnique: async () => ({
+      id: 'unit-1',
+      courseId: 'course-1',
+      isPublished: true,
+      course: { status: 'published' },
+    }),
+  },
+  question: { findMany: async () => [] },
+  topic: { findMany: async () => [{ id: 'topic-1', name: 'Topic' }] },
+  material: {
+    findMany: async () => [{
+      id: 'material-1',
+      title: 'Source',
+      content: 'Published source content',
+      metadata: { shareWithCourse: true },
+    }],
+  },
+  $transaction: async callback => callback(tx),
+};
+service.generateQuestions = async (_materials, _topics, count) =>
+  Array.from({ length: count }, (_, index) => ({
+    text: `Generated question number ${index + 1}?`,
+    explanation: 'Source-grounded explanation',
+    difficulty: 'medium',
+    topicId: 'topic-1',
+    options: [
+      { text: 'Correct', isCorrect: true },
+      { text: 'Incorrect one', isCorrect: false },
+      { text: 'Incorrect two', isCorrect: false },
+      { text: 'Incorrect three', isCorrect: false },
+    ],
+  }));
+
+(async () => {
+  const createdCount = await service.ensureDraftQuestionsForUnit(
+    'unit-1',
+    'learner-1',
+    false,
+  );
+  assert.equal(createdCount, 5);
+  assert.equal(versions.length, 5);
+  assert.ok(versions.every(version => version.version === 1));
+  assert.ok(versions.every(version => version.status === 'draft'));
+  assert.ok(versions.every(version => version.changeNote === 'AI-generated draft'));
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )

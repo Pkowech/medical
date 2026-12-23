@@ -87,32 +87,7 @@ const navigationConfig: NavigationItem[] = [
       },
     ],
   },
-  {
-    id: 'community',
-    label: 'Community',
-    href: '/community',
-    icon: Users,
-    children: [
-      {
-        id: 'discussions',
-        label: 'Discussions',
-        href: '/community/discussions',
-        icon: MessageSquare,
-      },
-      {
-        id: 'messages',
-        label: 'Messages',
-        href: '/chat',
-        icon: MessageSquare,
-      },
-      {
-        id: 'study-groups',
-        label: 'Study Groups',
-        href: '/study-groups',
-        icon: Users,
-      },
-    ],
-  },
+  
   {
     id: 'instructor-dashboard',
     label: 'Instructor',
