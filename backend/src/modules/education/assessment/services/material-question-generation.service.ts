@@ -16,6 +16,7 @@ import {
 import Anthropic from '@anthropic-ai/sdk';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { RedisService } from '#infrastructure/redis/redis.service';
+import { createQuestionVersion } from '#common/utils/question-version.utils';
 
 const MATERIAL_DRAFT_TAG = 'ai-generated-material-draft';
 const REQUIRED_REVIEW_TAG = 'requires-instructor-review';
@@ -197,7 +198,7 @@ export class MaterialQuestionGenerationService {
 
     await this.prisma.$transaction(async (transaction) => {
       for (const candidate of uniqueCandidates) {
-        await transaction.question.create({
+        const question = await transaction.question.create({
           data: {
             text: candidate.text,
             type: QuestionType.multiple_choice,
@@ -224,7 +225,14 @@ export class MaterialQuestionGenerationService {
               })),
             },
           },
+          select: { id: true },
         });
+        await createQuestionVersion(
+          transaction,
+          question.id,
+          'system-auto-generation',
+          'AI-generated draft',
+        );
       }
     });
 

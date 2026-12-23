@@ -89,7 +89,7 @@ const service = new AuthService(
   {},
   { recordAuthStage: () => undefined },
   { trackSession: async (id, session) => { trackedSessions.push({ id, session }); } },
-  {},
+  { getSettings: async () => ({}) },
 );
 
 (async () => {

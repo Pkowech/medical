@@ -223,3 +223,98 @@ const input = {
 });
 """
     )
+
+
+def test_editing_question_creates_a_new_immutable_version():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { QuestionBankService } =
+  require('./src/modules/education/assessment/services/question-bank.service.ts');
+
+const question = {
+  id: 'question-1',
+  text: 'Original question text?',
+  type: 'multiple_choice',
+  difficulty: 'medium',
+  category: 'general',
+  explanation: 'Original explanation',
+  choices: null,
+  conceptsCovered: [],
+  tags: [],
+  points: 1,
+  metadata: null,
+  courseId: null,
+  unitId: 'unit-1',
+  topicIds: ['topic-1'],
+  quizQuestions: [],
+  options: [
+    { id: 'option-1', text: 'Old correct', isCorrect: true, order: 0 },
+    { id: 'option-2', text: 'Old incorrect', isCorrect: false, order: 1 },
+  ],
+};
+let createdVersion;
+const tx = {
+  $queryRaw: async () => [],
+  question: {
+    findUnique: async () => question,
+    update: async ({ data }) => Object.assign(question, data),
+    findUniqueOrThrow: async () => question,
+  },
+  option: {
+    deleteMany: async ({ where }) => {
+      question.options = question.options.filter(
+        option => !where.id.notIn || where.id.notIn.includes(option.id),
+      );
+    },
+    update: async ({ where, data }) => {
+      Object.assign(question.options.find(option => option.id === where.id), data);
+    },
+    create: async ({ data }) => question.options.push({
+      id: 'option-3',
+      ...data,
+    }),
+  },
+  quizAttempt: { count: async () => 0 },
+  questionVersion: {
+    findFirst: async () => ({ version: 1 }),
+    create: async ({ data }) => {
+      createdVersion = data;
+      return { id: 'version-2', ...data };
+    },
+  },
+  questionAuditEvent: { create: async () => undefined },
+};
+
+const service = Object.create(QuestionBankService.prototype);
+service.prisma = { $transaction: async callback => callback(tx) };
+service.redisService = {
+  delPattern: async () => undefined,
+  del: async () => undefined,
+};
+
+(async () => {
+  await service.updateQuestion(
+    'question-1',
+    {
+      questionText: 'Updated question text?',
+      options: [
+        { id: 'option-1', text: 'Updated correct', isCorrect: true },
+        { id: 'option-2', text: 'Updated incorrect', isCorrect: false },
+      ],
+    },
+    'editor-1',
+  );
+  assert.equal(createdVersion.version, 2);
+  assert.equal(createdVersion.text, 'Updated question text?');
+  assert.equal(createdVersion.status, 'draft');
+  assert.deepEqual(createdVersion.optionsSnapshot, [
+    { text: 'Updated correct', isCorrect: true, order: 0 },
+    { text: 'Updated incorrect', isCorrect: false, order: 1 },
+  ]);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )

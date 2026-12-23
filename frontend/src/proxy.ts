@@ -15,6 +15,7 @@ interface AuthenticatedRequest extends NextRequest {
 // Use an intersection type with JWT to avoid incompatible redeclaration
 export type CustomToken = JWT & {
   accessToken?: string;
+  accessTokenExpires?: number;
   refreshToken?: string;
   error?: string | null;
   exp?: number;
@@ -119,8 +120,14 @@ export default withAuth(
         : 'none',
     });
 
-    // Check token validity: must have token AND accessToken AND no error
-    const hasValidToken = Boolean(token && customToken?.accessToken && !customToken?.error);
+    // Middleware reads the cookie directly, before the client can refresh an expired token.
+    const hasValidToken = Boolean(
+      token &&
+      customToken?.accessToken &&
+      !customToken.error &&
+      typeof customToken.accessTokenExpires === 'number' &&
+      customToken.accessTokenExpires > Date.now()
+    );
 
     const isPublic = isPublicPath(pathname);
 

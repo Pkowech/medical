@@ -12,6 +12,7 @@ import { NotificationPriority } from '@prisma/client';
 import { PrismaService } from '#infrastructure/prisma/prisma.service';
 import { RedisService } from '#infrastructure/redis/redis.service';
 import { getErrorMessage } from '#common/utils/error.utils';
+import { createQuestionVersion } from '#common/utils/question-version.utils';
 
 export type OverrideAction = 'hide' | 'mark_irrelevant' | 'update_explanation';
 
@@ -102,6 +103,12 @@ export class InstructorOverrideService {
               where: { id: dto.questionId },
               data: { explanation: dto.newExplanation },
             });
+            await createQuestionVersion(
+              tx,
+              dto.questionId,
+              dto.instructorId,
+              'Instructor updated the explanation',
+            );
           }
           break;
       }

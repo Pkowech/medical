@@ -47,7 +47,9 @@ import {
   QuestionBankFilterDto,
   CreateExamPaperDto,
   UpdateExamPaperDto,
+  UpdateQuestionBankDto,
 } from '#common/dto/question-bank.dto';
+import { QuestionBankService } from '../services/question-bank.service';
 
 @ApiTags('Quiz')
 @ApiBearerAuth()
@@ -62,6 +64,7 @@ export class QuizController {
     private readonly topicQuizService: TopicQuizService,
     private readonly orchestrationService: WeaknessOrchestrationService,
     private readonly materialQuestionGenerationService: MaterialQuestionGenerationService,
+    private readonly questionBankService: QuestionBankService,
   ) {}
 
   @Get('unit/:unitId')
@@ -135,6 +138,23 @@ export class QuizController {
   @ApiOperation({ summary: 'Browse the question bank' })
   async getQuestionBank(@Query() filters: QuestionBankFilterDto) {
     return this.quizService.getQuestionBank(filters);
+  }
+
+  @Patch('bank/:questionId')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  @ApiOperation({ summary: 'Edit a question bank item and create a new version' })
+  async updateQuestionBankItem(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+    @Body() body: UpdateQuestionBankDto,
+  ) {
+    return this.questionBankService.updateQuestion(
+      questionId,
+      body,
+      req.user.id,
+    );
   }
 
   @Post()

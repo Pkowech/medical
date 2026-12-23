@@ -8,7 +8,13 @@ export const useAuth = () => {
   const { data: session, status } = useSession() ?? UNAUTHENTICATED_SESSION;
 
   const isLoading = status === 'loading';
-  const isAuthenticated = status === 'authenticated';
+  const isAuthenticated = Boolean(
+    status === 'authenticated' &&
+    session?.user?.accessToken &&
+    !session.error &&
+    typeof session.user.accessTokenExpires === 'number' &&
+    session.user.accessTokenExpires > Date.now()
+  );
 
   // Wrap authService methods so callers can use a single hook
   const login = async (

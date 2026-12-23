@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { AssessmentConfigService } from '../../../../config/assessment.config';
@@ -14,7 +19,11 @@ import {
   InvalidQuestionTypeException,
 } from '../../../../common/exceptions';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { CreateQuestionBankDto } from '../../../../common/dto/question-bank.dto';
+import {
+  CreateQuestionBankDto,
+  UpdateQuestionBankDto,
+} from '../../../../common/dto/question-bank.dto';
+import { createQuestionVersion } from '../../../../common/utils/question-version.utils';
 
 @Injectable()
 @ApiTags('questions')
@@ -149,6 +158,165 @@ export class QuestionBankService {
       ),
     ]);
     return question;
+  }
+
+  async updateQuestion(
+    questionId: string,
+    dto: UpdateQuestionBankDto,
+    updatedBy: string,
+  ): Promise<Question> {
+    const updatedQuestion = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
+      `;
+      const currentQuestion = await tx.question.findUnique({
+        where: { id: questionId },
+        include: {
+          options: { orderBy: { order: 'asc' } },
+          quizQuestions: { select: { quizId: true } },
+        },
+      });
+      if (!currentQuestion) {
+        throw new QuestionNotFoundException(questionId);
+      }
+
+      const quizIds = [
+        ...new Set(currentQuestion.quizQuestions.map(({ quizId }) => quizId)),
+      ].sort();
+      for (const quizId of quizIds) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM quizzes WHERE id = ${quizId} FOR UPDATE
+        `;
+      }
+      if (
+        quizIds.length > 0 &&
+        (await tx.quizAttempt.count({ where: { quizId: { in: quizIds } } })) > 0
+      ) {
+        throw new ConflictException(
+          'Questions used by attempted quizzes cannot be changed; create a new question instead',
+        );
+      }
+
+      const questionType = dto.type ?? currentQuestion.type;
+      const options = dto.options ?? currentQuestion.options;
+      this.validateQuestionOptions(questionType, options);
+
+      if (dto.courseId !== undefined || dto.unitId !== undefined) {
+        await this.validateCourseAndUnit(
+          dto.courseId ?? currentQuestion.courseId ?? undefined,
+          dto.unitId ?? currentQuestion.unitId ?? undefined,
+        );
+      }
+
+      const metadata =
+        currentQuestion.metadata &&
+        typeof currentQuestion.metadata === 'object' &&
+        !Array.isArray(currentQuestion.metadata)
+          ? currentQuestion.metadata
+          : {};
+      const metadataUpdates = {
+        ...(dto.reference !== undefined ? { reference: dto.reference } : {}),
+        ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
+      };
+      const updatedMetadata =
+        Object.keys(metadataUpdates).length > 0
+          ? { ...metadata, ...metadataUpdates }
+          : undefined;
+
+      await tx.question.update({
+        where: { id: questionId },
+        data: {
+          ...(dto.questionText !== undefined ? { text: dto.questionText } : {}),
+          ...(dto.type !== undefined ? { type: dto.type } : {}),
+          ...(dto.difficulty !== undefined ? { difficulty: dto.difficulty } : {}),
+          ...(dto.category !== undefined ? { category: dto.category } : {}),
+          ...(dto.points !== undefined ? { points: dto.points } : {}),
+          ...(dto.explanation !== undefined
+            ? { explanation: dto.explanation }
+            : {}),
+          ...(dto.tags !== undefined ? { tags: dto.tags } : {}),
+          ...(dto.courseId !== undefined ? { courseId: dto.courseId } : {}),
+          ...(dto.unitId !== undefined ? { unitId: dto.unitId } : {}),
+          ...(updatedMetadata ? { metadata: updatedMetadata } : {}),
+        },
+      });
+
+      if (dto.options) {
+        const existingOptionIds = new Set(
+          currentQuestion.options.map(({ id }) => id),
+        );
+        const requestedOptionIds = dto.options.flatMap((option) =>
+          option.id ? [option.id] : [],
+        );
+        if (
+          requestedOptionIds.some((id) => !existingOptionIds.has(id)) ||
+          new Set(requestedOptionIds).size !== requestedOptionIds.length
+        ) {
+          throw new InvalidQuestionTypeException(
+            'Question options must belong to this question and cannot be duplicated',
+          );
+        }
+
+        await tx.option.deleteMany({
+          where: {
+            questionId,
+            id: { notIn: requestedOptionIds },
+          },
+        });
+        for (const [order, option] of dto.options.entries()) {
+          if (option.id) {
+            await tx.option.update({
+              where: { id: option.id },
+              data: {
+                text: option.text,
+                isCorrect: option.isCorrect ?? false,
+                order,
+              },
+            });
+          } else {
+            await tx.option.create({
+              data: {
+                questionId,
+                text: option.text,
+                isCorrect: option.isCorrect ?? false,
+                order,
+              },
+            });
+          }
+        }
+      }
+
+      const question = await tx.question.findUniqueOrThrow({
+        where: { id: questionId },
+        include: { options: { orderBy: { order: 'asc' } } },
+      });
+      await createQuestionVersion(
+        tx,
+        questionId,
+        updatedBy,
+        'Question bank edit',
+      );
+      return question;
+    });
+
+    await Promise.all([
+      this.redisService.delPattern('questions:*'),
+      this.redisService.delPattern('adaptive_quiz_questions:*'),
+      this.redisService.delPattern('unit:*:questions:v3:*'),
+      this.redisService.delPattern('topic:*:questions:v3:*'),
+      this.redisService.del(`question:${questionId}:*`),
+      ...(updatedQuestion.unitId
+        ? [
+            this.redisService.del(`unit:${updatedQuestion.unitId}:questions:v2`),
+            this.redisService.del(`unit_quiz:${updatedQuestion.unitId}`),
+          ]
+        : []),
+      ...updatedQuestion.topicIds.map((topicId) =>
+        this.redisService.del(`topic:${topicId}:questions:v2`),
+      ),
+    ]);
+
+    return updatedQuestion;
   }
 
   @ApiOperation({ summary: 'Find questions based on filters' })
