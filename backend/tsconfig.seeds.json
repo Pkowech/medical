@@ -12,7 +12,6 @@
     "prisma/seeds/**/*.js",
     "prisma/seeds/**/*.cjs",
     "scripts/**/*seed*.ts",
-    "scripts/**/*seed*.js",
     "scripts/convert_extract_to_seed.ts",
     "verify-seed.ts",
     "materials-seed-code.ts"
