@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
 
@@ -6,6 +7,7 @@ use std::{fs, io};
 struct ActiveBurnArtifact {
     version: String,
     artifact_path: PathBuf,
+    artifact_sha256: String,
 }
 
 /// Root directory shared by offline model training and the running service.
@@ -79,6 +81,7 @@ fn publish_burn_model_in(
     let manifest = ActiveBurnArtifact {
         version: version.to_string(),
         artifact_path: relative_artifact,
+        artifact_sha256: format!("{:x}", Sha256::digest(fs::read(&artifact)?)),
     };
     let manifest_dir = root.join("logistic_regression").join(&user_id);
     fs::create_dir_all(&manifest_dir)?;
@@ -111,10 +114,18 @@ fn resolve_burn_model_path_in(
     registered_model_path: Result<Option<String>, String>,
 ) -> Result<PathBuf, String> {
     match registered_model_path {
-        Ok(Some(path)) if Path::new(&path).is_file() => Ok(PathBuf::from(path)),
-        Ok(Some(path)) => active_burn_model_path_in(model_root, user_id).map_err(|error| {
-            format!("Registered Burn artifact is unavailable at {path}, and no valid model-volume manifest exists: {error}")
-        }),
+        Ok(Some(path)) => {
+            let deployed = active_burn_model_path_in(model_root, user_id).map_err(|error| {
+                format!("Registered Burn artifact cannot be verified against the model-volume manifest: {error}")
+            })?;
+            let registered = Path::new(&path).canonicalize().map_err(|error| {
+                format!("Registered Burn artifact is unavailable: {error}")
+            })?;
+            if registered != deployed.canonicalize().map_err(|error| error.to_string())? {
+                return Err("Registered Burn artifact does not match the verified model-volume artifact".to_string());
+            }
+            Ok(deployed)
+        }
         Ok(None) => active_burn_model_path_in(model_root, user_id).map_err(|error| {
             format!("No active trained model is registered or deployed on the model volume: {error}")
         }),
@@ -175,6 +186,15 @@ pub(crate) fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io:
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "Active Burn model artifact is missing",
+        ));
+    }
+    let actual_sha256 = format!("{:x}", Sha256::digest(fs::read(&canonical_artifact)?));
+    if manifest.artifact_sha256.len() != 64
+        || !manifest.artifact_sha256.eq_ignore_ascii_case(&actual_sha256)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Active Burn model artifact checksum does not match its manifest",
         ));
     }
     Ok(artifact)

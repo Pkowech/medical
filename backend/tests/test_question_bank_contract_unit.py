@@ -431,6 +431,8 @@ const tx = {
 };
 
 const service = Object.create(MaterialQuestionGenerationService.prototype);
+service.anthropic = {};
+service.logger = { log: () => undefined };
 service.prisma = {
   unit: {
     findUnique: async () => ({

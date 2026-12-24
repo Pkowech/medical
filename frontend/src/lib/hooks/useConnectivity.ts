@@ -5,6 +5,9 @@ import { initializeOfflineQueue } from '@/features/learning-management/services/
 const CONNECTIVITY_STATUS_POLL_INTERVAL_MS = 30_000;
 
 export function useConnectivity() {
+  const [isBrowserOnline, setIsBrowserOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -43,6 +46,7 @@ export function useConnectivity() {
 
     // 1. Online/Offline Listeners — probe via syncService (not navigator.onLine alone).
     const handleOnline = () => {
+      setIsBrowserOnline(true);
       void syncService
         .syncOutbox()
         .then(() => refreshStatus())
@@ -52,7 +56,10 @@ export function useConnectivity() {
           }
         });
     };
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsBrowserOnline(false);
+      setIsOnline(false);
+    };
     const handleQueueUpdated = () => void refreshStatus();
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
@@ -89,6 +96,7 @@ export function useConnectivity() {
   }, [refreshStatus]);
 
   return {
+    isBrowserOnline,
     isOnline,
     pendingChanges,
     failedChanges,

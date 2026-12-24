@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 export function ConnectivityIndicator() {
   const pathname = usePathname();
   const {
+    isBrowserOnline,
     isOnline,
     pendingChanges,
     failedChanges,
@@ -72,13 +73,14 @@ export function ConnectivityIndicator() {
         pathname?.startsWith('/quiz/unit/')
           ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
           : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4',
-        !isOnline && "bg-red-500 text-white",
+        !isBrowserOnline && "bg-red-500 text-white",
+        isBrowserOnline && !isOnline && "bg-amber-600 text-white",
         (statusError || failedChanges > 0 || (pendingChanges > 0 && !!latestFailure)) && "bg-amber-600 text-white",
         isOnline && failedChanges === 0 && !statusError && !latestFailure && !showSuccess && "bg-blue-600 text-white",
         showSuccess && "bg-green-600 text-white"
       )}
     >
-      {!isOnline && (
+      {!isBrowserOnline && (
         <>
           <WifiOff className="w-4 h-4" />
           <span className="text-sm font-medium">You are offline</span>
@@ -87,6 +89,13 @@ export function ConnectivityIndicator() {
               {pendingChanges} pending
             </span>
           )}
+        </>
+      )}
+
+      {isBrowserOnline && !isOnline && (
+        <>
+          <AlertCircle className="w-4 h-4" />
+          <span className="text-sm font-medium">Service unavailable</span>
         </>
       )}
 

@@ -251,7 +251,9 @@ function configureRateLimiting(
     ),
     max: config.get<number>('RATE_LIMIT_MAX', isProduction ? 500 : 5000),
     skip: (request) =>
-      request.path === '/health' || request.path.startsWith('/health/'),
+      request.path === '/health' ||
+      request.path.startsWith('/health/') ||
+      request.path.endsWith('/auth/login'),
     message:
       'Too many requests from this IP, please try again after 15 minutes',
     standardHeaders: true,
