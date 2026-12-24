@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { isOfflineQueueableRequest } from '@/lib/core/offline/offlineQueuePolicy';
 import { OfflineQueuedError } from '@/lib/core/offline/offlineQueuedError';
 import { clearApiGetCacheForUser, readApiGetCache, writeApiGetCache } from '@/lib/core/apiGetCache';
+import { lockOfflineVault } from '@/lib/core/offline/offlineVault';
 
 // Enhanced error classification
 type ErrorType = 'network' | 'timeout' | 'auth' | 'validation' | 'server' | 'unknown';
@@ -294,6 +295,7 @@ class ApiService {
 
               // Clear store immediately to prevent other parallel requests from using the stale token
               await this.clearOfflineCacheForCurrentUser();
+              lockOfflineVault();
               useAuthStore.getState().clearUser();
 
               // Use Promise.race to add timeout to signOut
@@ -323,6 +325,7 @@ class ApiService {
             if (!this.isSigningOut) {
               this.isSigningOut = true;
               await this.clearOfflineCacheForCurrentUser();
+              lockOfflineVault();
               useAuthStore.getState().clearUser();
 
               // Use Promise.race to add timeout to signOut
@@ -444,8 +447,8 @@ class ApiService {
     const request = this.executeGetWithCache<T>(
       url,
       options,
-      cacheKey,
-      userId,
+      responseCacheTtl > 0 ? cacheKey : undefined,
+      responseCacheTtl > 0 ? userId : undefined,
       () => this.getCache.get(cacheKey) === currentEntry.entry,
     );
     const entry: CachedGetEntry = { expiresAt: Number.POSITIVE_INFINITY, request };

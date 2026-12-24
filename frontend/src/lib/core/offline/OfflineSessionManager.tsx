@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { offlineService } from './offlineService';
 import { syncService } from './syncService';
+import { lockOfflineVault } from './offlineVault';
 
 export function OfflineSessionManager() {
   const { data: session, status } = useSession();
@@ -18,6 +19,7 @@ export function OfflineSessionManager() {
     const activateUser = async () => {
       const previousUserId = offlineService.getActiveOfflineUserId();
       if (previousUserId && previousUserId !== userId) {
+        lockOfflineVault(previousUserId);
         try {
           await offlineService.clearUserOfflineContent(previousUserId);
         } catch (error) {

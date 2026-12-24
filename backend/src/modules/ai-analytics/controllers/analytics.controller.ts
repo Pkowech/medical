@@ -173,12 +173,16 @@ export class AnalyticsController {
   @Roles(Role.admin)
   @ApiOperation({ summary: 'Get overall analytics metrics' })
   async getMetrics() {
-    const analytics = await this.userAnalyticsService.getSystemAnalytics();
+    const [analytics, trainingFeatureCapture] = await Promise.all([
+      this.userAnalyticsService.getSystemAnalytics(),
+      this.userAnalyticsService.getTrainingFeatureCaptureMetrics(),
+    ]);
     return {
       totalUsers: analytics.totalUsers,
       totalCourses: analytics.publishedCourses,
       activeToday: analytics.activeToday,
       averageRating: Math.round(analytics.averageCourseRating * 10) / 10,
+      trainingFeatureCapture,
     };
   }
 }

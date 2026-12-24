@@ -208,6 +208,15 @@ export class UserAnalyticsService implements OnModuleInit {
     return this.callGrpc(this.analyticsServiceGrpc.getSystemAnalytics({}));
   }
 
+  async getTrainingFeatureCaptureMetrics() {
+    return this.performanceMetrics.getStats(
+      ANALYTICS_METRICS_CONFIG.ENDPOINTS.TRAINING_FEATURE_CAPTURE,
+      'GET',
+      ANALYTICS_METRICS_CONFIG.PROVIDERS.GRPC,
+      true,
+    );
+  }
+
   async getCourseStatistics(userId: string) {
     return this.learningAnalyticsService.getCourseStatistics(userId);
   }

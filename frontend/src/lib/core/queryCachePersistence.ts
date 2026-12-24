@@ -50,15 +50,12 @@ export async function restorePersistentQueryCache(
     const db = await initDB();
     if (signal?.aborted) return;
 
-    let persisted = await db.get('queryCache', cacheKey);
+    const persisted = await db.get('queryCache', cacheKey);
     if (signal?.aborted) return;
 
-    if (!persisted) {
-      const legacySerialized = window.localStorage.getItem(cacheKey);
-      if (legacySerialized) {
-        window.localStorage.removeItem(cacheKey);
-      }
-    }
+    window.localStorage.removeItem(
+      `${LEGACY_CACHE_KEY_PREFIX}${encodeURIComponent(userId)}`,
+    );
     await db.delete(
       'queryCache',
       `${LEGACY_CACHE_KEY_PREFIX}${encodeURIComponent(userId)}`,

@@ -25,6 +25,7 @@ import {
 import { OfflineSessionManager } from '@/lib/core/offline/OfflineSessionManager';
 import { HeaderProvider } from '@/core/providers/HeaderContext';
 import { OfflineVaultUnlock } from '@/core/app/components/offline/OfflineVaultUnlock';
+import { isOfflineVaultUnlocked } from '@/lib/core/offline/offlineVault';
 
 // Theme context interface
 interface ThemeContextType {
@@ -170,6 +171,7 @@ function PersistentQueryCache() {
     let unsubscribe: (() => void) | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let restoreTimeout: ReturnType<typeof setTimeout> | undefined;
+    let unlockRestoreController: AbortController | undefined;
     const restoreAbortController = new AbortController();
 
     const initialize = async () => {
@@ -206,6 +208,26 @@ function PersistentQueryCache() {
             void persistPersistentQueryCache(client, cacheKey);
           }, 250);
         });
+
+        const onVaultUnlocked = (event: Event) => {
+          const detail = (event as CustomEvent<{ userId: string; unlocked: boolean }>).detail;
+          if (detail.userId !== activeUserId || !detail.unlocked || !cacheKey) return;
+          unlockRestoreController?.abort();
+          unlockRestoreController = new AbortController();
+          void restorePersistentQueryCache(client, cacheKey, unlockRestoreController.signal);
+        };
+        window.addEventListener('medtrack:offline-vault', onVaultUnlocked);
+        if (activeUserId && isOfflineVaultUnlocked(activeUserId) && cacheKey) {
+          unlockRestoreController = new AbortController();
+          void restorePersistentQueryCache(client, cacheKey, unlockRestoreController.signal);
+        }
+        const cleanupUnlockListener = () =>
+          window.removeEventListener('medtrack:offline-vault', onVaultUnlocked);
+        const originalCleanup = unsubscribe;
+        unsubscribe = () => {
+          originalCleanup?.();
+          cleanupUnlockListener();
+        };
       }
     };
     void initialize();
@@ -213,6 +235,7 @@ function PersistentQueryCache() {
     return () => {
       active = false;
       restoreAbortController.abort();
+      unlockRestoreController?.abort();
       unsubscribe?.();
       if (timeout) clearTimeout(timeout);
       if (restoreTimeout) clearTimeout(restoreTimeout);

@@ -51,6 +51,8 @@ export async function writeApiGetCache(
 
   const db = await initDB();
   if (!shouldWrite()) return;
+  const encryptedValue = await encryptOfflineValue(userId, value);
+  if (!shouldWrite() || !isOfflineVaultUnlocked(userId)) return;
   const transaction = db.transaction('apiGetCache', 'readwrite');
   const store = transaction.store;
   const entries = await store.index('by-user').getAll(userId);
@@ -76,7 +78,6 @@ export async function writeApiGetCache(
     return;
   }
 
-  const encryptedValue = await encryptOfflineValue(userId, value);
   const entry: PersistedApiGetCacheEntry = { key, userId, savedAt: now, value: encryptedValue };
   await store.put(entry);
   await transaction.done;

@@ -1175,6 +1175,7 @@ export class AssessmentAnalyticsService implements OnModuleInit {
 
       const result = { score: response.score };
       if (skillId) {
+        const captureStartedAt = Date.now();
         let featureSnapshot = captureTrainingFeatures
           ? selectTrainingFeatureSnapshot({
               features: response.featureValues,
@@ -1205,6 +1206,19 @@ export class AssessmentAnalyticsService implements OnModuleInit {
           this.logger.warn(
             `Prediction for ${userId} was recorded without a valid Linfa v5 feature snapshot`,
           );
+        }
+        if (captureTrainingFeatures) {
+          void this.performanceMetrics.recordMetric({
+            endpoint:
+              ANALYTICS_METRICS_CONFIG.ENDPOINTS.TRAINING_FEATURE_CAPTURE,
+            method: 'GET',
+            provider: ANALYTICS_METRICS_CONFIG.PROVIDERS.GRPC,
+            userId,
+            responseTimeMs: Date.now() - captureStartedAt,
+            cacheHit: false,
+            success: Boolean(featureSnapshot),
+            timestamp: new Date(),
+          });
         }
         await this.predictionValidator.recordPrediction(
           userId,

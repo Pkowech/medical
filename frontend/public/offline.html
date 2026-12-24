@@ -180,10 +180,14 @@
         <div class="row">
           <label>
             <span class="small">Offline passphrase</span>
-            <input id="offline-vault-passphrase" type="password" autocomplete="current-password" />
+            <input id="offline-vault-passphrase" type="password" autocomplete="current-password" minlength="12" />
           </label>
           <button id="offline-vault-unlock" type="button">Unlock</button>
         </div>
+        <label id="offline-vault-confirm-wrap" hidden>
+          <span class="small">Confirm passphrase</span>
+          <input id="offline-vault-confirm" type="password" autocomplete="new-password" minlength="12" />
+        </label>
         <p id="offline-vault-error" class="status error" hidden role="alert"></p>
       </section>
       <p class="storage-note">Saved PDFs and quizzes live in MedTrack Hub’s local app storage on this device (browser IndexedDB). They do not appear in your system Downloads or Files app. Clearing this browser’s site data can remove them.</p>
@@ -229,6 +233,7 @@
         let currentAnswers = {};
         let pdfObjectUrl;
         let vaultUnlocked = false;
+        let vaultKey;
 
         const requestValue = request => new Promise((resolve, reject) => {
           request.onsuccess = () => resolve(request.result);
@@ -745,37 +750,71 @@
             const entry = await requestValue(transaction.objectStore('offlineVault').get(activeUserId));
             await transactionDone(transaction);
             if (!entry) {
-              vaultUnlocked = true;
-              document.getElementById('offline-vault').hidden = true;
-              await loadLibrary();
-              return;
-            }
-            const material = await crypto.subtle.importKey(
-              'raw',
-              new TextEncoder().encode(passphrase),
-              'PBKDF2',
-              false,
-              ['deriveKey'],
-            );
-            const key = await crypto.subtle.deriveKey(
-              { name: 'PBKDF2', hash: 'SHA-256', salt: entry.salt, iterations: entry.iterations },
-              material,
-              { name: 'AES-GCM', length: 256 },
-              false,
-              ['decrypt'],
-            );
-            const verifier = await crypto.subtle.decrypt(
-              { name: 'AES-GCM', iv: entry.verifierIv },
-              key,
-              entry.verifier,
-            );
-            const expected = new TextEncoder().encode('medtrack-offline-vault:v1');
-            const actual = new Uint8Array(verifier);
-            if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
-              throw new Error('Incorrect offline passphrase.');
+              const confirmation = document.getElementById('offline-vault-confirm').value;
+              if (passphrase.length < 12) throw new Error('Use a passphrase with at least 12 characters.');
+              if (passphrase !== confirmation) throw new Error('The passphrases do not match.');
+              const salt = crypto.getRandomValues(new Uint8Array(16));
+              const verifierIv = crypto.getRandomValues(new Uint8Array(12));
+              const material = await crypto.subtle.importKey(
+                'raw',
+                new TextEncoder().encode(passphrase),
+                'PBKDF2',
+                false,
+                ['deriveKey'],
+              );
+              vaultKey = await crypto.subtle.deriveKey(
+                { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 },
+                material,
+                { name: 'AES-GCM', length: 256 },
+                false,
+                ['encrypt', 'decrypt'],
+              );
+              const verifier = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: verifierIv },
+                vaultKey,
+                new TextEncoder().encode('medtrack-offline-vault:v1'),
+              );
+              const writeTransaction = database.transaction('offlineVault', 'readwrite');
+              writeTransaction.objectStore('offlineVault').add({
+                userId: activeUserId,
+                version: 1,
+                iterations: 310000,
+                salt,
+                verifierIv,
+                verifier,
+                createdAt: Date.now(),
+              });
+              await transactionDone(writeTransaction);
+            } else {
+              const material = await crypto.subtle.importKey(
+                'raw',
+                new TextEncoder().encode(passphrase),
+                'PBKDF2',
+                false,
+                ['deriveKey'],
+              );
+              vaultKey = await crypto.subtle.deriveKey(
+                { name: 'PBKDF2', hash: 'SHA-256', salt: entry.salt, iterations: entry.iterations },
+                material,
+                { name: 'AES-GCM', length: 256 },
+                false,
+                ['decrypt'],
+              );
+              const verifier = await crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: entry.verifierIv },
+                vaultKey,
+                entry.verifier,
+              );
+              const expected = new TextEncoder().encode('medtrack-offline-vault:v1');
+              const actual = new Uint8Array(verifier);
+              if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
+                throw new Error('Incorrect offline passphrase.');
+              }
             }
             vaultUnlocked = true;
             document.getElementById('offline-vault').hidden = true;
+            document.getElementById('offline-vault-passphrase').value = '';
+            document.getElementById('offline-vault-confirm').value = '';
             await loadLibrary();
           } catch (unlockError) {
             error.textContent = unlockError instanceof Error ? unlockError.message : 'Could not unlock offline storage.';
@@ -798,12 +837,17 @@
                 vaultTransaction.objectStore('offlineVault').get(activeUserId),
               );
               await transactionDone(vaultTransaction);
-              if (vaultEntry) {
-                document.getElementById('offline-vault').hidden = false;
-                library.hidden = true;
-                topicView.hidden = true;
-                return;
-              }
+              document.getElementById('offline-vault').hidden = false;
+              document.getElementById('offline-vault-confirm-wrap').hidden = Boolean(vaultEntry);
+              document.getElementById('offline-vault-title').textContent = vaultEntry
+                ? 'Unlock offline storage'
+                : 'Protect offline storage';
+              document.getElementById('offline-vault-unlock').textContent = vaultEntry
+                ? 'Unlock'
+                : 'Create & unlock';
+              library.hidden = true;
+              topicView.hidden = true;
+              return;
             }
             const requestedTopicId = topicIdFromPath();
             if (requestedTopicId && activeUserId) {

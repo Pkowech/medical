@@ -120,6 +120,7 @@ export interface OfflineTopicMaterial {
   mimeType: 'application/pdf';
   size: number;
   content: Blob;
+  encryption?: { version: number; iv: Uint8Array };
   cachedAt: number;
   lastOpenedAt?: number;
   openCount?: number;
@@ -130,6 +131,7 @@ export interface OfflineTopicQuiz {
   userId: string;
   topicId: string;
   questions: OfflineQuizQuestion[];
+  encryptedQuestions?: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer };
   cachedAt: number;
 }
 
@@ -163,6 +165,7 @@ export interface OfflinePracticeAttempt {
   userId: string;
   topicId: string;
   responses: Array<{ questionId: string; selectedAnswers: string[] }>;
+  encryptedResponses?: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer };
   status: 'draft' | 'pending' | 'synced' | 'failed';
   score?: number;
   lastError?: string;

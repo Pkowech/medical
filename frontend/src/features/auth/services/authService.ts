@@ -13,6 +13,7 @@ import { ApiResponse, Session } from '@/shared/types';
 import { hasPermission, hasAnyPermission, Role } from '@/lib/auth/roles';
 import { getSafeRoles } from '@/shared/enums/role.enum';
 import { offlineService } from '@/lib/core/offline/offlineService';
+import { lockOfflineVault } from '@/lib/core/offline/offlineVault';
 
 type GenericRecord = Record<string, unknown>;
 
@@ -89,6 +90,7 @@ class AuthService {
     try {
       const userId = useAuthStore.getState().user?.id;
       if (userId) {
+        lockOfflineVault(userId);
         try {
           await offlineService.clearUserOfflineContent(userId);
         } catch (error) {

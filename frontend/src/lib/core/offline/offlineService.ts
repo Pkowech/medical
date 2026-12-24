@@ -11,7 +11,14 @@ import {
   OfflineTopicQuiz,
 } from './db';
 import { syncService } from './syncService';
-import { getOfflineVaultEntry, isOfflineVaultUnlocked } from './offlineVault';
+import {
+  decryptOfflineBytes,
+  decryptOfflineValue,
+  encryptOfflineBytes,
+  encryptOfflineValue,
+  getOfflineVaultEntry,
+  isOfflineVaultUnlocked,
+} from './offlineVault';
 
 const OFFLINE_USER_KEY = 'medtrack-offline-user';
 const OFFLINE_CONTENT_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -28,7 +35,7 @@ class OfflineService {
 
   private async requireUnlockedOfflineCache(userId: string): Promise<void> {
     const vault = await getOfflineVaultEntry(userId);
-    if (vault && !isOfflineVaultUnlocked(userId)) {
+    if (!vault || !isOfflineVaultUnlocked(userId)) {
       throw new Error('Unlock offline storage before reading or saving cached private data.');
     }
   }
@@ -91,18 +98,27 @@ class OfflineService {
     const bundleId = this.topicBundleId(input.userId, input.topicId);
     const existing = await db.get('offlineTopics', bundleId);
     const now = Date.now();
-    const newMaterials: OfflineTopicMaterial[] = input.materials.map(material => ({
-      id: this.materialId(input.userId, input.topicId, material.materialId),
-      userId: input.userId,
-      topicId: input.topicId,
-      materialId: material.materialId,
-      title: material.title,
-      description: material.description,
-      mimeType: 'application/pdf',
-      size: material.content.size,
-      content: material.content,
-      cachedAt: now,
-    }));
+    const newMaterials = await Promise.all(
+      input.materials.map(async material => {
+        const encrypted = await encryptOfflineBytes(
+          input.userId,
+          await material.content.arrayBuffer(),
+        );
+        return {
+          id: this.materialId(input.userId, input.topicId, material.materialId),
+          userId: input.userId,
+          topicId: input.topicId,
+          materialId: material.materialId,
+          title: material.title,
+          description: material.description,
+          mimeType: 'application/pdf' as const,
+          size: material.content.size,
+          content: new Blob([encrypted.ciphertext], { type: 'application/octet-stream' }),
+          encryption: { version: encrypted.version, iv: encrypted.iv },
+          cachedAt: now,
+        };
+      }),
+    );
     const materialRecords = new Map(newMaterials.map(material => [material.materialId, material]));
     for (const [materialId, material] of materialRecords) {
       const previous = await db.get(
@@ -133,7 +149,12 @@ class OfflineService {
       input.preserveCachedQuiz
         ? await db.get('offlineTopicQuizzes', bundleId)
         : undefined;
-    const questions = input.questions.length ? input.questions : cachedQuiz?.questions ?? [];
+    const cachedQuestions = cachedQuiz
+      ? cachedQuiz.encryptedQuestions
+        ? await decryptOfflineValue(input.userId, cachedQuiz.encryptedQuestions)
+        : cachedQuiz.questions
+      : [];
+    const questions = input.questions.length ? input.questions : cachedQuestions;
     const complete = input.isComplete ?? input.cacheMode !== 'session';
     const bundle: OfflineTopicBundle = {
       id: bundleId,
@@ -159,6 +180,7 @@ class OfflineService {
       lastOpenedAt: existing?.lastOpenedAt,
       openedMaterialIds: existing?.openedMaterialIds,
     };
+    const encryptedQuestions = await encryptOfflineValue(input.userId, questions);
     const tx = db.transaction(
       ['offlineTopics', 'offlineTopicMaterials', 'offlineTopicQuizzes'],
       'readwrite',
@@ -178,7 +200,8 @@ class OfflineService {
       id: bundleId,
       userId: input.userId,
       topicId: input.topicId,
-      questions,
+      questions: [],
+      encryptedQuestions,
       cachedAt: now,
     });
     await tx.done;
@@ -229,7 +252,7 @@ class OfflineService {
         'offlineTopicMaterials',
         this.materialId(userId, topicId, materialId),
       );
-      if (material) materials.push(material);
+      if (material) materials.push(await this.decryptMaterial(userId, material));
     }
     return materials;
   }
@@ -242,7 +265,11 @@ class OfflineService {
     const bundle = await this.getOfflineTopicBundle(userId, topicId);
     if (!bundle?.materialIds.includes(materialId)) return undefined;
     const db = await this.initialize();
-    return db.get('offlineTopicMaterials', this.materialId(userId, topicId, materialId));
+    const material = await db.get(
+      'offlineTopicMaterials',
+      this.materialId(userId, topicId, materialId),
+    );
+    return material ? this.decryptMaterial(userId, material) : undefined;
   }
 
   async markOfflineMaterialOpened(
@@ -280,7 +307,13 @@ class OfflineService {
     const bundle = await this.getOfflineTopicBundle(userId, topicId);
     if (!bundle) return undefined;
     const db = await this.initialize();
-    return db.get('offlineTopicQuizzes', this.topicBundleId(userId, topicId));
+    const quiz = await db.get('offlineTopicQuizzes', this.topicBundleId(userId, topicId));
+    if (!quiz) return undefined;
+    if (!quiz.encryptedQuestions) return quiz;
+    return {
+      ...quiz,
+      questions: await decryptOfflineValue(userId, quiz.encryptedQuestions),
+    };
   }
 
   async saveOfflineFileAccess(
@@ -373,7 +406,12 @@ class OfflineService {
   async saveOfflinePracticeAttempt(attempt: OfflinePracticeAttempt): Promise<void> {
     await this.requireUnlockedOfflineCache(attempt.userId);
     const db = await this.initialize();
-    await db.put('offlinePracticeAttempts', attempt);
+    const encryptedResponses = await encryptOfflineValue(attempt.userId, attempt.responses);
+    await db.put('offlinePracticeAttempts', {
+      ...attempt,
+      responses: [],
+      encryptedResponses,
+    });
   }
 
   async queueOfflinePracticeAttempt(attempt: OfflinePracticeAttempt): Promise<void> {
@@ -405,7 +443,32 @@ class OfflineService {
   async getOfflinePracticeAttempts(userId: string): Promise<OfflinePracticeAttempt[]> {
     await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
-    return db.getAllFromIndex('offlinePracticeAttempts', 'by-user', userId);
+    const attempts = await db.getAllFromIndex('offlinePracticeAttempts', 'by-user', userId);
+    return Promise.all(
+      attempts.map(async attempt => ({
+        ...attempt,
+        responses: attempt.encryptedResponses
+          ? await decryptOfflineValue(userId, attempt.encryptedResponses)
+          : attempt.responses,
+      })),
+    );
+  }
+
+  private async decryptMaterial(
+    userId: string,
+    material: OfflineTopicMaterial,
+  ): Promise<OfflineTopicMaterial> {
+    if (!material.encryption) return material;
+    const ciphertext = await material.content.arrayBuffer();
+    const plaintext = await decryptOfflineBytes(userId, {
+      ...material.encryption,
+      ciphertext,
+    });
+    return {
+      ...material,
+      content: new Blob([plaintext], { type: 'application/pdf' }),
+      encryption: undefined,
+    };
   }
 
   async clearUserOfflineContent(userId: string): Promise<void> {

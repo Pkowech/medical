@@ -86,10 +86,16 @@ export class PerformanceMetricsService {
     endpoint: string,
     method: string,
     provider: 'grpc' | 'local' | 'http',
+    refresh = false,
   ): Promise<PerformanceStats | null> {
     try {
       const key = `${this.statsPrefix}${endpoint}:${method}:${provider}`;
-      const statsJson = await this.redisService.get<string>(key);
+      let statsJson = await this.redisService.get<string>(key);
+
+      if (refresh || !statsJson) {
+        await this.aggregateStats(endpoint, method, provider);
+        statsJson = await this.redisService.get<string>(key);
+      }
 
       if (!statsJson) {
         return null;

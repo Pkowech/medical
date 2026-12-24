@@ -88,6 +88,7 @@ export const ANALYTICS_METRICS_CONFIG = {
     ASSESSMENT: 'assessmentAnalytics',
     RECOMMENDATIONS: 'recommendations',
     PREDICTIONS: 'predictions',
+    TRAINING_FEATURE_CAPTURE: 'trainingFeatureCapture',
   },
 
   // Metric field standards

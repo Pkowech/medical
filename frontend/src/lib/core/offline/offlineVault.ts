@@ -138,6 +138,40 @@ export async function encryptOfflineValue(userId: string, value: unknown): Promi
   return { version: VAULT_VERSION, iv, ciphertext };
 }
 
+export async function encryptOfflineBytes(userId: string, value: ArrayBuffer): Promise<{
+  version: number;
+  iv: Uint8Array;
+  ciphertext: ArrayBuffer;
+}> {
+  if (!isOfflineVaultUnlocked(userId) || !unlockedKey) {
+    throw new Error('Unlock offline storage before saving cached data.');
+  }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await requireWebCrypto().encrypt(
+    { name: 'AES-GCM', iv: toBufferSource(iv) },
+    unlockedKey,
+    value,
+  );
+  return { version: VAULT_VERSION, iv, ciphertext };
+}
+
+export async function decryptOfflineBytes(
+  userId: string,
+  encrypted: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer },
+): Promise<ArrayBuffer> {
+  if (!isOfflineVaultUnlocked(userId) || !unlockedKey) {
+    throw new Error('Unlock offline storage to read cached data.');
+  }
+  if (encrypted.version !== VAULT_VERSION) {
+    throw new Error('Cached data uses an unsupported offline encryption version.');
+  }
+  return requireWebCrypto().decrypt(
+    { name: 'AES-GCM', iv: toBufferSource(encrypted.iv) },
+    unlockedKey,
+    encrypted.ciphertext,
+  );
+}
+
 export async function decryptOfflineValue<T>(
   userId: string,
   encrypted: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer },
