@@ -55,6 +55,7 @@ function LoginContent() {
   }, [isAuthenticated, requestedCallbackUrl, router, user?.mfaSetupRequired]);
 
   const [error, setError] = useState('');
+  const [isRateLimitError, setIsRateLimitError] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
   const [showResendVerification, setShowResendVerification] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -74,11 +75,41 @@ function LoginContent() {
   });
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    if (!isRateLimitError) return;
+
+    let disposed = false;
+    const checkBackend = async () => {
+      try {
+        const response = await fetch('/api/connectivity', { cache: 'no-store' });
+        if (!response.ok && !disposed) {
+          setError('Sign-in is temporarily unavailable. Please try again later.');
+          setCanRetry(true);
+          setIsRateLimitError(false);
+        }
+      } catch {
+        if (!disposed) {
+          setError('Sign-in is temporarily unavailable. Please try again later.');
+          setCanRetry(true);
+          setIsRateLimitError(false);
+        }
+      }
+    };
+
+    void checkBackend();
+    const intervalId = window.setInterval(() => void checkBackend(), 30_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+    };
+  }, [isRateLimitError]);
+
   // Determine if identifier is an email
   const isEmail = identifier.includes('@');
 
   const handleProviderSignIn = async () => {
     setError('');
+    setIsRateLimitError(false);
     setSuccess('');
     setSocialLoading('google');
 
@@ -93,6 +124,7 @@ function LoginContent() {
     } catch (err) {
       console.error('[Login] Google sign-in failed:', err);
       setError('Could not continue with Google. Please try again.');
+      setIsRateLimitError(false);
     } finally {
       setSocialLoading(null);
     }
@@ -135,6 +167,7 @@ function LoginContent() {
               ? 'Google sign-in is temporarily unavailable. Please try again shortly.'
               : 'Google sign-in could not be completed. Please try again.',
       );
+      setIsRateLimitError(false);
     }
 
     // Check if user was redirected from registration
@@ -154,6 +187,7 @@ function LoginContent() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setError('');
+    setIsRateLimitError(false);
     setCanRetry(false);
     setShowResendVerification(false);
     setRequiresMfa(false);
@@ -186,6 +220,7 @@ function LoginContent() {
   const handleSubmit = async (e?: React.FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
     setError('');
+    setIsRateLimitError(false);
     setCanRetry(false);
     setShowResendVerification(false);
     setSuccess('');
@@ -225,6 +260,7 @@ function LoginContent() {
       if (result?.error) {
         const authError = getAuthErrorDetails(result.error, 'Could not sign in. Please try again.');
         setError(authError.message);
+        setIsRateLimitError(authError.code === AuthErrorCode.RATE_LIMIT_EXCEEDED);
         if (
           authError.code === AuthErrorCode.MFA_REQUIRED ||
           authError.code === AuthErrorCode.INVALID_MFA_CODE
@@ -252,6 +288,7 @@ function LoginContent() {
         'An unexpected error occurred during login. Please try again later.'
       );
       setError(authError.message);
+      setIsRateLimitError(authError.code === AuthErrorCode.RATE_LIMIT_EXCEEDED);
       setCanRetry(
         [
           AuthErrorCode.SERVICE_UNAVAILABLE,

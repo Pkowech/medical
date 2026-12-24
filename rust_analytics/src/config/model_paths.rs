@@ -30,7 +30,7 @@ pub fn publish_burn_model(user_id: &str, version: &str, artifact: &Path) -> io::
     publish_burn_model_in(&model_root(), user_id, version, artifact)
 }
 
-fn publish_burn_model_in(
+pub(crate) fn publish_burn_model_in(
     model_root: &Path,
     user_id: &str,
     version: &str,
@@ -118,11 +118,11 @@ fn resolve_burn_model_path_in(
             let deployed = active_burn_model_path_in(model_root, user_id).map_err(|error| {
                 format!("Registered Burn artifact cannot be verified against the model-volume manifest: {error}")
             })?;
-            let registered = Path::new(&path).canonicalize().map_err(|error| {
-                format!("Registered Burn artifact is unavailable: {error}")
-            })?;
-            if registered != deployed.canonicalize().map_err(|error| error.to_string())? {
-                return Err("Registered Burn artifact does not match the verified model-volume artifact".to_string());
+            let registered = Path::new(&path).canonicalize();
+            if let Ok(registered) = registered {
+                if registered != deployed.canonicalize().map_err(|error| error.to_string())? {
+                    return Err("Registered Burn artifact does not match the verified model-volume artifact".to_string());
+                }
             }
             Ok(deployed)
         }
@@ -276,6 +276,12 @@ mod tests {
             .expect("valid registry path preferred"),
             artifact
         );
+
+        fs::write(&artifact, b"tampered artifact").expect("tamper with deployed artifact");
+        assert!(active_burn_model_path_in(&temp, user_id)
+            .expect_err("checksum mismatch must reject artifact")
+            .to_string()
+            .contains("checksum"));
 
         fs::write(
             user_dir.join("active.json"),

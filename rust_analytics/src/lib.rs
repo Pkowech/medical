@@ -1376,15 +1376,13 @@ mod model_readiness_tests {
                 .to_string(),
         )
         .expect("write artifact metadata");
-        fs::write(
-            user_dir.join("active.json"),
-            serde_json::json!({
-                "version": "v1-test-1",
-                "artifact_path": format!("logistic_regression/{user_id}/v1-test-1.mdl")
-            })
-            .to_string(),
+        crate::config::model_paths::publish_burn_model_in(
+            &model_root,
+            user_id,
+            "v1-test-1",
+            &artifact_path,
         )
-        .expect("publish active model manifest");
+        .expect("publish active model manifest with artifact checksum");
 
         assert_eq!(burn_model_volume_readiness(&model_root), (1, 0));
 
