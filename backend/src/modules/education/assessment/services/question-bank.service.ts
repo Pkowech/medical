@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -25,6 +26,8 @@ import {
   UpdateQuestionBankDto,
 } from '../../../../common/dto/question-bank.dto';
 import { createQuestionVersion } from '../../../../common/utils/question-version.utils';
+import { assertCourseManager } from '../../../../common/utils/course-authorization.utils';
+import { MIN_PSYCHOMETRIC_REVIEW_EXPOSURES } from './question-quality.constants';
 
 @Injectable()
 @ApiTags('questions')
@@ -60,7 +63,21 @@ export class QuestionBankService {
     dto: CreateQuestionBankDto,
     createdBy: string,
   ): Promise<Question> {
+    await this.ensureNoNearDuplicate(dto.questionText);
     await this.validateCourseAndUnit(dto.courseId, dto.unitId);
+    const questionCourseId =
+      dto.courseId ??
+      (dto.unitId
+        ? (
+            await this.prisma.unit.findUnique({
+              where: { id: dto.unitId },
+              select: { courseId: true },
+            })
+          )?.courseId
+        : undefined);
+    if (questionCourseId) {
+      await assertCourseManager(this.prisma, questionCourseId, createdBy);
+    }
     await this.validateTopics(dto.topicIds ?? [], dto.unitId, dto.courseId);
     this.validateQuestionOptions(dto.type, dto.options);
 
@@ -165,7 +182,12 @@ export class QuestionBankService {
     questionId: string,
     dto: UpdateQuestionBankDto,
     updatedBy: string,
+    isAdmin = false,
   ): Promise<Question> {
+    await this.assertQuestionManager(questionId, updatedBy, isAdmin);
+    if (dto.questionText !== undefined) {
+      await this.ensureNoNearDuplicate(dto.questionText, questionId);
+    }
     if (Object.values(dto).every((value) => value === undefined)) {
       throw new BadRequestException(
         'At least one question field must be provided',
@@ -329,6 +351,209 @@ export class QuestionBankService {
     ]);
 
     return updatedQuestion;
+  }
+
+  async approveQuestionVersion(
+    questionId: string,
+    versionId: string,
+    actorId: string,
+    isAdmin: boolean,
+  ) {
+    await this.assertQuestionManager(questionId, actorId, isAdmin);
+    return this.transitionQuestionVersion(
+      questionId,
+      versionId,
+      actorId,
+      'draft',
+      'approved',
+      'approved',
+    );
+  }
+
+  async publishQuestionVersion(
+    questionId: string,
+    versionId: string,
+    actorId: string,
+    isAdmin: boolean,
+  ) {
+    await this.assertQuestionManager(questionId, actorId, isAdmin);
+    const version = await this.transitionQuestionVersion(
+      questionId,
+      versionId,
+      actorId,
+      'approved',
+      'published',
+      'published',
+    );
+    await this.invalidateQuestionCaches(questionId);
+    return version;
+  }
+
+  async retireQuestionVersion(
+    questionId: string,
+    versionId: string,
+    actorId: string,
+    isAdmin: boolean,
+  ) {
+    await this.assertQuestionManager(questionId, actorId, isAdmin);
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
+      `;
+      const version = await tx.questionVersion.findFirst({
+        where: { id: versionId, questionId },
+      });
+      if (!version) throw new QuestionNotFoundException(questionId);
+      if (version.status !== 'published') {
+        throw new ConflictException('Only a published version can be retired');
+      }
+      const retired = await tx.questionVersion.updateMany({
+        where: { id: version.id, questionId, status: 'published' },
+        data: { status: 'retired' },
+      });
+      if (retired.count !== 1) {
+        throw new ConflictException('Question version lifecycle changed');
+      }
+      const anotherPublishedVersion = await tx.questionVersion.findFirst({
+        where: { questionId, status: 'published' },
+        select: { id: true },
+      });
+      if (!anotherPublishedVersion) {
+        await tx.question.update({
+          where: { id: questionId },
+          data: { isActive: false },
+        });
+      }
+      await tx.questionAuditEvent.create({
+        data: {
+          questionId,
+          versionId,
+          actorId,
+          action: 'version_retired',
+          before: { version: version.version, status: version.status },
+          after: { version: version.version, status: 'retired' },
+        },
+      });
+      return tx.questionVersion.findUniqueOrThrow({
+        where: { id: versionId },
+      });
+    });
+    await this.invalidateQuestionCaches(questionId);
+    return result;
+  }
+
+  private async transitionQuestionVersion(
+    questionId: string,
+    versionId: string,
+    actorId: string,
+    fromStatus: string,
+    toStatus: string,
+    action: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
+      `;
+      const version = await tx.questionVersion.findFirst({
+        where: { id: versionId, questionId },
+      });
+      if (!version) throw new QuestionNotFoundException(questionId);
+      if (version.status !== fromStatus) {
+        throw new ConflictException(
+          `Only a ${fromStatus} question version can be ${toStatus}`,
+        );
+      }
+      const latest = await tx.questionVersion.findFirst({
+        where: { questionId },
+        orderBy: { version: 'desc' },
+        select: { id: true },
+      });
+      if (latest?.id !== versionId) {
+        throw new ConflictException(
+          'Only the latest question version can be approved or published',
+        );
+      }
+      const changed = await tx.questionVersion.updateMany({
+        where: { id: versionId, questionId, status: fromStatus },
+        data: {
+          status: toStatus,
+          ...(toStatus === 'published' ? { publishedAt: new Date() } : {}),
+        },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException('Question version lifecycle changed');
+      }
+      await tx.questionAuditEvent.create({
+        data: {
+          questionId,
+          versionId,
+          actorId,
+          action: `version_${action}`,
+          before: { version: version.version, status: fromStatus },
+          after: { version: version.version, status: toStatus },
+        },
+      });
+      if (toStatus === 'published') {
+        await tx.question.update({
+          where: { id: questionId },
+          data: { isActive: true },
+        });
+      }
+      return tx.questionVersion.findUniqueOrThrow({
+        where: { id: versionId },
+      });
+    });
+  }
+
+  private async assertQuestionManager(
+    questionId: string,
+    actorId: string,
+    isAdmin: boolean,
+  ): Promise<void> {
+    const question = await this.prisma.question.findUnique({
+      where: { id: questionId },
+      select: {
+        createdBy: true,
+        courseId: true,
+        unit: { select: { courseId: true } },
+      },
+    });
+    if (!question) throw new QuestionNotFoundException(questionId);
+    if (isAdmin || question.createdBy === actorId) {
+      const courseId = question.courseId ?? question.unit?.courseId;
+      if (courseId) await assertCourseManager(this.prisma, courseId, actorId);
+      return;
+    }
+    const courseId = question.courseId ?? question.unit?.courseId;
+    if (!courseId) {
+      throw new ForbiddenException(
+        'Only the question creator, an assigned course instructor, or an administrator can manage this question',
+      );
+    }
+    await assertCourseManager(this.prisma, courseId, actorId);
+  }
+
+  private async invalidateQuestionCaches(questionId: string): Promise<void> {
+    const question = await this.prisma.question.findUnique({
+      where: { id: questionId },
+      select: { unitId: true, topicIds: true },
+    });
+    await Promise.all([
+      this.redisService.delPattern('questions:*'),
+      this.redisService.delPattern('adaptive_quiz_questions:*'),
+      this.redisService.delPattern('unit:*:questions:v3:*'),
+      this.redisService.delPattern('topic:*:questions:v3:*'),
+      this.redisService.del(`question:${questionId}:*`),
+      ...(question?.unitId
+        ? [
+            this.redisService.del(`unit:${question.unitId}:questions:v2`),
+            this.redisService.del(`unit_quiz:${question.unitId}`),
+          ]
+        : []),
+      ...(question?.topicIds ?? []).map((topicId) =>
+        this.redisService.del(`topic:${topicId}:questions:v2`),
+      ),
+    ]);
   }
 
   @ApiOperation({ summary: 'Find questions based on filters' })
@@ -558,6 +783,100 @@ export class QuestionBankService {
       await this.redisService.del(`unit_quiz:${question.unitId}`);
       this.logger.debug(
         `Invalidated unit_quiz cache for unit ${question.unitId} after updating question ${questionId}`,
+      );
+    }
+
+  }
+
+  async getPsychometricReview(actorId: string, isAdmin: boolean) {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: actorId },
+      select: { institutionId: true },
+    });
+    if (!actor) throw new NotFoundException('User not found');
+
+    const managedCourse: Prisma.CourseWhereInput = {
+      AND: [
+        {
+          OR: [
+            { createdById: actorId },
+            { instructors: { some: { userId: actorId } } },
+          ],
+        },
+        ...(actor.institutionId
+          ? [
+              {
+                OR: [
+                  { institutionId: null },
+                  { institutionId: actor.institutionId },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+    const scope: Prisma.QuestionWhereInput | undefined = isAdmin
+      ? undefined
+      : {
+          OR: [
+            { createdBy: actorId },
+            { course: { is: managedCourse } },
+            { unit: { is: { course: { is: managedCourse } } } },
+          ],
+        };
+    const questions = await this.prisma.question.findMany({
+      where: {
+        isActive: true,
+        usageCount: { gte: MIN_PSYCHOMETRIC_REVIEW_EXPOSURES },
+        OR: [
+          { discrimination: { lte: 0 } },
+          { successRate: { gte: 0.98 } },
+          { successRate: { lte: 0.02 } },
+        ],
+        ...(scope ? { AND: [scope] } : {}),
+      },
+      orderBy: [{ discrimination: 'asc' }, { usageCount: 'desc' }],
+      take: 100,
+      select: {
+        id: true,
+        text: true,
+        courseId: true,
+        unitId: true,
+        usageCount: true,
+        successRate: true,
+        discrimination: true,
+        averageTime: true,
+      },
+    });
+    return questions.map((question) => ({
+      ...question,
+      signals: [
+        ...(question.discrimination <= 0 ? ['non_positive_discrimination'] : []),
+        ...(question.successRate >= 0.98 ? ['very_high_success_rate'] : []),
+        ...(question.successRate <= 0.02 ? ['very_low_success_rate'] : []),
+      ],
+    }));
+  }
+
+  private async ensureNoNearDuplicate(
+    text: string,
+    excludeQuestionId?: string,
+  ): Promise<void> {
+    const normalizedText = text.trim().replace(/\s+/g, ' ');
+    const duplicates = await this.prisma.$queryRaw<
+      Array<{ id: string; similarity: number }>
+    >`
+      SELECT id, similarity(lower(text), lower(${normalizedText})) AS similarity
+      FROM questions
+      WHERE is_active = TRUE
+        AND (${excludeQuestionId ?? ''} = '' OR id <> ${excludeQuestionId ?? ''})
+        AND similarity(lower(text), lower(${normalizedText})) >= 0.92
+      ORDER BY similarity DESC
+      LIMIT 1
+    `;
+    if (duplicates[0]) {
+      throw new ConflictException(
+        `Question is too similar to existing question ${duplicates[0].id}; review it instead of creating a duplicate`,
       );
     }
   }

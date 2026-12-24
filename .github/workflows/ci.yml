@@ -389,9 +389,57 @@ jobs:
           with psycopg2.connect(os.environ["DATABASE_URL"]) as connection:
               with connection.cursor() as cursor:
                   cursor.execute(
-                      "INSERT INTO users (id, email, created_at, updated_at) "
-                      "VALUES (%s, %s, NOW(), NOW()) ON CONFLICT (id) DO NOTHING",
-                      (linfa_user, "rust-analytics-linfa-smoke@example.invalid"),
+                      "INSERT INTO users (id, email, specialization, created_at, updated_at) "
+                      "VALUES (%s, %s, %s, NOW(), NOW()) "
+                      "ON CONFLICT (id) DO UPDATE SET specialization = EXCLUDED.specialization",
+                      (linfa_user, "rust-analytics-linfa-smoke@example.invalid", "Clinical Pharmacy"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO courses (id, name, title) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title",
+                      ("00000000-0000-4000-8000-000000000101", "rust-profile-fixture", "Rust Profile Fixture Course"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO course_enrollments (id, user_id, course_id) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000102", linfa_user, "00000000-0000-4000-8000-000000000101"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO quizzes (id, title, created_by) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000103", "Rust Profile Fixture Quiz", linfa_user),
+                  )
+                  cursor.execute(
+                      "INSERT INTO quiz_attempts (id, user_id, quiz_id, percentage, completed_at) "
+                      "VALUES (%s, %s, %s, %s, NOW()) ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000104", linfa_user, "00000000-0000-4000-8000-000000000103", 81.5),
+                  )
+                  cursor.execute(
+                      "INSERT INTO clinical_cases (id, title, description) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000105", "Rust Profile Fixture Case", "CI fixture"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO case_attempts (id, user_id, case_id, score, completed, completed_at) "
+                      "VALUES (%s, %s, %s, %s, TRUE, NOW()) ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000106", linfa_user, "00000000-0000-4000-8000-000000000105", 76.0),
+                  )
+                  cursor.execute(
+                      "INSERT INTO learning_goals (id, user_id, title) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000107", linfa_user, "Rust Profile Fixture Goal"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO learning_paths (id, title, difficulty, estimated_duration_weeks) "
+                      "VALUES (%s, %s, 'intermediate', 6) ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000108", "Rust Profile Fixture Path"),
+                  )
+                  cursor.execute(
+                      "INSERT INTO learning_path_progress "
+                      "(id, user_id, learning_path_id, status, overall_progress_percentage, started_at, completed_at) "
+                      "VALUES (%s, %s, %s, 'in_progress', 42, NOW() - INTERVAL '2 days', NOW()) "
+                      "ON CONFLICT (id) DO NOTHING",
+                      ("00000000-0000-4000-8000-000000000109", linfa_user, "00000000-0000-4000-8000-000000000108"),
                   )
           PY
           python backend/tests/generate_grpc_stubs.py
@@ -423,7 +471,7 @@ jobs:
           readiness=$(curl --fail --silent http://127.0.0.1:18000/ready)
           echo "$readiness" | jq -e '.models.linfa.artifact_status == "available" and (.models.linfa.active_version | type == "string" and length > 0) and .models.burn.volume_active_models == 2 and .models.burn.invalid_active_models == 0' >/dev/null
           python -m pytest backend/tests/test_analytics_service_checks.py -q \
-            -k 'grpc_health_reports_ready or grpc_requires_api_key or grpc_metrics_refresh or polars_batch_returns_user_summary or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_rejects_out_of_range_features or burn_rejects_cross_learner_artifact or burn_corrupt_sidecar_rejects_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc or linfa_corrupt_sidecar_falls_back or cannot_update_authoritative_quiz_attempts or legacy_business_http_routes_are_disabled_by_default'
+            -k 'grpc_health_reports_ready or grpc_requires_api_key or grpc_metrics_refresh or polars_batch_returns_user_summary or profile_data_reads_migrated_schema or polars_batch_rejects_invalid_requests or burn_rpc_runs_registered_artifact or burn_rejects_out_of_range_features or burn_rejects_cross_learner_artifact or burn_corrupt_sidecar_rejects_artifact or burn_uses_volume_manifest_without_registry_row or linfa_artifact_is_used_by_performance_grpc or linfa_corrupt_sidecar_falls_back or cannot_update_authoritative_quiz_attempts or legacy_business_http_routes_are_disabled_by_default'
 
   validate-monitoring-config:
     name: Validate Prometheus configuration and alert rules

@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Flashcard, Prisma, UserFlashcardProgress } from '@prisma/client';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { AssessmentAnalyticsService } from '#modules/ai-analytics/services/assessment-analytics.service';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { localDateKey } from './review-timezone.utils';
 
 @Injectable()
 export class FlashcardSchedulingService {
@@ -207,6 +212,40 @@ export class FlashcardSchedulingService {
       throw new BadRequestException('A valid review date range is required');
     }
 
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    const preferences =
+      user.preferences &&
+      typeof user.preferences === 'object' &&
+      !Array.isArray(user.preferences)
+        ? user.preferences
+        : {};
+    const settings =
+      'spacedRepetition' in preferences &&
+      preferences.spacedRepetition &&
+      typeof preferences.spacedRepetition === 'object' &&
+      !Array.isArray(preferences.spacedRepetition)
+        ? preferences.spacedRepetition
+        : {};
+    const candidateTimeZone =
+      'timeZone' in settings && typeof settings.timeZone === 'string'
+        ? settings.timeZone
+        : 'Africa/Nairobi';
+    let timeZone = 'Africa/Nairobi';
+    try {
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: candidateTimeZone,
+      }).format();
+      timeZone = candidateTimeZone;
+    } catch {
+      throw new BadRequestException(
+        'Your saved review time zone is invalid; update your review settings',
+      );
+    }
+
     const [progressCards, topics] = await Promise.all([
       this.prisma.userFlashcardProgress.findMany({
         where: {
@@ -240,7 +279,7 @@ export class FlashcardSchedulingService {
       }),
     ]);
     const topicNames = new Map(topics.map((topic) => [topic.id, topic.name]));
-    const startDay = startDate.toISOString().slice(0, 10);
+    const startDay = localDateKey(startDate, timeZone);
     const groups = new Map<
       string,
       {
@@ -260,7 +299,7 @@ export class FlashcardSchedulingService {
       const topicName = topicId ? topicNames.get(topicId) : undefined;
       const course = question?.course ?? question?.unit?.course;
       const unitId = question?.unit?.id ?? null;
-      const reviewDay = progress.nextReview.toISOString().slice(0, 10);
+      const reviewDay = localDateKey(progress.nextReview, timeZone);
       const date = reviewDay < startDay ? startDay : reviewDay;
       const key = `${date}:${course?.id ?? 'general'}:${unitId ?? 'general'}:${topicId ?? 'general'}`;
       const existing = groups.get(key);

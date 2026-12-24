@@ -20,6 +20,75 @@ export function useSpacedRepetition(
     quality: number;
     idempotencyKey: string;
   } | null>(null);
+  const sessionRef = useRef<{
+    id: string;
+    scope: string;
+    shownCardIds: Set<string>;
+    cardsReviewed: number;
+    completed: boolean;
+  } | null>(null);
+  const sessionStarting = useRef<Promise<string> | null>(null);
+  const [sessionCompleted, setSessionCompleted] = useState(false);
+  const scopeKey = `${userId}:${courseId ?? ''}:${unitId ?? ''}:${topicId ?? ''}`;
+
+  const ensureReviewSession = useCallback(async (): Promise<string> => {
+    if (sessionRef.current?.scope === scopeKey) return sessionRef.current.id;
+    if (sessionStarting.current) return sessionStarting.current;
+    const starting = flashcardApi
+      .startReviewSession(userId, { courseId, unitId, topicId })
+      .then(({ id }) => {
+        sessionRef.current = {
+          id,
+          scope: scopeKey,
+          shownCardIds: new Set(),
+          cardsReviewed: 0,
+          completed: false,
+        };
+        setSessionCompleted(false);
+        return id;
+      })
+      .finally(() => {
+        sessionStarting.current = null;
+      });
+    sessionStarting.current = starting;
+    return starting;
+  }, [courseId, scopeKey, topicId, unitId, userId]);
+
+  const finishSession = useCallback(async () => {
+    const session = sessionRef.current;
+    if (!session || session.completed) return true;
+    try {
+      await flashcardApi.completeReviewSession(session.id, {
+        cardsShown: session.shownCardIds.size,
+        cardsReviewed: session.cardsReviewed,
+      });
+      session.completed = true;
+      setSessionCompleted(true);
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err
+          : new Error('Failed to complete review session'),
+      );
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (session && session.scope !== scopeKey && !session.completed) {
+      void flashcardApi.completeReviewSession(session.id, {
+        cardsShown: session.shownCardIds.size,
+        cardsReviewed: session.cardsReviewed,
+      });
+    }
+    if (session?.scope !== scopeKey) {
+      sessionRef.current = null;
+      sessionStarting.current = null;
+      setSessionCompleted(false);
+    }
+  }, [scopeKey]);
 
   const loadDueCards = useCallback(async () => {
     if (!userId) {
@@ -33,6 +102,7 @@ export function useSpacedRepetition(
     setIsLoading(true);
     setError(null);
     try {
+      await ensureReviewSession();
       const [cards, cardStats] = await Promise.all([
         flashcardApi.getDueCards(userId, { courseId, unitId, topicId }),
         flashcardApi.getCardStats(userId, { courseId, unitId, topicId }),
@@ -45,11 +115,23 @@ export function useSpacedRepetition(
     } finally {
       setIsLoading(false);
     }
-  }, [courseId, topicId, unitId, userId]);
+  }, [courseId, ensureReviewSession, topicId, unitId, userId]);
 
   useEffect(() => {
     void loadDueCards();
   }, [loadDueCards]);
+
+  useEffect(() => {
+    if (currentCard && sessionRef.current?.scope === scopeKey) {
+      sessionRef.current.shownCardIds.add(currentCard.id);
+    }
+  }, [currentCard, scopeKey]);
+
+  useEffect(() => {
+    if (!isLoading && userId && !currentCard) {
+      void finishSession();
+    }
+  }, [currentCard, finishSession, isLoading, userId]);
 
   const rateCard = useCallback(async (quality: number): Promise<boolean> => {
     if (!currentCard) return false;
@@ -67,11 +149,15 @@ export function useSpacedRepetition(
     }
 
     try {
+      await ensureReviewSession();
       await flashcardApi.updateCard(
         currentCard.id,
         quality,
         pendingReview.current.idempotencyKey,
       );
+      if (sessionRef.current?.scope === scopeKey) {
+        sessionRef.current.cardsReviewed += 1;
+      }
       await loadDueCards();
       pendingReview.current = null;
       return true;
@@ -79,7 +165,7 @@ export function useSpacedRepetition(
       setError(err instanceof Error ? err : new Error('Failed to update review card'));
       return false;
     }
-  }, [currentCard, loadDueCards]);
+  }, [currentCard, ensureReviewSession, loadDueCards, scopeKey]);
 
   const createCard = useCallback(async (questionId: string) => {
     if (!userId) return;
@@ -102,5 +188,7 @@ export function useSpacedRepetition(
     rateCard,
     createCard,
     refreshCards: loadDueCards,
+    finishSession,
+    sessionCompleted,
   };
 }

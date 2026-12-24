@@ -190,7 +190,9 @@ pub(crate) fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io:
     }
     let actual_sha256 = format!("{:x}", Sha256::digest(fs::read(&canonical_artifact)?));
     if manifest.artifact_sha256.len() != 64
-        || !manifest.artifact_sha256.eq_ignore_ascii_case(&actual_sha256)
+        || !manifest
+            .artifact_sha256
+            .eq_ignore_ascii_case(&actual_sha256)
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

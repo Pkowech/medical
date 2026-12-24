@@ -8,10 +8,12 @@ import { Prisma } from '@prisma/client';
 import { RedisService } from '#infrastructure/redis/redis.service';
 import { AssessmentCacheService } from './assessment-cache.service';
 import { LEARNER_SUPPORTED_QUESTION_TYPES } from './quiz-validation.utils';
-import { Option, Question } from '@prisma/client';
+import { Option, Question, QuestionVersion } from '@prisma/client';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { QuestionBankFilters } from '#common/dto/question-bank.dto';
 import { QuestionBankService } from './question-bank.service';
+import { parseQuestionVersionOptions } from './quiz-attempt.helpers';
+import { MAX_QUESTION_EXPOSURES } from './question-quality.constants';
 
 type PublicQuizQuestion = Omit<
   Question,
@@ -71,7 +73,7 @@ export class QuizService {
       )
       .sort()
       .join('|');
-    return `unit:${unitId}:questions:v4:${version || 'none'}`;
+    return `unit:${unitId}:questions:v5:${version || 'none'}`;
   }
 
   isQuizParentPublished(quiz: {
@@ -122,6 +124,8 @@ export class QuizService {
   getPublicQuestionWhere(): Prisma.QuestionWhereInput {
     return {
       isActive: true,
+      usageCount: { lt: MAX_QUESTION_EXPOSURES },
+      questionModerationCase: { is: null },
       type: { in: [...LEARNER_SUPPORTED_QUESTION_TYPES] },
       AND: [
         {
@@ -218,6 +222,37 @@ export class QuizService {
     };
   }
 
+  private toPublicQuestionVersion(
+    question: Question & {
+      options: Array<Pick<Option, 'id' | 'text' | 'order'>>;
+    },
+    version: Pick<
+      QuestionVersion,
+      | 'id'
+      | 'text'
+      | 'type'
+      | 'difficulty'
+      | 'category'
+      | 'explanation'
+      | 'points'
+      | 'optionsSnapshot'
+    >,
+  ): PublicQuizQuestion {
+    return this.toPublicQuizQuestion({
+      ...question,
+      text: version.text,
+      type: version.type,
+      difficulty: version.difficulty,
+      category: version.category,
+      explanation: version.explanation,
+      points: version.points,
+      options: parseQuestionVersionOptions(
+        version.id,
+        version.optionsSnapshot,
+      ).map(({ id, text, order }) => ({ id, text, order })),
+    });
+  }
+
   @ApiOperation({ summary: 'Get questions for a unit' })
   @ApiResponse({ status: 200, description: 'Questions retrieved successfully' })
   async getQuestionsByUnit(
@@ -267,13 +302,16 @@ export class QuizService {
             questions: {
               where: { question: this.getPublicQuestionWhere() },
               orderBy: { order: 'asc' },
-              include: { question: { include: optionInclude } },
+              include: {
+                question: { include: optionInclude },
+                questionVersion: true,
+              },
             },
           },
         });
         if (activeQuiz) {
-          return activeQuiz.questions.map(({ question }) =>
-            this.toPublicQuizQuestion(question),
+          return activeQuiz.questions.map(({ question, questionVersion }) =>
+            this.toPublicQuestionVersion(question, questionVersion),
           );
         }
       }
@@ -335,29 +373,45 @@ export class QuizService {
               questions: {
                 where: { question: this.getPublicQuestionWhere() },
                 orderBy: { order: 'asc' },
-                include: { question: { include: optionInclude } },
+                include: {
+                  question: { include: optionInclude },
+                  questionVersion: true,
+                },
               },
             },
           })
           .then((quiz) => {
             const questionList = quiz
-              ? quiz.questions.map(({ question }) => question)
+              ? quiz.questions.map(({ question, questionVersion }) =>
+                  this.toPublicQuestionVersion(question, questionVersion),
+                )
               : [];
-            return questionList.map((question) =>
-              this.toPublicQuizQuestion(question),
-            );
+            return questionList;
           })
       : await this.prisma.question
           .findMany({
             where: {
               unitId,
               isActive: true,
+              versions: { some: { status: 'published' } },
             },
             orderBy: { createdAt: 'desc' },
-            include: optionInclude,
+            include: {
+              ...optionInclude,
+              versions: {
+                where: { status: 'published' },
+                orderBy: { version: 'desc' },
+                take: 1,
+              },
+            },
           })
           .then((items) =>
-            items.map((question) => this.toPublicQuizQuestion(question)),
+            items.flatMap((question) => {
+              const version = question.versions[0];
+              return version
+                ? [this.toPublicQuestionVersion(question, version)]
+                : [];
+            }),
           );
 
     // Return an empty array when no questions exist for the unit instead of throwing
@@ -407,6 +461,7 @@ export class QuizService {
           where: { question: this.getPublicQuestionWhere() },
           orderBy: { order: 'asc' },
           include: {
+            questionVersion: true,
             question: {
               include: {
                 options: {
@@ -432,8 +487,8 @@ export class QuizService {
       );
     }
 
-    return quiz.questions.map(({ question }) =>
-      this.toPublicQuizQuestion(question),
+    return quiz.questions.map(({ question, questionVersion }) =>
+      this.toPublicQuestionVersion(question, questionVersion),
     );
   }
 }

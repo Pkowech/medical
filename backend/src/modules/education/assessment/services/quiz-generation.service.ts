@@ -47,6 +47,25 @@ export class QuizGenerationService {
           `No questions found for topic ${weaknessChain.weakTopic.id}`,
         );
       }
+      const versions = await this.prisma.questionVersion.findMany({
+        where: {
+          questionId: { in: questions.map(({ id }) => id) },
+          status: 'published',
+        },
+        orderBy: [{ questionId: 'asc' }, { version: 'desc' }],
+        select: { id: true, questionId: true },
+      });
+      const versionByQuestionId = new Map<string, string>();
+      for (const version of versions) {
+        if (!versionByQuestionId.has(version.questionId)) {
+          versionByQuestionId.set(version.questionId, version.id);
+        }
+      }
+      if (versionByQuestionId.size !== new Set(questions.map(({ id }) => id)).size) {
+        throw new NotFoundException(
+          'One or more targeted questions have no published immutable version',
+        );
+      }
 
       // 2. Create Quiz record with special tagging
       const quiz = await this.prisma.quiz.create({
@@ -62,6 +81,7 @@ export class QuizGenerationService {
           questions: {
             create: questions.map((q, index) => ({
               questionId: q.id,
+              questionVersionId: versionByQuestionId.get(q.id)!,
               order: index,
             })),
           },

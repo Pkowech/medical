@@ -140,6 +140,19 @@ export class QuizController {
     return this.quizService.getQuestionBank(filters);
   }
 
+  @Get('bank/psychometric-review')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  @ApiOperation({
+    summary: 'List high-exposure questions with psychometric review signals',
+  })
+  async getPsychometricReview(@Request() req: any) {
+    return this.questionBankService.getPsychometricReview(
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
   @Patch('bank/:questionId')
   @UseGuards(RoleGuard)
   @Roles(Role.instructor, Role.admin)
@@ -154,6 +167,55 @@ export class QuizController {
       questionId,
       body,
       req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('bank/:questionId/versions/:versionId/approve')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async approveQuestionVersion(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    return this.questionBankService.approveQuestionVersion(
+      questionId,
+      versionId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('bank/:questionId/versions/:versionId/publish')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async publishQuestionVersion(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    return this.questionBankService.publishQuestionVersion(
+      questionId,
+      versionId,
+      req.user.id,
+      req.user.role === Role.admin,
+    );
+  }
+
+  @Post('bank/:questionId/versions/:versionId/retire')
+  @UseGuards(RoleGuard)
+  @Roles(Role.instructor, Role.admin)
+  async retireQuestionVersion(
+    @Request() req: any,
+    @Param('questionId') questionId: string,
+    @Param('versionId') versionId: string,
+  ) {
+    return this.questionBankService.retireQuestionVersion(
+      questionId,
+      versionId,
+      req.user.id,
+      req.user.role === Role.admin,
     );
   }
 

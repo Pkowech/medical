@@ -9,6 +9,9 @@ import {
   ForbiddenException,
   Query,
   BadRequestException,
+  Patch,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { FlashcardsService } from '../services/flashcards.service';
@@ -19,6 +22,7 @@ import { CurrentUser } from '#common/decorators/current-user.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
 import { getUserPrimaryRole } from '#common/utils/role.util';
 import { CreateFlashcardDto } from '#common/dto';
+import { FlashcardSchedulingSettingsDto } from '../dto/flashcard-scheduling-settings.dto';
 
 @Controller('flashcards')
 @UseGuards(JwtAuthGuard)
@@ -43,6 +47,23 @@ export class FlashcardsController {
     @CurrentUser() currentUser: User,
   ) {
     return this.flashcardsService.startReviewSession(currentUser.id, body);
+  }
+
+  @Get('settings/me')
+  async getMySchedulingSettings(@CurrentUser() currentUser: User) {
+    return this.flashcardsService.getReviewSettings(currentUser.id);
+  }
+
+  @Patch('settings/me')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async updateMySchedulingSettings(
+    @Body() body: FlashcardSchedulingSettingsDto,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.flashcardsService.updateReviewSettings(
+      currentUser.id,
+      body,
+    );
   }
 
   @Post('sessions/:sessionId/complete')

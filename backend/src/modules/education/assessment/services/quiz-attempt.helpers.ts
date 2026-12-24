@@ -5,6 +5,7 @@ import type { QuizPerformanceRecommendations } from './assessment-recommendation
 
 export type AttemptQuestionSnapshotQuestion = {
   questionId: string;
+  questionVersionId?: string;
   order: number;
   points: number;
   isRequired: boolean;
@@ -165,6 +166,9 @@ export function parseAttemptQuestionSnapshot(
 
     return {
       questionId: item.questionId,
+      ...(typeof item.questionVersionId === 'string'
+        ? { questionVersionId: item.questionVersionId }
+        : {}),
       order: item.order,
       points: item.points,
       isRequired: item.isRequired,
@@ -222,6 +226,41 @@ export function parseAttemptQuestionSnapshot(
     passingScore: snapshot.passingScore,
     questions,
   };
+}
+
+export function parseQuestionVersionOptions(
+  versionId: string,
+  value: unknown,
+): Array<Pick<Option, 'id' | 'text' | 'isCorrect' | 'order'>> {
+  if (!Array.isArray(value)) {
+    throw new ConflictException('Stored question version options are invalid');
+  }
+  return value.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new ConflictException('Stored question version options are invalid');
+    }
+    const option = entry as Record<string, unknown>;
+    if (
+      typeof option.text !== 'string' ||
+      typeof option.isCorrect !== 'boolean' ||
+      (option.order !== undefined &&
+        (typeof option.order !== 'number' ||
+          !Number.isInteger(option.order) ||
+          option.order < 0)) ||
+      (option.id !== undefined && typeof option.id !== 'string')
+    ) {
+      throw new ConflictException('Stored question version options are invalid');
+    }
+    return {
+      id:
+        typeof option.id === 'string'
+          ? option.id
+          : `qv:${versionId}:${index}`,
+      text: option.text,
+      isCorrect: option.isCorrect,
+      order: typeof option.order === 'number' ? option.order : index,
+    };
+  });
 }
 
 export function parseStoredQuizAnswers(value: unknown): StoredQuizAnswer[] {

@@ -35,6 +35,7 @@ import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 import {
   canonicalizeOptionResponses,
   parseAttemptQuestionSnapshot,
+  parseQuestionVersionOptions,
   parseStoredQuizAnswers,
   shuffleArray,
   type AttemptQuestionSnapshot,
@@ -129,6 +130,10 @@ export class TopicQuizService {
     topic: { id: string; name: string; unitId: string },
     questions: Array<{ id: string; points: number }>,
   ): Promise<Quiz> {
+    const versionsByQuestionId = await this.getPublishedQuestionVersions(
+      tx,
+      questions.map(({ id }) => id),
+    );
     const existingQuiz = await tx.quiz.findUnique({
       where: { topicPracticeForId: topic.id },
       include: { _count: { select: { attempts: true } } },
@@ -154,6 +159,7 @@ export class TopicQuizService {
         questions: {
           create: questions.map((question, order) => ({
             questionId: question.id,
+            questionVersionId: versionsByQuestionId.get(question.id)!.id,
             order,
             points: question.points,
           })),
@@ -171,19 +177,25 @@ export class TopicQuizService {
 
     const existingQuestions = await tx.quizQuestion.findMany({
       where: { quizId: quiz.id },
-      select: { questionId: true },
+      select: { questionId: true, questionVersionId: true },
     });
-    const existingIds = existingQuestions.map(({ questionId }) => questionId);
+    const existingIds = existingQuestions.map(
+      ({ questionId, questionVersionId }) => `${questionId}:${questionVersionId}`,
+    );
     const expectedIds = questions.map(({ id }) => id);
+    const expectedVersions = questions.map(
+      ({ id }) => `${id}:${versionsByQuestionId.get(id)!.id}`,
+    );
     if (
       existingIds.length !== expectedIds.length ||
-      existingIds.some((id, index) => id !== expectedIds[index])
+      existingIds.some((id, index) => id !== expectedVersions[index])
     ) {
       await tx.quizQuestion.deleteMany({ where: { quizId: quiz.id } });
       await tx.quizQuestion.createMany({
         data: questions.map((question, order) => ({
           quizId: quiz.id,
           questionId: question.id,
+          questionVersionId: versionsByQuestionId.get(question.id)!.id,
           order,
           points: question.points,
         })),
@@ -264,11 +276,24 @@ export class TopicQuizService {
             where: { id: { in: publishedQuizIds }, isPublished: true },
             include: {
               questions: {
-                where: {
-                  question: this.quizService.getPublicQuestionWhere(),
-                },
+                      where: {
+                        question: this.quizService.getPublicQuestionWhere(),
+                        questionVersion: { is: { status: 'published' } },
+                      },
                 orderBy: { order: 'asc' },
-                include: { question: { include: optionInclude } },
+                      include: {
+                        question: { include: optionInclude },
+                        questionVersion: {
+                          select: {
+                            id: true,
+                            text: true,
+                            type: true,
+                            explanation: true,
+                            points: true,
+                            optionsSnapshot: true,
+                          },
+                        },
+                      },
               },
             },
           })
@@ -277,9 +302,25 @@ export class TopicQuizService {
         where: {
           ...this.quizService.getPublicQuestionWhere(),
           topicIds: { has: topicId },
+          versions: { some: { status: 'published' } },
         },
         orderBy: { createdAt: 'desc' },
-        include: optionInclude,
+        include: {
+          ...optionInclude,
+          versions: {
+            where: { status: 'published' },
+            orderBy: { version: 'desc' },
+            take: 1,
+            select: {
+              id: true,
+              text: true,
+              type: true,
+              explanation: true,
+              points: true,
+              optionsSnapshot: true,
+            },
+          },
+        },
       }),
     ]);
 
@@ -288,12 +329,34 @@ export class TopicQuizService {
       Question & { options: Array<Pick<Option, 'id' | 'text' | 'order'>> }
     >();
     for (const quiz of publishedQuizzes) {
-      for (const { question } of quiz.questions) {
-        questionById.set(question.id, question);
+      for (const { question, questionVersion } of quiz.questions) {
+        questionById.set(question.id, {
+          ...question,
+          text: questionVersion.text,
+          type: questionVersion.type,
+          explanation: questionVersion.explanation,
+          points: questionVersion.points,
+          options: parseQuestionVersionOptions(
+            questionVersion.id,
+            questionVersion.optionsSnapshot,
+          ).map(({ id, text, order }) => ({ id, text, order })),
+        });
       }
     }
     for (const question of standaloneQuestions) {
-      questionById.set(question.id, question);
+      const version = question.versions[0];
+      if (!version) continue;
+      questionById.set(question.id, {
+        ...question,
+        text: version.text,
+        type: version.type,
+        explanation: version.explanation,
+        points: version.points,
+        options: parseQuestionVersionOptions(
+          version.id,
+          version.optionsSnapshot,
+        ).map(({ id, text, order }) => ({ id, text, order })),
+      });
     }
     const publicQuestions = Array.from(questionById.values())
       .sort(
@@ -434,33 +497,40 @@ export class TopicQuizService {
       );
     }
 
-    return this.prisma.quiz.create({
-      data: {
-        title: `Unit Practice: ${unit.title || unit.name}`,
-        description:
-          'Personalized from your completed quiz attempts and the published question bank.',
-        unitId,
-        topicId: null,
-        maxAttempts: 3,
-        passingScore: 70,
-        isPublished: false,
-        createdBy: 'system-auto-generation',
-        questionCount: selectedQuestions.length,
-        questions: {
-          create: selectedQuestions.map((question, index) => ({
-            questionId: question.id,
-            order: index + 1,
-            points: question.points,
-          })),
-        },
-        autoGeneratedQuizzes: {
-          create: {
-            userId,
-            weaknessTopicId: selection.weakestTopicId,
-            riskLevel: selection.riskLevel,
+    return this.prisma.$transaction(async (tx) => {
+      const versionsByQuestionId = await this.getPublishedQuestionVersions(
+        tx,
+        selectedQuestions.map(({ id }) => id),
+      );
+      return tx.quiz.create({
+        data: {
+          title: `Unit Practice: ${unit.title || unit.name}`,
+          description:
+            'Personalized from your completed quiz attempts and the published question bank.',
+          unitId,
+          topicId: null,
+          maxAttempts: 3,
+          passingScore: 70,
+          isPublished: false,
+          createdBy: 'system-auto-generation',
+          questionCount: selectedQuestions.length,
+          questions: {
+            create: selectedQuestions.map((question, index) => ({
+              questionId: question.id,
+              questionVersionId: versionsByQuestionId.get(question.id)!.id,
+              order: index + 1,
+              points: question.points,
+            })),
+          },
+          autoGeneratedQuizzes: {
+            create: {
+              userId,
+              weaknessTopicId: selection.weakestTopicId,
+              riskLevel: selection.riskLevel,
+            },
           },
         },
-      },
+      });
     });
   }
 
@@ -542,6 +612,10 @@ export class TopicQuizService {
     }
 
     const quiz = await this.prisma.$transaction(async (tx) => {
+      const versionsByQuestionId = await this.getPublishedQuestionVersions(
+        tx,
+        selectedQuestions.map(({ id }) => id),
+      );
       const createdQuiz = await tx.quiz.create({
         data: {
           title: `Unit Quiz for ${unit.title}`,
@@ -559,6 +633,7 @@ export class TopicQuizService {
         data: selectedQuestions.map((question, index) => ({
           quizId: createdQuiz.id,
           questionId: question.id,
+          questionVersionId: versionsByQuestionId.get(question.id)!.id,
           order: index + 1,
           points: question.points ?? 1,
         })),
@@ -579,6 +654,39 @@ export class TopicQuizService {
     await this.searchSync.syncEntity('quiz', quiz.id);
 
     return quiz;
+  }
+
+  private async getPublishedQuestionVersions(
+    tx: Prisma.TransactionClient,
+    questionIds: string[],
+  ): Promise<Map<string, { id: string; version: number }>> {
+    const uniqueQuestionIds = [...new Set(questionIds)];
+    const versions = await tx.questionVersion.findMany({
+      where: {
+        questionId: { in: uniqueQuestionIds },
+        status: 'published',
+      },
+      orderBy: [{ questionId: 'asc' }, { version: 'desc' }],
+      select: { id: true, questionId: true, version: true },
+    });
+    const byQuestionId = new Map<
+      string,
+      { id: string; version: number }
+    >();
+    for (const version of versions) {
+      if (!byQuestionId.has(version.questionId)) {
+        byQuestionId.set(version.questionId, {
+          id: version.id,
+          version: version.version,
+        });
+      }
+    }
+    if (byQuestionId.size !== uniqueQuestionIds.length) {
+      throw new BadRequestException(
+        'Every topic quiz question must have a published immutable version',
+      );
+    }
+    return byQuestionId;
   }
 
   @ApiOperation({ summary: 'Get progress for a topic quiz' })
@@ -715,28 +823,44 @@ export class TopicQuizService {
           );
         }
 
-        const questionRecords = await tx.question.findMany({
-          where: { id: { in: questions.map(({ id }) => id) } },
-          select: {
-            id: true,
-            options: {
-              select: { id: true, text: true, isCorrect: true },
-            },
+        const versions = await tx.questionVersion.findMany({
+          where: {
+            questionId: { in: questions.map(({ id }) => id) },
+            status: 'published',
           },
+          orderBy: [{ questionId: 'asc' }, { version: 'desc' }],
         });
-        const optionsByQuestionId = new Map(
-          questionRecords.map(({ id, options }) => [id, options]),
-        );
+        const versionsByQuestionId = new Map<
+          string,
+          (typeof versions)[number]
+        >();
+        for (const version of versions) {
+          if (!versionsByQuestionId.has(version.questionId)) {
+            versionsByQuestionId.set(version.questionId, version);
+          }
+        }
         const shuffledQuestions = shuffleArray(questions).map(
           (question, order) => {
-            const options = optionsByQuestionId.get(question.id);
-            if (!options) {
+            const version = versionsByQuestionId.get(question.id);
+            if (!version) {
               throw new ConflictException(
-                'A topic quiz question is no longer available',
+                'A topic quiz question has no published immutable version',
               );
             }
+            const versionQuestion = {
+              ...question,
+              text: version.text,
+              type: version.type,
+              points: version.points,
+              explanation: version.explanation,
+            };
+            const options = parseQuestionVersionOptions(
+              version.id,
+              version.optionsSnapshot,
+            );
             return {
-              question,
+              question: versionQuestion,
+              questionVersionId: version.id,
               order,
               options: shuffleArray(options).map((option, optionOrder) => ({
                 ...option,
@@ -765,8 +889,10 @@ export class TopicQuizService {
           version: 1,
           quizId: quiz.id,
           passingScore: null,
-          questions: shuffledQuestions.map(({ question, order, options }) => ({
+          questions: shuffledQuestions.map(
+            ({ question, questionVersionId, order, options }) => ({
             questionId: question.id,
+            questionVersionId,
             order,
             points: question.points,
             isRequired: true,
@@ -783,7 +909,8 @@ export class TopicQuizService {
               originalQuestionNumber: question.originalQuestionNumber,
               options,
             },
-          })),
+          }),
+          ),
         };
         await tx.quizAttemptQuestionSnapshot.create({
           data: {
@@ -907,7 +1034,6 @@ export class TopicQuizService {
           ...this.quizService.getPublicQuestionWhere(),
           id: { in: availableQuestionIds },
         },
-        include: { options: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       if (fetchedQuestions.length !== availableQuestionIds.length) {
@@ -915,8 +1041,43 @@ export class TopicQuizService {
           'Some topic quiz questions are no longer available',
         );
       }
+      const versions = await this.prisma.questionVersion.findMany({
+        where: {
+          questionId: { in: availableQuestionIds },
+          status: 'published',
+        },
+        orderBy: [{ questionId: 'asc' }, { version: 'desc' }],
+      });
+      const versionsByQuestionId = new Map<
+        string,
+        (typeof versions)[number]
+      >();
+      for (const version of versions) {
+        if (!versionsByQuestionId.has(version.questionId)) {
+          versionsByQuestionId.set(version.questionId, version);
+        }
+      }
+      const versionedQuestions = fetchedQuestions.map((question) => {
+        const version = versionsByQuestionId.get(question.id);
+        if (!version) {
+          throw new BadRequestException(
+            `Question ${question.id} has no published immutable version`,
+          );
+        }
+        return {
+          ...question,
+          text: version.text,
+          type: version.type,
+          points: version.points,
+          explanation: version.explanation,
+          options: parseQuestionVersionOptions(
+            version.id,
+            version.optionsSnapshot,
+          ),
+        };
+      });
       const selectedQuestionIds = new Set(questionIds);
-      const selectedQuestions = fetchedQuestions.filter((question) =>
+      const selectedQuestions = versionedQuestions.filter((question) =>
         selectedQuestionIds.has(question.id),
       );
       const graded = QuizUtils.gradeOptionQuiz(selectedQuestions, responses);
@@ -1025,6 +1186,12 @@ export class TopicQuizService {
                 score: response.earnedPoints,
               })),
             });
+            await tx.question.updateMany({
+              where: {
+                id: { in: graded.responses.map(({ questionId }) => questionId) },
+              },
+              data: { usageCount: { increment: 1 } },
+            });
             await tx.userActivity.create({
               data: {
                 userId,
@@ -1087,6 +1254,12 @@ export class TopicQuizService {
               isCorrect: response.isCorrect,
               score: response.earnedPoints,
             })),
+          });
+          await tx.question.updateMany({
+            where: {
+              id: { in: graded.responses.map(({ questionId }) => questionId) },
+            },
+            data: { usageCount: { increment: 1 } },
           });
           await tx.userActivity.create({
             data: {

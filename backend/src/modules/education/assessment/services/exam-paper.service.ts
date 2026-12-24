@@ -12,6 +12,11 @@ import {
   UpdateExamPaperDto,
 } from '#common/dto/question-bank.dto';
 import { AssessmentCacheService } from './assessment-cache.service';
+import {
+  assertCourseManager,
+  assertInstitutionAccess,
+} from '../../../../common/utils/course-authorization.utils';
+import { parseQuestionVersionOptions } from './quiz-attempt.helpers';
 
 @Injectable()
 export class ExamPaperService {
@@ -43,10 +48,19 @@ export class ExamPaperService {
     if (data.courseId) {
       const course = await this.prisma.course.findUnique({
         where: { id: data.courseId },
-        select: { id: true },
+        select: { id: true, institutionId: true },
       });
       if (!course) {
         throw new NotFoundException(`Course ${data.courseId} not found`);
+      }
+      if (
+        data.institutionId &&
+        course.institutionId &&
+        data.institutionId !== course.institutionId
+      ) {
+        throw new BadRequestException(
+          'The selected institution does not own the selected course',
+        );
       }
     }
     if (data.institutionId) {
@@ -105,6 +119,22 @@ export class ExamPaperService {
       );
     }
     await this.validateRelations(data);
+    const scopedCourseId =
+      data.courseId ??
+      (data.unitId
+        ? (
+            await this.prisma.unit.findUnique({
+              where: { id: data.unitId },
+              select: { courseId: true },
+            })
+          )?.courseId
+        : undefined);
+    if (scopedCourseId) {
+      await assertCourseManager(this.prisma, scopedCourseId, creatorId);
+    }
+    if (data.institutionId) {
+      await assertInstitutionAccess(this.prisma, data.institutionId, creatorId);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       let quizId = data.quizId;
@@ -114,7 +144,7 @@ export class ExamPaperService {
           select: { id: true, createdBy: true },
         });
         if (!quiz) throw new NotFoundException(`Quiz ${quizId} not found`);
-        if (quiz.createdBy !== creatorId) {
+        if (!scopedCourseId && quiz.createdBy !== creatorId) {
           throw new ForbiddenException(
             'Only the quiz creator can attach an examination paper',
           );
@@ -229,6 +259,14 @@ export class ExamPaperService {
                     },
                   },
                 },
+                questionVersion: {
+                  select: {
+                    id: true,
+                    text: true,
+                    type: true,
+                    optionsSnapshot: true,
+                  },
+                },
               },
             },
           },
@@ -238,7 +276,27 @@ export class ExamPaperService {
     if (!paper || !paper.quiz.isPublished) {
       throw new NotFoundException('Published examination paper not found');
     }
-    return paper;
+    return {
+      ...paper,
+      quiz: {
+        ...paper.quiz,
+        questions: paper.quiz.questions.map(
+          ({ question, questionVersion, ...quizQuestion }) => ({
+            ...quizQuestion,
+            question: {
+              ...question,
+              text: questionVersion.text,
+              type: questionVersion.type,
+              options: parseQuestionVersionOptions(
+                questionVersion.id,
+                questionVersion.optionsSnapshot,
+              ).map(({ id, text, order }) => ({ id, text, order })),
+              explanation: null,
+            },
+          }),
+        ),
+      },
+    };
   }
 
   async updateExamPaper(
@@ -248,14 +306,14 @@ export class ExamPaperService {
   ) {
     const paper = await this.prisma.examPaper.findUnique({
       where: { id: paperId },
-      include: { quiz: { select: { createdBy: true } } },
     });
     if (!paper) throw new NotFoundException('Examination paper not found');
-    if (paper.quiz.createdBy !== creatorId) {
-      throw new ForbiddenException(
-        'Only the quiz creator can update this examination paper',
-      );
-    }
+    await this.assertPaperScope(
+      paper.courseId,
+      paper.unitId,
+      paper.institutionId,
+      creatorId,
+    );
     if (['published', 'withdrawn'].includes(paper.status)) {
       throw new BadRequestException(
         'Published or withdrawn examination papers cannot be edited',
@@ -272,6 +330,22 @@ export class ExamPaperService {
         paper.examinationBlueprintId ??
         undefined,
     });
+    const newCourseId =
+      data.courseId ??
+      (data.unitId
+        ? (
+            await this.prisma.unit.findUnique({
+              where: { id: data.unitId },
+              select: { courseId: true },
+            })
+          )?.courseId
+        : paper.courseId ?? undefined);
+    if (newCourseId) {
+      await assertCourseManager(this.prisma, newCourseId, creatorId);
+    }
+    if (data.institutionId) {
+      await assertInstitutionAccess(this.prisma, data.institutionId, creatorId);
+    }
     const updated = await this.prisma.examPaper.update({
       where: { id: paperId },
       data,
@@ -292,18 +366,22 @@ export class ExamPaperService {
           select: {
             createdBy: true,
             questions: {
-              include: { question: { select: { topicIds: true } } },
+              include: {
+                question: { select: { topicIds: true } },
+                questionVersion: { select: { id: true } },
+              },
             },
           },
         },
       },
     });
     if (!paper) throw new NotFoundException('Examination paper not found');
-    if (paper.quiz.createdBy !== creatorId) {
-      throw new ForbiddenException(
-        'Only the quiz creator can submit this examination paper for review',
-      );
-    }
+    await this.assertPaperScope(
+      paper.courseId,
+      paper.unitId,
+      paper.institutionId,
+      creatorId,
+    );
     if (!['draft', 'imported', 'structured', 'topic_mapped'].includes(paper.status)) {
       throw new BadRequestException(
         'Only an unfinished examination paper can enter review',
@@ -312,6 +390,11 @@ export class ExamPaperService {
     if (paper.quiz.questions.length === 0) {
       throw new BadRequestException(
         'The examination paper must contain at least one question',
+      );
+    }
+    if (paper.quiz.questions.some(({ questionVersion }) => !questionVersion)) {
+      throw new BadRequestException(
+        'Every examination question must reference an immutable version',
       );
     }
     if (
@@ -350,6 +433,17 @@ export class ExamPaperService {
         'Only an instructor or administrator can approve examination papers',
       );
     }
+    const paperScope = await this.prisma.examPaper.findUnique({
+      where: { id: paperId },
+      select: { courseId: true, unitId: true, institutionId: true },
+    });
+    if (!paperScope) throw new NotFoundException('Examination paper not found');
+    await this.assertPaperScope(
+      paperScope.courseId,
+      paperScope.unitId,
+      paperScope.institutionId,
+      reviewerId,
+    );
     const result = await this.prisma.$transaction(async (tx) => {
       const paper = await tx.examPaper.findUnique({
         where: { id: paperId },
@@ -388,24 +482,22 @@ export class ExamPaperService {
         quiz: {
           include: {
             questions: {
-              include: { question: { select: { topicIds: true } } },
+              include: {
+                question: { select: { topicIds: true } },
+                questionVersion: { select: { status: true } },
+              },
             },
           },
         },
       },
     });
     if (!paper) throw new NotFoundException('Examination paper not found');
-    if (paper.quiz.createdBy !== creatorId) {
-      const roles = await this.prisma.userRole.findMany({
-        where: { userId: creatorId },
-        select: { role: { select: { name: true } } },
-      });
-      if (!roles.some(({ role }) => role.name === 'admin')) {
-        throw new ForbiddenException(
-          'Only the quiz creator or an administrator can publish this examination paper',
-        );
-      }
-    }
+    await this.assertPaperScope(
+      paper.courseId,
+      paper.unitId,
+      paper.institutionId,
+      creatorId,
+    );
     if (paper.status !== 'approved') {
       throw new BadRequestException(
         'The examination paper must be approved before publication',
@@ -414,6 +506,15 @@ export class ExamPaperService {
     if (paper.quiz.questions.length === 0) {
       throw new BadRequestException(
         'An examination paper must contain at least one question',
+      );
+    }
+    if (
+      paper.quiz.questions.some(
+        ({ questionVersion }) => questionVersion?.status !== 'published',
+      )
+    ) {
+      throw new BadRequestException(
+        'Every examination question must reference a published immutable version',
       );
     }
 
@@ -466,17 +567,12 @@ export class ExamPaperService {
       },
     });
     if (!paper) throw new NotFoundException('Examination paper not found');
-    if (paper.quiz.createdBy !== creatorId) {
-      const roles = await this.prisma.userRole.findMany({
-        where: { userId: creatorId },
-        select: { role: { select: { name: true } } },
-      });
-      if (!roles.some(({ role }) => role.name === 'admin')) {
-        throw new ForbiddenException(
-          'Only the quiz creator or an administrator can withdraw this examination paper',
-        );
-      }
-    }
+    await this.assertPaperScope(
+      paper.courseId,
+      paper.unitId,
+      paper.institutionId,
+      creatorId,
+    );
     if (!['published', 'approved'].includes(paper.status)) {
       throw new BadRequestException(
         'Only published or approved examination papers can be withdrawn',
@@ -514,5 +610,38 @@ export class ExamPaperService {
 
   async getExamPaperAnalytics(userId: string) {
     return this.assessmentAnalyticsService.getExamPaperAnalytics(userId);
+  }
+
+  private async assertPaperScope(
+    courseId: string | null,
+    unitId: string | null,
+    institutionId: string | null,
+    actorId: string,
+  ): Promise<void> {
+    const scopedCourseId =
+      courseId ??
+      (unitId
+        ? (
+            await this.prisma.unit.findUnique({
+              where: { id: unitId },
+              select: { courseId: true },
+            })
+          )?.courseId
+        : undefined);
+    if (scopedCourseId) {
+      await assertCourseManager(this.prisma, scopedCourseId, actorId);
+    } else if (institutionId) {
+      await assertInstitutionAccess(this.prisma, institutionId, actorId);
+    } else {
+      const roles = await this.prisma.userRole.findMany({
+        where: { userId: actorId },
+        select: { role: { select: { name: true } } },
+      });
+      if (!roles.some(({ role }) => role.name === 'admin')) {
+        throw new ForbiddenException(
+          'Only an administrator can manage unscoped examination papers',
+        );
+      }
+    }
   }
 }

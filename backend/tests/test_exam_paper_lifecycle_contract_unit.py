@@ -22,7 +22,8 @@ def test_published_paper_filter_and_topic_deduplication_are_preserved():
     quiz = (ROOT / "backend/src/modules/education/assessment/services/quiz.service.ts").read_text()
     assert "{ examPaper: null }" in quiz
     assert "{ examPaper: { is: { status: 'published' } } }" in quiz
-    assert "questionById.set(question.id, question)" in topic_quiz
+    assert "questionById.set(question.id, {" in topic_quiz
+    assert "text: questionVersion.text" in topic_quiz
     paper_service = (
         ROOT / "backend/src/modules/education/assessment/services/exam-paper.service.ts"
     ).read_text()

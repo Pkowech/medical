@@ -1,9 +1,9 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
   BadRequestException,
-  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
@@ -14,9 +14,94 @@ import {
   UserFlashcardProgress,
   QuestionDifficulty,
   UserActivityType,
+  Prisma,
 } from '@prisma/client';
 import { QuestionNotFoundException } from '../../../../common/exceptions/not-found.exception';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  createEmptyCard,
+  fsrs,
+  Rating,
+  State,
+  type Card as FsrsCard,
+} from 'ts-fsrs';
+import { dueAtLocalTime, isValidTimeZone } from './review-timezone.utils';
+
+const DEFAULT_REVIEW_TIME_ZONE = 'Africa/Nairobi';
+
+type ReviewSettings = {
+  algorithm: 'sm2' | 'fsrs';
+  timeZone: string;
+};
+
+function readJsonObject(value: Prisma.JsonValue | null): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : {};
+}
+
+function readReviewSettings(preferences: Prisma.JsonValue | null): ReviewSettings {
+  const settings = readJsonObject(readJsonObject(preferences).spacedRepetition as Prisma.JsonValue | null);
+  const algorithm = settings.algorithm === 'fsrs' ? 'fsrs' : 'sm2';
+  const timeZone =
+    typeof settings.timeZone === 'string' &&
+    isValidTimeZone(settings.timeZone)
+      ? settings.timeZone
+      : DEFAULT_REVIEW_TIME_ZONE;
+  return { algorithm, timeZone };
+}
+
+function deserializeFsrsCard(
+  state: Prisma.JsonValue,
+  fallback: UserFlashcardProgress,
+  now: Date,
+): FsrsCard {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    const card = createEmptyCard(now);
+    card.reps = fallback.repetitions;
+    card.stability = Math.max(0.1, fallback.interval);
+    card.difficulty = 5;
+    card.state =
+      fallback.repetitions > 0 ? State.Review : State.New;
+    if (fallback.lastReview) card.last_review = fallback.lastReview;
+    return card;
+  }
+  const value = state as Record<string, Prisma.JsonValue>;
+  const date = (item: Prisma.JsonValue | undefined, field: string) => {
+    if (typeof item !== 'string' || Number.isNaN(new Date(item).getTime())) {
+      throw new ConflictException(
+        `Stored FSRS scheduling state has an invalid ${field}`,
+      );
+    }
+    return new Date(item);
+  };
+  if (
+    typeof value.stability !== 'number' ||
+    typeof value.difficulty !== 'number' ||
+    typeof value.elapsed_days !== 'number' ||
+    typeof value.scheduled_days !== 'number' ||
+    typeof value.learning_steps !== 'number' ||
+    typeof value.reps !== 'number' ||
+    typeof value.lapses !== 'number' ||
+    typeof value.state !== 'number'
+  ) {
+    throw new ConflictException('Stored FSRS scheduling state is invalid');
+  }
+  return {
+    stability: value.stability,
+    difficulty: value.difficulty,
+    elapsed_days: value.elapsed_days,
+    scheduled_days: value.scheduled_days,
+    learning_steps: value.learning_steps,
+    reps: value.reps,
+    lapses: value.lapses,
+    state: value.state,
+    due: date(value.due, 'due date'),
+    ...(value.last_review === undefined
+      ? {}
+      : { last_review: date(value.last_review, 'last review date') }),
+  };
+}
 
 @Injectable()
 @ApiTags('flashcards')
@@ -49,19 +134,95 @@ export class FlashcardsService {
     sessionId: string,
     input: { cardsShown?: number; cardsReviewed?: number },
   ) {
+    if (
+      (input.cardsShown !== undefined &&
+        (!Number.isInteger(input.cardsShown) || input.cardsShown < 0)) ||
+      (input.cardsReviewed !== undefined &&
+        (!Number.isInteger(input.cardsReviewed) || input.cardsReviewed < 0))
+    ) {
+      throw new BadRequestException(
+        'Review session card counts must be non-negative integers',
+      );
+    }
     const session = await this.prisma.flashcardReviewSession.findFirst({
       where: { id: sessionId, userId },
     });
     if (!session) throw new NotFoundException('Flashcard review session not found');
-    return this.prisma.flashcardReviewSession.update({
-      where: { id: session.id },
+    if (session.status === 'completed') return session;
+    const cardsShown = input.cardsShown ?? session.cardsShown;
+    const cardsReviewed = input.cardsReviewed ?? session.cardsReviewed;
+    if (cardsReviewed > cardsShown) {
+      throw new BadRequestException(
+        'Reviewed card count cannot exceed the number of cards shown',
+      );
+    }
+    const completed = await this.prisma.flashcardReviewSession.updateMany({
+      where: { id: session.id, userId, status: 'active' },
       data: {
         status: 'completed',
         completedAt: new Date(),
-        cardsShown: input.cardsShown ?? session.cardsShown,
-        cardsReviewed: input.cardsReviewed ?? session.cardsReviewed,
+        cardsShown,
+        cardsReviewed,
       },
     });
+    if (completed.count !== 1) {
+      const current = await this.prisma.flashcardReviewSession.findFirst({
+        where: { id: session.id, userId },
+      });
+      if (current?.status === 'completed') return current;
+      throw new ConflictException('Review session changed before completion');
+    }
+    return this.prisma.flashcardReviewSession.findUniqueOrThrow({
+      where: { id: session.id },
+    });
+  }
+
+  async getReviewSettings(userId: string): Promise<ReviewSettings> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return readReviewSettings(user.preferences);
+  }
+
+  async updateReviewSettings(
+    userId: string,
+    input: Partial<ReviewSettings>,
+  ): Promise<ReviewSettings> {
+    if (input.timeZone && !isValidTimeZone(input.timeZone)) {
+      throw new BadRequestException('A valid IANA time zone is required');
+    }
+    if (
+      input.algorithm !== undefined &&
+      !['sm2', 'fsrs'].includes(input.algorithm)
+    ) {
+      throw new BadRequestException('Algorithm must be "sm2" or "fsrs"');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    const preferences = readJsonObject(user.preferences);
+    const current = readJsonObject(
+      preferences.spacedRepetition as Prisma.JsonValue | null,
+    );
+    const spacedRepetition: Prisma.InputJsonObject = {
+      ...current,
+      ...(input.algorithm ? { algorithm: input.algorithm } : {}),
+      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+    };
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        preferences: {
+          ...preferences,
+          spacedRepetition,
+        } as Prisma.InputJsonValue,
+      },
+    });
+    return this.getReviewSettings(userId);
   }
 
   @ApiOperation({ summary: 'Create a new flashcard' })
@@ -169,6 +330,12 @@ export class FlashcardsService {
       if (!userProgress) {
         throw new NotFoundException('User flashcard progress not found');
       }
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { preferences: true },
+      });
+      if (!user) throw new NotFoundException('User not found');
+      const settings = readReviewSettings(user.preferences);
 
       const sourceKey = `flashcard-review:${userId}:${idempotencyKey}`;
       const sourceFingerprint = JSON.stringify({
@@ -207,15 +374,61 @@ export class FlashcardsService {
         return userProgress;
       }
 
-      const sm2Card = {
-        easeFactor: userProgress.easeFactor,
-        interval: userProgress.interval,
-        repetitions: userProgress.repetitions,
-        correctStreak: userProgress.correctStreak,
-        lastReviewDate: userProgress.lastReview || new Date(),
-        nextReviewDate: userProgress.nextReview,
-      };
-      const result = this.sm2Algorithm.reviewCard(sm2Card, quality);
+      let interval: number;
+      let nextReview: Date;
+      let easeFactor = userProgress.easeFactor;
+      let repetitions: number;
+      let correctStreak: number;
+      let schedulingState: Prisma.InputJsonValue | typeof Prisma.DbNull;
+      if (settings.algorithm === 'fsrs') {
+        const card = deserializeFsrsCard(
+          userProgress.schedulingState,
+          userProgress,
+          reviewedAt,
+        );
+        const grade =
+          quality <= 2
+            ? Rating.Again
+            : quality === 3
+              ? Rating.Hard
+              : quality === 4
+                ? Rating.Good
+                : Rating.Easy;
+        const result = fsrs().next(card, reviewedAt, grade);
+        interval = Math.max(0, Math.round(result.card.scheduled_days));
+        nextReview =
+          interval > 0
+            ? dueAtLocalTime(reviewedAt, interval, settings.timeZone)
+            : result.card.due;
+        repetitions = result.card.reps;
+        correctStreak =
+          grade === Rating.Again ? 0 : userProgress.correctStreak + 1;
+        schedulingState = {
+          ...result.card,
+          due: nextReview.toISOString(),
+          last_review: reviewedAt.toISOString(),
+        } as Prisma.InputJsonObject;
+      } else {
+        const sm2Card = {
+          easeFactor: userProgress.easeFactor,
+          interval: userProgress.interval,
+          repetitions: userProgress.repetitions,
+          correctStreak: userProgress.correctStreak,
+          lastReviewDate: userProgress.lastReview || new Date(),
+          nextReviewDate: userProgress.nextReview,
+        };
+        const result = this.sm2Algorithm.reviewCard(sm2Card, quality);
+        interval = result.updated.interval;
+        nextReview = dueAtLocalTime(
+          reviewedAt,
+          interval,
+          settings.timeZone,
+        );
+        easeFactor = result.updated.easeFactor;
+        repetitions = result.updated.repetitions;
+        correctStreak = result.updated.correctStreak;
+        schedulingState = Prisma.DbNull;
+      }
       const progressUpdate = await tx.userFlashcardProgress.updateMany({
         where: {
           id: userFlashcardProgressId,
@@ -223,12 +436,13 @@ export class FlashcardsService {
           updatedAt: userProgress.updatedAt,
         },
         data: {
-          easeFactor: result.updated.easeFactor,
-          interval: result.updated.interval,
-          nextReview: result.updated.nextReviewDate,
+          easeFactor,
+          interval,
+          nextReview,
           lastReview: reviewedAt,
-          correctStreak: result.updated.correctStreak,
-          repetitions: result.updated.repetitions,
+          correctStreak,
+          repetitions,
+          schedulingState,
         },
       });
       if (progressUpdate.count !== 1) {

@@ -190,11 +190,14 @@ def test_rust_analytics_polars_batch_returns_user_summary():
         assert len(response.user_summaries) == 1
         summary = response.user_summaries[0]
         assert summary.user_id == user_id
-        assert summary.average_quiz_score >= 0
-        assert summary.total_study_minutes >= 0
-        assert summary.progress_records >= 0
-        assert summary.quiz_records >= 0
-        assert summary.study_days >= 0
+        # CI's migrated schema contains this fixture user ID but no activity
+        # rows, so the Polars left joins must preserve the user and zero-fill
+        # every aggregate when each source query returns no rows.
+        assert summary.average_quiz_score == 0
+        assert summary.total_study_minutes == 0
+        assert summary.progress_records == 0
+        assert summary.quiz_records == 0
+        assert summary.study_days == 0
     finally:
         channel.close()
 
@@ -206,6 +209,47 @@ def test_rust_analytics_polars_batch_returns_user_summary():
         "analytics_grpc_requests_total",
         {"method": "ProcessAnalyticsForUsers", "outcome": "success"},
     ) >= grpc_before + 1
+
+
+@pytest.mark.integration
+@pytest.mark.grpc
+def test_rust_analytics_profile_data_reads_migrated_schema():
+    """Profile aggregation must query the migrated tables for a real user."""
+    target = _rust_grpc_target()
+    api_key = _required_env("RUST_ANALYTICS_API_KEY")
+    user_id = _required_env("RUST_ANALYTICS_LINFA_TEST_USER_ID")
+    grpc, analytics_pb2, analytics_pb2_grpc = _grpc_modules()
+
+    channel = grpc.insecure_channel(target)
+    try:
+        stub = analytics_pb2_grpc.AnalyticsServiceStub(channel)
+        response = stub.GetUserDataForProfile(
+            analytics_pb2.GetUserDataForProfileRequest(user_id=user_id),
+            metadata=(("x-api-key", api_key),),
+            timeout=10,
+        )
+    finally:
+        channel.close()
+
+    assert response.specialization == "Clinical Pharmacy"
+    assert len(response.enrollments) == 1
+    assert response.enrollments[0].status == "active"
+    assert response.enrollments[0].course.title == "Rust Profile Fixture Course"
+    assert len(response.quiz_attempts) == 1
+    assert response.quiz_attempts[0].score == 81.5
+    assert len(response.case_attempts) == 1
+    assert response.case_attempts[0].score == 76.0
+    assert len(response.learning_goals) == 1
+    assert response.learning_goals[0].title == "Rust Profile Fixture Goal"
+    assert len(response.path_progress) == 1
+    path_progress = response.path_progress[0]
+    assert path_progress.status == "in_progress"
+    assert path_progress.overall_progress_percentage == 42.0
+    assert path_progress.learning_path.title == "Rust Profile Fixture Path"
+    assert path_progress.learning_path.difficulty == "intermediate"
+    assert path_progress.learning_path.estimated_duration_weeks == 6
+    assert path_progress.started_at.seconds > 0
+    assert path_progress.completed_at.seconds > 0
 
 
 @pytest.mark.integration

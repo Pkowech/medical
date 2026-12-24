@@ -24,6 +24,7 @@ import {
   canonicalizeQuizAnswers,
   isAttemptPastDeadline,
   parseAttemptQuestionSnapshot,
+  parseQuestionVersionOptions,
   parseStoredQuizAnswers,
   type AttemptQuestionSnapshot,
   type QuizAttemptStartResult,
@@ -84,24 +85,36 @@ export class QuizAttemptService {
 
     const quizInclude = {
       questions: {
-        where: { question: this.quizService.getPublicQuestionWhere() },
+        where: {
+          question: this.quizService.getPublicQuestionWhere(),
+          questionVersion: { is: { status: 'published' } },
+        },
         orderBy: { order: 'asc' as const },
         select: {
           questionId: true,
           order: true,
           points: true,
           isRequired: true,
-          question: {
+          questionVersionId: true,
+          questionVersion: {
             select: {
               id: true,
               text: true,
               type: true,
               points: true,
+              explanation: true,
+              optionsSnapshot: true,
+            },
+          },
+          question: {
+            select: {
+              id: true,
               topicIds: true,
-              options: {
-                select: { id: true, text: true, isCorrect: true, order: true },
-                orderBy: { order: 'asc' as const },
-              },
+              sourceType: true,
+              sourceLabel: true,
+              sourceMaterialId: true,
+              sourcePage: true,
+              originalQuestionNumber: true,
             },
           },
         },
@@ -325,12 +338,36 @@ export class QuizAttemptService {
                 'The quiz question set changed while the attempt was starting',
               );
             }
+            const version = quizQuestion.questionVersion;
+            if (!version || quizQuestion.questionVersionId !== version.id) {
+              throw new ConflictException(
+                `Quiz question ${questionId} has no locked published version`,
+              );
+            }
             return {
               questionId,
               order,
               points: quizQuestion.points,
               isRequired: quizQuestion.isRequired,
-              question: quizQuestion.question,
+              questionVersionId: version.id,
+              question: {
+                id: questionId,
+                text: version.text,
+                type: version.type,
+                points: version.points,
+                topicIds: quizQuestion.question.topicIds,
+                explanation: version.explanation,
+                sourceType: quizQuestion.question.sourceType,
+                sourceLabel: quizQuestion.question.sourceLabel,
+                sourceMaterialId: quizQuestion.question.sourceMaterialId,
+                sourcePage: quizQuestion.question.sourcePage,
+                originalQuestionNumber:
+                  quizQuestion.question.originalQuestionNumber,
+                options: parseQuestionVersionOptions(
+                  version.id,
+                  version.optionsSnapshot,
+                ),
+              },
             };
           }),
         };
@@ -455,7 +492,10 @@ export class QuizAttemptService {
       `;
       const attempt = await tx.quizAttempt.findUnique({
         where: { id: attemptId },
-        include: { quiz: { select: { timeLimit: true } } },
+        include: {
+          quiz: { select: { timeLimit: true } },
+          questionSnapshot: { select: { snapshot: true } },
+        },
       });
       if (!attempt) {
         throw new NotFoundException(`Quiz attempt ${attemptId} not found`);
@@ -494,7 +534,16 @@ export class QuizAttemptService {
         throw new BadRequestException('The selected options are invalid');
       }
 
-      const options = Array.isArray(selectedOption)
+      const snapshot = attempt.questionSnapshot
+        ? parseAttemptQuestionSnapshot(attempt.questionSnapshot.snapshot)
+        : undefined;
+      const versionOptions = snapshot?.questions.find(
+        ({ questionId: snapshotQuestionId }) =>
+          snapshotQuestionId === questionId,
+      )?.question.options;
+      const options = versionOptions
+        ? versionOptions.filter(({ id }) => selectedOptionIds.includes(id))
+        : Array.isArray(selectedOption)
         ? await tx.option.findMany({
             where: {
               id: { in: selectedOptionIds },
@@ -931,6 +980,10 @@ export class QuizAttemptService {
               score: responseScore,
               createdAt: new Date(),
             },
+          });
+          await tx.question.update({
+            where: { id: answer.questionId },
+            data: { usageCount: { increment: 1 } },
           });
 
           if (gradingResult.isCorrect) {

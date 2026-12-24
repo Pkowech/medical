@@ -6,6 +6,10 @@ const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
 const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
 const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME;
 
+if (!R2_ENDPOINT || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET_NAME) {
+  throw new Error('R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET_NAME are required.');
+}
+
 const s3Client = new S3Client({
   region: 'auto',
   endpoint: R2_ENDPOINT,
@@ -19,15 +23,18 @@ async function getFullR2MaterialsList() {
   try {
     console.log('🔍 Fetching complete R2 materials list for seed data generation...\n');
     
+    /** @type {string | undefined} */
     let continuationToken;
     const allObjects = [];
 
     do {
-      const command = new ListObjectsV2Command({
+      /** @type {import('@aws-sdk/client-s3').ListObjectsV2CommandInput} */
+      const input = {
         Bucket: R2_BUCKET_NAME,
         ContinuationToken: continuationToken,
         MaxKeys: 1000,
-      });
+      };
+      const command = new ListObjectsV2Command(input);
 
       const response = await s3Client.send(command);
       
@@ -39,6 +46,8 @@ async function getFullR2MaterialsList() {
     } while (continuationToken);
 
     // Create structured material references for seed data
+    /** @typedef {{ key: string, name: string, size: number | undefined, type: 'slide' | 'pdf' | 'other' }} MaterialRef */
+    /** @type {{ ppb422_specific: MaterialRef[], anatomy: MaterialRef[], physiology: MaterialRef[], pharmacology: MaterialRef[], pathology: MaterialRef[], biochemistry: MaterialRef[], antibiotics: MaterialRef[], protocols: MaterialRef[] }} */
     const materials = {
       ppb422_specific: [],
       anatomy: [],
@@ -52,82 +61,86 @@ async function getFullR2MaterialsList() {
 
     // Categorize all materials
     allObjects.forEach(obj => {
-      if (!obj.Key) return;
+      const key = obj.Key;
+      if (!key) return;
       
-      const lower = obj.Key.toLowerCase();
-      const fileName = obj.Key.split('/').pop();
+      const lower = key.toLowerCase();
+      const fileName = key.split('/').pop() || key;
       
       // PPB 422 specific
+      const extension = fileName.toLowerCase().split('.').pop();
+      const materialType = extension === 'ppt' || extension === 'pptx' ? 'slide' :
+        extension === 'pdf' ? 'pdf' : 'other';
+
       if (lower.includes('ppb 422') || lower.includes('ppb-422')) {
         materials.ppb422_specific.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: obj.Key.endsWith('.ppt') || obj.Key.endsWith('.pptx') ? 'presentation' :
-                 obj.Key.endsWith('.docx') ? 'document' : 'pdf'
+          type: materialType
         });
       }
       // Antibiotics
       else if (lower.includes('antibiotic')) {
         materials.antibiotics.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Anatomy
-      else if (obj.Key.includes('anatomy') || lower.includes('anatomic') || lower.includes('neuro')) {
+      else if (key.includes('anatomy') || lower.includes('anatomic') || lower.includes('neuro')) {
         materials.anatomy.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Physiology
-      else if (obj.Key.includes('medical-physiology') || lower.includes('physiolog') || lower.includes('ganong') || lower.includes('guyton')) {
+      else if (key.includes('medical-physiology') || lower.includes('physiolog') || lower.includes('ganong') || lower.includes('guyton')) {
         materials.physiology.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Pharmacology
-      else if (obj.Key.includes('pharmacology') || lower.includes('pharmacology') || lower.includes('katzung') || lower.includes('tripathi') || lower.includes('goodman')) {
+      else if (key.includes('pharmacology') || lower.includes('pharmacology') || lower.includes('katzung') || lower.includes('tripathi') || lower.includes('goodman')) {
         materials.pharmacology.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Pathology
-      else if (obj.Key.includes('pathology') || lower.includes('pathology') || lower.includes('robbins') || lower.includes('pathoma')) {
+      else if (key.includes('pathology') || lower.includes('pathology') || lower.includes('robbins') || lower.includes('pathoma')) {
         materials.pathology.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Biochemistry
-      else if (obj.Key.includes('biochemistry') || lower.includes('biochem')) {
+      else if (key.includes('biochemistry') || lower.includes('biochem')) {
         materials.biochemistry.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: 'pdf'
+          type: materialType
         });
       }
       // Protocols/Guidelines
-      else if (obj.Key.includes('CME') || lower.includes('protocol') || lower.includes('guideline') || lower.includes('marking')) {
+      else if (key.includes('CME') || lower.includes('protocol') || lower.includes('guideline') || lower.includes('marking')) {
         materials.protocols.push({
-          key: obj.Key,
+          key,
           name: fileName,
           size: obj.Size,
-          type: obj.Key.endsWith('.pdf') ? 'pdf' : 'document'
+          type: materialType
         });
       }
     });
@@ -154,7 +167,7 @@ ${materials.ppb422_specific.map(m => `    {
   week1: [
     {
       title: 'PPB 422 SKIN AND OCULAR DISEASES - THE EYE 2021',
-      type: 'presentation',
+      type: 'slide',
       content: '${materials.ppb422_specific.find(m => m.key.includes('PPB 422 SKIN AND OCULAR DISEASES - THE EYE 2021'))?.key || ''}',
       description: 'Primary course presentation covering skin and eye anatomy'
     },
@@ -233,7 +246,7 @@ ${materials.protocols.slice(0, 2).map(m => `    {
     console.log(`\nTotal: ${allObjects.length} objects in R2`);
     
   } catch (error) {
-    console.error('❌ Error:', error.message);
+    console.error('❌ Error:', error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
 }

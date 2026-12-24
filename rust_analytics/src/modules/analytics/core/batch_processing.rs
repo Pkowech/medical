@@ -62,43 +62,72 @@ pub async fn process_analytics_for_users(
 ) -> Result<BatchProcessingResult, BatchProcessingError> {
     let unique_user_ids = canonicalize_user_ids(user_ids)?;
 
-    let frames_by_user = data_processor::get_user_data_for_users(pool, &unique_user_ids)
+    let summaries_df = data_processor::get_user_data_for_users(pool, &unique_user_ids)
         .await
         .map_err(BatchProcessingError::Internal)?;
     let mut summaries = Vec::with_capacity(unique_user_ids.len());
 
-    for user_id in unique_user_ids {
-        let (progress_df, quizzes_df, study_time_df) =
-            frames_by_user.get(&user_id).ok_or_else(|| {
-                BatchProcessingError::Internal(format!(
-                    "Missing batched analytics rows for user {user_id}"
-                ))
-            })?;
-        let summary = data_processor::process_user_data(progress_df, quizzes_df, study_time_df)
-            .map_err(|error| {
-                BatchProcessingError::Internal(format!(
-                    "Failed to process analytics for user {user_id}: {error}"
-                ))
-            })?;
-        let value = |column: &str| -> Result<f64, BatchProcessingError> {
-            summary
-                .column(column)
-                .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
-                .as_materialized_series()
-                .f64()
-                .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
-                .get(0)
-                .ok_or_else(|| {
-                    BatchProcessingError::Internal(format!("Missing processed metric {column}"))
+    let user_ids = summaries_df
+        .column("user_id")
+        .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
+        .str()
+        .map_err(|error| BatchProcessingError::Internal(error.to_string()))?;
+    let metric = |name: &str| -> Result<Vec<f64>, BatchProcessingError> {
+        let values = summaries_df
+            .column(name)
+            .map_err(|error| BatchProcessingError::Internal(error.to_string()))?
+            .as_materialized_series()
+            .f64()
+            .map_err(|error| BatchProcessingError::Internal(error.to_string()))?;
+        (0..summaries_df.height())
+            .map(|row| {
+                values.get(row).ok_or_else(|| {
+                    BatchProcessingError::Internal(format!(
+                        "Missing batched metric {name} at row {row}"
+                    ))
                 })
-        };
+            })
+            .collect()
+    };
+    let average_quiz_score = metric("average_quiz_score")?;
+    let total_study_minutes = metric("total_study_minutes")?;
+    let progress_records = metric("progress_records")?;
+    let quiz_records = metric("quiz_records")?;
+    let study_days = metric("study_days")?;
+
+    for row in 0..summaries_df.height() {
         summaries.push(UserAnalyticsSummary {
-            user_id,
-            average_quiz_score: value("avg_quiz_score")?,
-            total_study_minutes: value("total_study_minutes")?,
-            progress_records: value("num_progress_records")?,
-            quiz_records: value("num_quiz_records")?,
-            study_days: value("num_study_time_records")?,
+            user_id: user_ids
+                .get(row)
+                .ok_or_else(|| {
+                    BatchProcessingError::Internal(format!(
+                        "Missing batched analytics user ID at row {row}"
+                    ))
+                })?
+                .to_string(),
+            average_quiz_score: *average_quiz_score.get(row).ok_or_else(|| {
+                BatchProcessingError::Internal(format!(
+                    "Missing batched average quiz score at row {row}"
+                ))
+            })?,
+            total_study_minutes: *total_study_minutes.get(row).ok_or_else(|| {
+                BatchProcessingError::Internal(format!(
+                    "Missing batched study minutes at row {row}"
+                ))
+            })?,
+            progress_records: *progress_records.get(row).ok_or_else(|| {
+                BatchProcessingError::Internal(format!(
+                    "Missing batched progress count at row {row}"
+                ))
+            })?,
+            quiz_records: *quiz_records.get(row).ok_or_else(|| {
+                BatchProcessingError::Internal(format!("Missing batched quiz count at row {row}"))
+            })?,
+            study_days: *study_days.get(row).ok_or_else(|| {
+                BatchProcessingError::Internal(format!(
+                    "Missing batched study-day count at row {row}"
+                ))
+            })?,
         });
     }
 

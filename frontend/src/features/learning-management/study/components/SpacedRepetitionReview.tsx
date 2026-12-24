@@ -6,6 +6,10 @@ import { Button } from '@/shared/components/ui/button';
 import { Progress } from '@/shared/components/ui/progress';
 import { Alert, AlertDescription } from '@/shared/components/ui/alert';
 import { ThumbsUp, Clock, CheckCircle2, RotateCcw } from 'lucide-react';
+import {
+  flashcardApi,
+  type FlashcardSchedulingSettings,
+} from '@/features/assessment/services/flashcardApi';
 
 interface SpacedRepetitionReviewProps {
   questionId?: string;
@@ -25,13 +29,68 @@ export function SpacedRepetitionReview({
   topicId,
 }: SpacedRepetitionReviewProps) {
   const { data: session } = useSession();
-  const { currentCard, stats, isLoading, error, rateCard, refreshCards } = useSpacedRepetition(
+  const {
+    currentCard,
+    stats,
+    isLoading,
+    error,
+    rateCard,
+    refreshCards,
+    finishSession,
+    sessionCompleted,
+  } = useSpacedRepetition(
     session?.user?.id || '',
     { courseId, unitId, topicId },
   );
 
   const [showAnswer, setShowAnswer] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [schedulingSettings, setSchedulingSettings] =
+    useState<FlashcardSchedulingSettings>({
+      algorithm: 'sm2',
+      timeZone: 'Africa/Nairobi',
+    });
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void flashcardApi
+      .getReviewSettings()
+      .then((settings) => {
+        if (active) setSchedulingSettings(settings);
+      })
+      .catch((settingsLoadError: unknown) => {
+        if (active) {
+          setSettingsError(
+            settingsLoadError instanceof Error
+              ? settingsLoadError.message
+              : 'Failed to load review settings',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const saveSchedulingSettings = useCallback(async () => {
+    setIsSavingSettings(true);
+    setSettingsError(null);
+    try {
+      setSchedulingSettings(
+        await flashcardApi.updateReviewSettings(schedulingSettings),
+      );
+    } catch (settingsSaveError) {
+      setSettingsError(
+        settingsSaveError instanceof Error
+          ? settingsSaveError.message
+          : 'Failed to save review settings',
+      );
+    } finally {
+      setIsSavingSettings(false);
+    }
+  }, [schedulingSettings]);
 
   const displayQuestion = propQuestion || currentCard?.flashcard.front || 'Loading card content...';
   const displayAnswer = propAnswer || currentCard?.flashcard.back || 'No answer available.';
@@ -96,18 +155,34 @@ export function SpacedRepetitionReview({
 
   if (!currentCard) {
     return (
-      <div className="text-center py-8">
-        <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
-        <h3 className="text-lg font-semibold mb-2">No cards due for review!</h3>
-        <p className="text-muted-foreground">
-          {stats?.upcoming ? `${stats.upcoming} cards coming up soon` : 'All caught up!'}
-        </p>
+      <div className="space-y-6">
+        {renderSchedulingSettings()}
+        <div className="text-center py-8">
+          <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">
+            {sessionCompleted ? 'Review session complete' : 'No cards due for review!'}
+          </h3>
+          <p className="text-muted-foreground">
+            {stats?.upcoming ? `${stats.upcoming} cards coming up soon` : 'All caught up!'}
+          </p>
+          {sessionCompleted && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4 min-h-11"
+              onClick={() => void refreshCards()}
+            >
+              Start another session
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {renderSchedulingSettings()}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <h3 className="text-sm font-medium text-muted-foreground">Due queue</h3>
@@ -128,6 +203,15 @@ export function SpacedRepetitionReview({
             <span>{new Date(currentCard.nextReview).toLocaleDateString()}</span>
           </div>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 w-full sm:w-auto"
+          disabled={sessionCompleted}
+          onClick={() => void finishSession()}
+        >
+          Finish session
+        </Button>
       </div>
 
       <Card
@@ -218,4 +302,64 @@ export function SpacedRepetitionReview({
       </Card>
     </div>
   );
+
+  function renderSchedulingSettings() {
+    return (
+      <Card className="space-y-3 p-4">
+        <div>
+          <h3 className="font-medium">Review scheduling</h3>
+          <p className="text-sm text-muted-foreground">
+            Choose an algorithm and the time zone used for due dates.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+          <label className="space-y-1 text-sm">
+            <span>Algorithm</span>
+            <select
+              className="h-11 w-full rounded-md border bg-background px-3"
+              value={schedulingSettings.algorithm}
+              onChange={(event) =>
+                setSchedulingSettings((settings) => ({
+                  ...settings,
+                  algorithm: event.target.value as 'sm2' | 'fsrs',
+                }))
+              }
+            >
+              <option value="sm2">SM-2</option>
+              <option value="fsrs">FSRS</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-sm">
+            <span>Time zone (IANA)</span>
+            <input
+              className="h-11 w-full rounded-md border bg-background px-3"
+              value={schedulingSettings.timeZone}
+              maxLength={100}
+              onChange={(event) =>
+                setSchedulingSettings((settings) => ({
+                  ...settings,
+                  timeZone: event.target.value,
+                }))
+              }
+              placeholder="Africa/Nairobi"
+            />
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={isSavingSettings || !schedulingSettings.timeZone.trim()}
+            onClick={() => void saveSchedulingSettings()}
+          >
+            {isSavingSettings ? 'Saving…' : 'Save settings'}
+          </Button>
+        </div>
+        {settingsError && (
+          <p role="alert" className="text-sm text-destructive">
+            {settingsError}
+          </p>
+        )}
+      </Card>
+    );
+  }
 }

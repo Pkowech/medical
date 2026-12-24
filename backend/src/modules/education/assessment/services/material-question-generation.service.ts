@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -294,18 +295,53 @@ export class MaterialQuestionGenerationService {
       !Array.isArray(question.metadata)
         ? question.metadata
         : {};
-    const approvedQuestion = await this.prisma.question.update({
-      where: { id: question.id },
-      data: {
-        isActive: true,
-        tags: question.tags.filter((tag) => tag !== REQUIRED_REVIEW_TAG),
-        metadata: {
-          ...existingMetadata,
-          reviewStatus: 'approved',
-          reviewedBy: reviewerId,
+    const approvedQuestion = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM questions WHERE id = ${question.id} FOR UPDATE
+      `;
+      const latestVersion = await tx.questionVersion.findFirst({
+        where: { questionId: question.id },
+        orderBy: { version: 'desc' },
+      });
+      if (!latestVersion || latestVersion.status !== 'draft') {
+        throw new ConflictException(
+          'The latest material-generated question version is not a draft',
+        );
+      }
+      const approvedVersion = await tx.questionVersion.updateMany({
+        where: {
+          id: latestVersion.id,
+          questionId: question.id,
+          status: 'draft',
         },
-      },
-      include: { options: { orderBy: { order: 'asc' } } },
+        data: { status: 'approved' },
+      });
+      if (approvedVersion.count !== 1) {
+        throw new ConflictException('Question version lifecycle changed');
+      }
+      await tx.questionAuditEvent.create({
+        data: {
+          questionId: question.id,
+          versionId: latestVersion.id,
+          actorId: reviewerId,
+          action: 'version_approved',
+          reason: 'Material-generated question review',
+          before: { version: latestVersion.version, status: 'draft' },
+          after: { version: latestVersion.version, status: 'approved' },
+        },
+      });
+      return tx.question.update({
+        where: { id: question.id },
+        data: {
+          tags: question.tags.filter((tag) => tag !== REQUIRED_REVIEW_TAG),
+          metadata: {
+            ...existingMetadata,
+            reviewStatus: 'approved',
+            reviewedBy: reviewerId,
+          },
+        },
+        include: { options: { orderBy: { order: 'asc' } } },
+      });
     });
     await Promise.all([
       this.redisService.delPattern('questions:*'),

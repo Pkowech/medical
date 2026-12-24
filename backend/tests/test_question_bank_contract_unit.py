@@ -179,6 +179,7 @@ const service = Object.create(QuestionBankService.prototype);
 let createdCount = 0;
 const invalidatedPatterns = [];
 service.prisma = {
+  $queryRaw: async () => [],
   $transaction: async callback => callback({
     question: {
       create: async () => ({ id: `question-${++createdCount}` }),
@@ -234,6 +235,7 @@ const { QuestionBankService } =
 
 const question = {
   id: 'question-1',
+  createdBy: 'editor-1',
   text: 'Original question text?',
   type: 'multiple_choice',
   difficulty: 'medium',
@@ -287,7 +289,17 @@ const tx = {
 };
 
 const service = Object.create(QuestionBankService.prototype);
-service.prisma = { $transaction: async callback => callback(tx) };
+service.prisma = {
+  $queryRaw: async () => [],
+  question: {
+    findUnique: async () => ({
+      createdBy: 'editor-1',
+      courseId: null,
+      unit: { courseId: null },
+    }),
+  },
+  $transaction: async callback => callback(tx),
+};
 service.redisService = {
   delPattern: async () => undefined,
   del: async () => undefined,

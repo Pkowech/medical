@@ -57,6 +57,18 @@ export interface CardStats {
   averageInterval: number | null;
 }
 
+export interface FlashcardReviewSession {
+  id: string;
+  status: 'active' | 'completed';
+  cardsShown: number;
+  cardsReviewed: number;
+}
+
+export interface FlashcardSchedulingSettings {
+  algorithm: 'sm2' | 'fsrs';
+  timeZone: string;
+}
+
 export interface HighRiskTopic {
   topicId: string;
   topicName: string;
@@ -65,6 +77,41 @@ export interface HighRiskTopic {
 }
 
 class FlashcardApiService {
+  async getReviewSettings(): Promise<FlashcardSchedulingSettings> {
+    const response = await api.get('/flashcards/settings/me');
+    return response.data as FlashcardSchedulingSettings;
+  }
+
+  async updateReviewSettings(
+    settings: FlashcardSchedulingSettings
+  ): Promise<FlashcardSchedulingSettings> {
+    const response = await api.patch('/flashcards/settings/me', settings);
+    return response.data as FlashcardSchedulingSettings;
+  }
+
+  async startReviewSession(
+    userId: string,
+    filters: { courseId?: string; unitId?: string; topicId?: string } = {}
+  ): Promise<FlashcardReviewSession> {
+    void userId;
+    const response = await api.post('/flashcards/sessions', {
+      mode: 'due',
+      ...filters,
+    });
+    return response.data as FlashcardReviewSession;
+  }
+
+  async completeReviewSession(
+    sessionId: string,
+    counts: { cardsShown: number; cardsReviewed: number }
+  ): Promise<FlashcardReviewSession> {
+    const response = await api.post(
+      `/flashcards/sessions/${sessionId}/complete`,
+      counts
+    );
+    return response.data as FlashcardReviewSession;
+  }
+
   async createFlashcard(
     userId: string,
     dto: {

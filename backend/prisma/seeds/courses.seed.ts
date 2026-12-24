@@ -55,7 +55,8 @@ const { pool: _pool, prisma } = createSeedPrisma();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type SupportedMaterialType = Extract<MaterialType, 'pdf' | 'video' | 'notes'>;
+// Keep catalogue seed data aligned with the complete Prisma MaterialType enum.
+type SupportedMaterialType = MaterialType;
 
 interface MaterialDef {
   title: string;
@@ -2932,14 +2933,14 @@ async function seedCourses() {
             title: mat.title,
             description: mat.description,
             content: resolveContent(mat.content),
-            type: mat.type as MaterialType,
+            type: mat.type,
             fileId,
             updatedAt: new Date(),
           },
           create: {
             id: matId,
             title: mat.title,
-            type: mat.type as MaterialType,
+            type: mat.type,
             content: resolveContent(mat.content),
             description: mat.description,
             fileId,
@@ -3020,13 +3021,13 @@ async function seedCourses() {
                 title: mat.title,
                 description: mat.description,
                 content: resolveContent(mat.content),
-                type: mat.type as MaterialType,
+                type: mat.type,
                 updatedAt: new Date(),
               },
               create: {
                 id: matId,
                 title: mat.title,
-                type: mat.type as MaterialType,
+                type: mat.type,
                 content: resolveContent(mat.content),
                 description: mat.description,
                 courseId: course.id,

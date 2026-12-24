@@ -20,6 +20,10 @@ import { AssessmentCacheService } from './assessment-cache.service';
 import { GlobalSearchSyncService } from '../../../../infrastructure/search/services/global-search-sync.service';
 import { assertLearnerSupportedQuestionTypes } from './quiz-validation.utils';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  assertCourseManager,
+} from '../../../../common/utils/course-authorization.utils';
+import { MAX_QUESTION_EXPOSURES } from './question-quality.constants';
 
 @Injectable()
 export class QuizManagementService {
@@ -67,6 +71,9 @@ export class QuizManagementService {
       }
       unitId = topic.unitId;
       courseId = topic.unit.courseId;
+    }
+    if (courseId) {
+      await assertCourseManager(this.prisma, courseId, creatorId);
     }
 
     if (
@@ -155,6 +162,7 @@ export class QuizManagementService {
           where: {
             id: { in: existingQuestionIds },
             isActive: true,
+            usageCount: { lt: MAX_QUESTION_EXPOSURES },
             questionModerationCase: { is: null },
           },
           select: {
@@ -303,14 +311,24 @@ export class QuizManagementService {
         await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM quizzes WHERE id = ${quizId} FOR UPDATE
       `;
-        const currentQuiz = await tx.quiz.findUnique({ where: { id: quizId } });
+        const currentQuiz = await tx.quiz.findUnique({
+          where: { id: quizId },
+          select: {
+            id: true,
+            createdBy: true,
+            unitId: true,
+            topicId: true,
+            publishedAt: true,
+          },
+        });
         if (!currentQuiz)
           throw new NotFoundException(`Quiz ${quizId} not found`);
-        if (currentQuiz.createdBy !== creatorId) {
-          throw new BadRequestException(
-            'Only the quiz creator can publish this quiz',
-          );
-        }
+        await this.assertQuizManager(
+          currentQuiz.createdBy,
+          currentQuiz.unitId,
+          currentQuiz.topicId,
+          creatorId,
+        );
         const questionCount = await tx.quizQuestion.count({
           where: { quizId },
         });
@@ -321,10 +339,26 @@ export class QuizManagementService {
         }
         const questions = await tx.quizQuestion.findMany({
           where: { quizId },
-          select: { question: { select: { type: true } } },
+          select: {
+            questionVersionId: true,
+            questionVersion: { select: { id: true, type: true, status: true } },
+          },
         });
+        if (
+          questions.some(
+            ({ questionVersionId, questionVersion }) =>
+              !questionVersionId ||
+              !questionVersion ||
+              questionVersion.id !== questionVersionId ||
+              questionVersion.status !== 'published',
+          )
+        ) {
+          throw new BadRequestException(
+            'Every quiz question must reference a published immutable question version',
+          );
+        }
         assertLearnerSupportedQuestionTypes(
-          questions.map(({ question }) => question),
+          questions.map(({ questionVersion }) => questionVersion!),
         );
         const published = await tx.quiz.update({
           where: { id: quizId },
@@ -354,6 +388,11 @@ export class QuizManagementService {
         'A quiz must contain at least one question before publishing',
       );
     }
+    await this.assertCourseManagerForScope(
+      data.unitId,
+      data.topicId,
+      creatorId,
+    );
     const cacheKey = `quiz:create:${JSON.stringify(data)}:${creatorId}`;
     const cachedQuiz = await this.redisService.get(cacheKey);
     if (cachedQuiz) {
@@ -392,8 +431,24 @@ export class QuizManagementService {
 
       if (data.questions && data.questions.length > 0) {
         const questions = await tx.question.findMany({
-          where: { id: { in: data.questions } },
-          select: { id: true, points: true, type: true },
+          where: {
+            id: { in: data.questions },
+            isActive: true,
+            usageCount: { lt: MAX_QUESTION_EXPOSURES },
+            questionModerationCase: { is: null },
+          },
+          select: {
+            id: true,
+            points: true,
+            versions: {
+              where: data.isPublished
+                ? { status: 'published' }
+                : { status: { in: ['published', 'approved', 'draft'] } },
+              orderBy: { version: 'desc' },
+              take: 1,
+              select: { id: true, type: true, status: true },
+            },
+          },
         });
         if (questions.length !== data.questions.length) {
           throw new BadRequestException(
@@ -401,17 +456,32 @@ export class QuizManagementService {
           );
         }
         if (data.isPublished) {
-          assertLearnerSupportedQuestionTypes(questions);
+          if (
+            questions.some(
+              ({ versions }) => versions[0]?.status !== 'published',
+            )
+          ) {
+            throw new BadRequestException(
+              'Every published quiz question must have a published immutable version',
+            );
+          }
+          assertLearnerSupportedQuestionTypes(
+            questions.map(({ versions }) => versions[0]!),
+          );
         }
-        const pointsByQuestionId = new Map(
-          questions.map(({ id: questionId, points }) => [questionId, points]),
-        );
+        if (questions.some(({ versions }) => !versions[0])) {
+          throw new BadRequestException(
+            'Every quiz question must have an immutable version',
+          );
+        }
+        const questionsById = new Map(questions.map((question) => [question.id, question]));
         await tx.quizQuestion.createMany({
           data: data.questions.map((qId, index) => ({
             quizId: createdQuiz.id,
             questionId: qId,
+            questionVersionId: questionsById.get(qId)!.versions[0]!.id,
             order: index + 1,
-            points: pointsByQuestionId.get(qId) ?? 1,
+            points: questionsById.get(qId)!.points,
           })),
         });
       }
@@ -694,12 +764,12 @@ export class QuizManagementService {
       throw new NotFoundException(`Quiz with ID ${id} not found`);
     }
 
-    if (existingQuiz.createdBy !== creatorId) {
-      this.logger.error(
-        `User ${creatorId} not authorized to update quiz ${id}`,
-      );
-      throw new BadRequestException('Only the creator can update this quiz');
-    }
+    await this.assertQuizManager(
+      existingQuiz.createdBy,
+      existingQuiz.unitId,
+      existingQuiz.topicId,
+      creatorId,
+    );
     if (existingQuiz.isPublished && data.questions?.length === 0) {
       throw new BadRequestException(
         'A published quiz must contain at least one question',
@@ -719,10 +789,41 @@ export class QuizManagementService {
         );
       }
 
+      const examPaper = await tx.examPaper.findUnique({
+        where: { quizId: id },
+        select: { status: true },
+      });
+      if (
+        examPaper &&
+        !['draft', 'imported', 'structured', 'topic_mapped'].includes(
+          examPaper.status,
+        )
+      ) {
+        throw new ConflictException(
+          'An examination paper under review, approved, published, or withdrawn cannot be changed',
+        );
+      }
+
       if (data.questions) {
         const questions = await tx.question.findMany({
-          where: { id: { in: data.questions } },
-          select: { id: true, points: true, type: true },
+          where: {
+            id: { in: data.questions },
+            isActive: true,
+            usageCount: { lt: MAX_QUESTION_EXPOSURES },
+            questionModerationCase: { is: null },
+          },
+          select: {
+            id: true,
+            points: true,
+            versions: {
+              where: existingQuiz.isPublished
+                ? { status: 'published' }
+                : { status: { in: ['published', 'approved', 'draft'] } },
+              orderBy: { version: 'desc' },
+              take: 1,
+              select: { id: true, type: true, status: true },
+            },
+          },
         });
         if (questions.length !== data.questions.length) {
           throw new BadRequestException(
@@ -730,18 +831,33 @@ export class QuizManagementService {
           );
         }
         if (existingQuiz.isPublished) {
-          assertLearnerSupportedQuestionTypes(questions);
+          if (
+            questions.some(
+              ({ versions }) => versions[0]?.status !== 'published',
+            )
+          ) {
+            throw new BadRequestException(
+              'Every published quiz question must have a published immutable version',
+            );
+          }
+          assertLearnerSupportedQuestionTypes(
+            questions.map(({ versions }) => versions[0]!),
+          );
         }
-        const pointsByQuestionId = new Map(
-          questions.map(({ id: questionId, points }) => [questionId, points]),
-        );
+        if (questions.some(({ versions }) => !versions[0])) {
+          throw new BadRequestException(
+            'Every quiz question must have an immutable version',
+          );
+        }
+        const questionsById = new Map(questions.map((question) => [question.id, question]));
         await tx.quizQuestion.deleteMany({ where: { quizId: id } });
         await tx.quizQuestion.createMany({
           data: data.questions.map((qId, index) => ({
             quizId: id,
             questionId: qId,
+            questionVersionId: questionsById.get(qId)!.versions[0]!.id,
             order: index + 1,
-            points: pointsByQuestionId.get(qId) ?? 1,
+            points: questionsById.get(qId)!.points,
           })),
         });
       }
@@ -799,12 +915,12 @@ export class QuizManagementService {
       throw new NotFoundException(`Quiz with ID ${id} not found`);
     }
 
-    if (existingQuiz.createdBy !== creatorId) {
-      this.logger.error(
-        `User ${creatorId} not authorized to delete quiz ${id}`,
-      );
-      throw new BadRequestException('Only the creator can delete this quiz');
-    }
+    await this.assertQuizManager(
+      existingQuiz.createdBy,
+      existingQuiz.unitId,
+      existingQuiz.topicId,
+      creatorId,
+    );
 
     await this.prisma.$transaction(async (tx) => {
       const attemptCount = await tx.quizAttempt.count({
@@ -827,5 +943,55 @@ export class QuizManagementService {
     );
     await this.searchSync.syncEntity('quiz', id);
     this.logger.log(`Deleted quiz ${id} by user ${creatorId}`);
+  }
+
+  private async assertCourseManagerForScope(
+    unitId: string | null | undefined,
+    topicId: string | null | undefined,
+    actorId: string,
+  ): Promise<void> {
+    let courseId: string | undefined;
+    if (topicId) {
+      const topic = await this.prisma.topic.findUnique({
+        where: { id: topicId },
+        select: { unit: { select: { courseId: true } } },
+      });
+      if (!topic) throw new NotFoundException('Topic not found');
+      courseId = topic.unit.courseId;
+    } else if (unitId) {
+      const unit = await this.prisma.unit.findUnique({
+        where: { id: unitId },
+        select: { courseId: true },
+      });
+      if (!unit) throw new NotFoundException('Unit not found');
+      courseId = unit.courseId;
+    }
+    if (courseId) await assertCourseManager(this.prisma, courseId, actorId);
+  }
+
+  private async assertQuizManager(
+    createdBy: string | null,
+    unitId: string | null,
+    topicId: string | null,
+    actorId: string,
+  ): Promise<void> {
+    await this.assertCourseManagerForScope(unitId, topicId, actorId);
+    const actor = await this.prisma.user.findUnique({
+      where: { id: actorId },
+      select: {
+        userRoles: { select: { role: { select: { name: true } } } },
+      },
+    });
+    if (!actor) throw new NotFoundException('User not found');
+    if (
+      !actor.userRoles.some(({ role }) => role.name === 'admin') &&
+      createdBy !== actorId &&
+      !unitId &&
+      !topicId
+    ) {
+      throw new ForbiddenException(
+        'Only the quiz creator or an administrator can manage this quiz',
+      );
+    }
   }
 }

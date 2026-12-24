@@ -273,7 +273,7 @@ model QuizQuestion {
   id                     String           @id @default(uuid())
   quizId                 String           @map("quiz_id")
   questionId             String           @map("question_id")
-  questionVersionId      String?          @map("question_version_id")
+  questionVersionId      String           @map("question_version_id")
   order                  Int              @default(0)
   /// Scoring weight for this quiz's version of the question; authoritative during grading.
   points                 Int              @default(1)
@@ -283,7 +283,7 @@ model QuizQuestion {
   sourcePage             Int?             @map("source_page")
   marks                  Float?
   question               Question         @relation(fields: [questionId], references: [id])
-  questionVersion        QuestionVersion? @relation(fields: [questionVersionId], references: [id], onDelete: Restrict)
+  questionVersion        QuestionVersion  @relation(fields: [questionVersionId], references: [id], onDelete: Restrict)
   quiz                   Quiz             @relation(fields: [quizId], references: [id])
 
   @@unique([quizId, questionId])
@@ -494,6 +494,7 @@ model UserFlashcardProgress {
   correctStreak Int       @default(0) @map("correct_streak")
   lastReview    DateTime? @map("last_review")
   nextReview    DateTime  @default(now()) @map("next_review")
+  schedulingState Json?   @map("scheduling_state")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
   flashcard     Flashcard @relation(fields: [flashcardId], references: [id])
@@ -933,6 +934,7 @@ model Institution {
   examinationBlueprints  ExaminationBlueprint[]
   progressionProfiles    UserProgressionProfile[]
   progressionStages      ProgressionStage[]
+  courses                Course[]
 
   @@map("institutions")
 }
@@ -1052,6 +1054,7 @@ model Course {
   status              CourseStatus             @default(draft)
   contentVersion      Int                      @default(1) @map("content_version")
   categoryId          String?                  @map("category_id")
+  institutionId       String?                  @map("institution_id")
   createdById         String?                  @map("created_by_id")
   estimatedHours      Int?                     @default(0) @map("estimated_hours")
   tags                String[]                 @default([])
@@ -1073,6 +1076,7 @@ model Course {
   prerequisites       CoursePrerequisite[]     @relation("PrerequisiteTo")
   isPrerequisiteFor   CoursePrerequisite[]     @relation("PrerequisiteFor")
   category            CourseCategory?          @relation(fields: [categoryId], references: [id])
+  institution         Institution?             @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   createdBy           User?                    @relation("CourseCreator", fields: [createdById], references: [id])
   deadlines           Deadline[]               @relation("CourseDeadlines")
   LearningGoal        LearningGoal[]
@@ -1086,6 +1090,7 @@ model Course {
   curriculumCourses   CurriculumCourse[]
 
   @@index([categoryId])
+  @@index([institutionId])
   @@index([name])
   @@index([status])
   @@index([fts], type: Gin)

@@ -13,8 +13,9 @@ use crate::analytics_proto::{
     GetDetailedLearningAnalyticsRequest, GetDetailedLearningAnalyticsResponse,
     GetGoalAnalyticsRequest, GetLearningPathStatisticsRequest, GetUserDataForProfileRequest,
     GetUserDataForProfileResponse, GetUserLearningSummaryRequest, LearningGoalAnalyticsResponse,
-    LearningPathStatsResult, LearningPathStatsResultResponse, StrugglingStudent,
-    UserLearningSummaryResponse,
+    LearningPathStatsResult, LearningPathStatsResultResponse, ProtoCaseAttempt, ProtoCourse,
+    ProtoCourseEnrollment, ProtoLearningGoal, ProtoLearningPath, ProtoLearningPathProgress,
+    ProtoQuizAttempt, StrugglingStudent, UserLearningSummaryResponse,
 };
 use crate::modules::analytics::progress_tracking::{
     calculate_user_course_progress, summarize_user_course_progress,
@@ -62,6 +63,25 @@ fn build_linfa_feature_vector_response(
 
 pub struct LearningService {
     pool: Pool<Postgres>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ProfilePathProgressRow {
+    status: String,
+    overall_progress_percentage: f64,
+    started_at: NaiveDateTime,
+    completed_at: Option<NaiveDateTime>,
+    title: String,
+    difficulty: String,
+    estimated_duration_weeks: i32,
+}
+
+fn profile_timestamp(value: NaiveDateTime) -> prost_types::Timestamp {
+    let timestamp = Utc.from_utc_datetime(&value);
+    prost_types::Timestamp {
+        seconds: timestamp.timestamp(),
+        nanos: timestamp.timestamp_subsec_nanos() as i32,
+    }
 }
 
 impl LearningService {
@@ -940,14 +960,115 @@ impl LearningService {
         &self,
         request: Request<GetUserDataForProfileRequest>,
     ) -> Result<Response<GetUserDataForProfileResponse>, Status> {
-        let _req = request.into_inner();
+        let user_id = uuid::Uuid::parse_str(&request.into_inner().user_id)
+            .map_err(|_| Status::invalid_argument("user_id must be a valid UUID"))?
+            .to_string();
+
+        let user_query = sqlx::query_as::<_, (Option<String>,)>(
+            "SELECT specialization FROM users WHERE id = $1",
+        )
+        .bind(&user_id)
+        .fetch_optional(&self.pool);
+        let enrollment_query = sqlx::query_as::<_, (String, String)>(
+            "SELECT enrollment.status::text, course.title
+             FROM course_enrollments AS enrollment
+             JOIN courses AS course ON course.id = enrollment.course_id
+             WHERE enrollment.user_id = $1
+             ORDER BY enrollment.enrolled_at DESC, enrollment.id",
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool);
+        let quiz_query = sqlx::query_scalar::<_, f64>(
+            "SELECT percentage::double precision
+             FROM quiz_attempts
+             WHERE user_id = $1 AND completed_at IS NOT NULL
+             ORDER BY completed_at DESC, id DESC",
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool);
+        let case_query = sqlx::query_scalar::<_, f64>(
+            "SELECT score::double precision
+             FROM case_attempts
+             WHERE user_id = $1 AND completed = TRUE AND completed_at IS NOT NULL
+             ORDER BY completed_at DESC, id DESC",
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool);
+        let goals_query = sqlx::query_scalar::<_, String>(
+            "SELECT title
+             FROM learning_goals
+             WHERE user_id = $1
+             ORDER BY updated_at DESC, id",
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool);
+        let paths_query = sqlx::query_as::<_, ProfilePathProgressRow>(
+            "SELECT progress.status::text,
+                    progress.overall_progress_percentage::double precision,
+                    progress.started_at,
+                    progress.completed_at,
+                    path.title,
+                    path.difficulty::text,
+                    COALESCE(path.estimated_duration_weeks, 0)::integer AS estimated_duration_weeks
+             FROM learning_path_progress AS progress
+             JOIN learning_paths AS path ON path.id = progress.learning_path_id
+             WHERE progress.user_id = $1
+             ORDER BY COALESCE(progress.last_accessed_at, progress.started_at) DESC, progress.id",
+        )
+        .bind(&user_id)
+        .fetch_all(&self.pool);
+
+        let (user, enrollments, quiz_attempts, case_attempts, learning_goals, path_progress) =
+            tokio::try_join!(
+                user_query,
+                enrollment_query,
+                quiz_query,
+                case_query,
+                goals_query,
+                paths_query,
+            )
+            .map_err(|error| {
+                Status::internal(format!("Failed to load profile analytics data: {error}"))
+            })?;
+        let Some((specialization,)) = user else {
+            return Err(Status::not_found("User not found"));
+        };
+
         Ok(Response::new(GetUserDataForProfileResponse {
-            enrollments: vec![],
-            quiz_attempts: vec![],
-            case_attempts: vec![],
-            learning_goals: vec![],
-            path_progress: vec![],
-            specialization: String::from(""),
+            enrollments: enrollments
+                .into_iter()
+                .map(|(status, title)| ProtoCourseEnrollment {
+                    status,
+                    course: Some(ProtoCourse { title }),
+                })
+                .collect(),
+            quiz_attempts: quiz_attempts
+                .into_iter()
+                .map(|score| ProtoQuizAttempt { score })
+                .collect(),
+            case_attempts: case_attempts
+                .into_iter()
+                .map(|score| ProtoCaseAttempt { score })
+                .collect(),
+            learning_goals: learning_goals
+                .into_iter()
+                .map(|title| ProtoLearningGoal { title })
+                .collect(),
+            path_progress: path_progress
+                .into_iter()
+                .map(|progress| ProtoLearningPathProgress {
+                    status: progress.status,
+                    overall_progress_percentage: progress.overall_progress_percentage,
+                    started_at: Some(profile_timestamp(progress.started_at)),
+                    completed_at: progress.completed_at.map(profile_timestamp),
+                    learning_path: Some(ProtoLearningPath {
+                        title: progress.title,
+                        difficulty: progress.difficulty,
+                        estimated_duration_weeks: progress.estimated_duration_weeks,
+                    }),
+                })
+                .collect(),
+            specialization: specialization.unwrap_or_default(),
         }))
     }
 
@@ -1102,7 +1223,7 @@ impl LearningService {
 
 #[cfg(test)]
 mod feature_vector_contract_tests {
-    use super::build_linfa_feature_vector_response;
+    use super::{build_linfa_feature_vector_response, LearningService};
     use crate::modules::analytics::core::feature_extraction::UserFeatures;
 
     #[test]
@@ -1142,5 +1263,23 @@ mod feature_vector_contract_tests {
             response.feature_schema_version
         );
         assert_eq!(decoded.features[6], 84.0);
+    }
+
+    #[tokio::test]
+    async fn profile_data_rejects_malformed_user_id_without_database_access() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:postgres@127.0.0.1:1/unused")
+            .expect("valid lazy PostgreSQL URL");
+        let service = LearningService::new(pool);
+        let error = service
+            .get_user_data_for_profile(tonic::Request::new(
+                crate::analytics_proto::GetUserDataForProfileRequest {
+                    user_id: "not-a-uuid".to_string(),
+                },
+            ))
+            .await
+            .expect_err("malformed user IDs are rejected");
+
+        assert_eq!(error.code(), tonic::Code::InvalidArgument);
     }
 }
