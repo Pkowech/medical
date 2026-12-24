@@ -27,6 +27,7 @@ import type {
   GetExamPaperAnalyticsResponse,
 } from '../../../generated/grpc/analytics';
 import { getErrorMessage } from '#common/utils/error.utils';
+import { selectTrainingFeatureSnapshot } from '../utils/training-data-export';
 
 import {
   ANALYTICS_CACHE_CONFIG,
@@ -1138,13 +1139,16 @@ export class AssessmentAnalyticsService implements OnModuleInit {
     skillId: string,
   ): Promise<{ score: number; confidence?: number }> {
     try {
+      const captureTrainingFeatures =
+        process.env.ANALYTICS_TRAINING_DATA_CAPTURE?.trim().toLowerCase() ===
+        'true';
       const cacheKey = ANALYTICS_CACHE_CONFIG.ASSESSMENT.PREDICTIONS(
         userId,
         skillId,
       );
 
       const cached = await this.redisService.get<string>(cacheKey);
-      if (typeof cached === 'string') {
+      if (typeof cached === 'string' && !captureTrainingFeatures) {
         return JSON.parse(cached);
       }
 
@@ -1171,17 +1175,43 @@ export class AssessmentAnalyticsService implements OnModuleInit {
 
       const result = { score: response.score };
       if (skillId) {
-        const captureFeatures =
-          process.env.ANALYTICS_TRAINING_DATA_CAPTURE?.trim().toLowerCase() ===
-            'true' &&
-          response.featureSchemaVersion === 'linfa_performance_features_v5' &&
-          response.featureValues.length === 8;
+        let featureSnapshot = captureTrainingFeatures
+          ? selectTrainingFeatureSnapshot({
+              features: response.featureValues,
+              featureSchemaVersion: response.featureSchemaVersion,
+            })
+          : undefined;
+        if (captureTrainingFeatures && !featureSnapshot) {
+          try {
+            const featureResponse = await this.callGrpc(
+              this.analyticsServiceGrpc.getUserFeatureVector({ userId }),
+            );
+            if (
+              featureResponse.userId.toLowerCase() !== userId.toLowerCase()
+            ) {
+              throw new Error('Rust returned features for a different learner');
+            }
+            featureSnapshot = selectTrainingFeatureSnapshot(undefined, {
+              features: featureResponse.features,
+              featureSchemaVersion: featureResponse.featureSchemaVersion,
+            });
+          } catch (error) {
+            this.logger.warn(
+              `Could not capture Linfa v5 features for model training: ${getErrorMessage(error)}`,
+            );
+          }
+        }
+        if (captureTrainingFeatures && !featureSnapshot) {
+          this.logger.warn(
+            `Prediction for ${userId} was recorded without a valid Linfa v5 feature snapshot`,
+          );
+        }
         await this.predictionValidator.recordPrediction(
           userId,
           skillId,
           response.score,
-          captureFeatures ? response.featureValues : undefined,
-          captureFeatures ? response.featureSchemaVersion : undefined,
+          featureSnapshot?.features,
+          featureSnapshot?.featureSchemaVersion,
         );
       }
       await this.redisService.set(

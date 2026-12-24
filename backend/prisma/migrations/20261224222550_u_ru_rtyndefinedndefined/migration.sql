@@ -50,6 +50,9 @@ CREATE TYPE "MaterialType" AS ENUM ('pdf', 'video', 'slide', 'quiz_guide', 'note
 CREATE TYPE "QuestionType" AS ENUM ('multiple_choice', 'multiple_select', 'true_false', 'short_answer', 'essay', 'fill_in_blank', 'matching', 'ordering');
 
 -- CreateEnum
+CREATE TYPE "QuestionAuditActorType" AS ENUM ('user', 'system', 'unknown');
+
+-- CreateEnum
 CREATE TYPE "QuestionSourceType" AS ENUM ('instructor_created', 'past_paper_original', 'past_paper_adapted', 'course_aligned_supplement', 'ai_generated');
 
 -- CreateEnum
@@ -282,6 +285,8 @@ CREATE TABLE "question_audit_events" (
     "question_id" TEXT NOT NULL,
     "version_id" TEXT,
     "actor_id" TEXT,
+    "actor_type" "QuestionAuditActorType" NOT NULL DEFAULT 'user',
+    "actor_label" TEXT,
     "action" VARCHAR(50) NOT NULL,
     "reason" TEXT,
     "before" JSONB,
@@ -408,6 +413,7 @@ CREATE TABLE "quiz_questions" (
     "id" TEXT NOT NULL,
     "quiz_id" TEXT NOT NULL,
     "question_id" TEXT NOT NULL,
+    "question_version_id" TEXT NOT NULL,
     "order" INTEGER NOT NULL DEFAULT 0,
     "points" INTEGER NOT NULL DEFAULT 1,
     "is_required" BOOLEAN NOT NULL DEFAULT true,
@@ -578,6 +584,7 @@ CREATE TABLE "user_flashcard_progress" (
     "correct_streak" INTEGER NOT NULL DEFAULT 0,
     "last_review" TIMESTAMP(3),
     "next_review" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "scheduling_state" JSONB,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -994,6 +1001,7 @@ CREATE TABLE "courses" (
     "status" "CourseStatus" NOT NULL DEFAULT 'draft',
     "content_version" INTEGER NOT NULL DEFAULT 1,
     "category_id" TEXT,
+    "institution_id" TEXT,
     "created_by_id" TEXT,
     "estimated_hours" INTEGER DEFAULT 0,
     "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
@@ -2658,6 +2666,9 @@ CREATE UNIQUE INDEX "courses_code_key" ON "courses"("code");
 CREATE INDEX "courses_category_id_idx" ON "courses"("category_id");
 
 -- CreateIndex
+CREATE INDEX "courses_institution_id_idx" ON "courses"("institution_id");
+
+-- CreateIndex
 CREATE INDEX "courses_name_idx" ON "courses"("name");
 
 -- CreateIndex
@@ -3450,6 +3461,15 @@ ALTER TABLE "question_topics" ADD CONSTRAINT "question_topics_topic_id_fkey" FOR
 ALTER TABLE "question_versions" ADD CONSTRAINT "question_versions_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "question_audit_events" ADD CONSTRAINT "question_audit_events_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_audit_events" ADD CONSTRAINT "question_audit_events_version_id_fkey" FOREIGN KEY ("version_id") REFERENCES "question_versions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "question_audit_events" ADD CONSTRAINT "question_audit_events_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "question_options" ADD CONSTRAINT "question_options_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -3490,6 +3510,9 @@ ALTER TABLE "auto_generated_quizzes" ADD CONSTRAINT "auto_generated_quizzes_weak
 
 -- AddForeignKey
 ALTER TABLE "quiz_questions" ADD CONSTRAINT "quiz_questions_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "questions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "quiz_questions" ADD CONSTRAINT "quiz_questions_question_version_id_fkey" FOREIGN KEY ("question_version_id") REFERENCES "question_versions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "quiz_questions" ADD CONSTRAINT "quiz_questions_quiz_id_fkey" FOREIGN KEY ("quiz_id") REFERENCES "quizzes"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -3628,6 +3651,9 @@ ALTER TABLE "academic_years" ADD CONSTRAINT "academic_years_curriculum_id_fkey" 
 
 -- AddForeignKey
 ALTER TABLE "courses" ADD CONSTRAINT "courses_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "course_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "courses" ADD CONSTRAINT "courses_institution_id_fkey" FOREIGN KEY ("institution_id") REFERENCES "institutions"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "courses" ADD CONSTRAINT "courses_created_by_id_fkey" FOREIGN KEY ("created_by_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;

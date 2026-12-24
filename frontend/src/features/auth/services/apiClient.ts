@@ -444,12 +444,13 @@ class ApiService {
     const request = this.executeGetWithCache<T>(
       url,
       options,
-      responseCacheTtl > 0 ? cacheKey : undefined,
-      responseCacheTtl > 0 ? userId : undefined,
+      cacheKey,
+      userId,
       () => this.getCache.get(cacheKey) === currentEntry.entry,
     );
-    currentEntry.entry = { expiresAt: Number.POSITIVE_INFINITY, request };
-    this.getCache.set(cacheKey, currentEntry.entry);
+    const entry: CachedGetEntry = { expiresAt: Number.POSITIVE_INFINITY, request };
+    currentEntry.entry = entry;
+    this.getCache.set(cacheKey, entry);
     this.trimGetCache();
     void request.then(
       value => {
@@ -516,7 +517,13 @@ class ApiService {
 
       try {
         const cached = await readApiGetCache(cacheKey, userId);
-        if (cached.found) return cached.value as ApiResponse<T> | T;
+        if (
+          cached.found &&
+          isCurrentRequest() &&
+          useAuthStore.getState().user?.id === userId
+        ) {
+          return cached.value as ApiResponse<T> | T;
+        }
       } catch (cacheError) {
         console.warn('[ApiClient] Could not read persisted GET response:', cacheError);
       }

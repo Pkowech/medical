@@ -21,6 +21,42 @@ export type TrainingRow = {
   observedAt: string;
 };
 
+type FeatureSnapshotSource = {
+  features?: readonly number[];
+  featureSchemaVersion?: string;
+};
+
+/**
+ * Select the prediction snapshot, or a same-schema gRPC fallback, for capture.
+ */
+export function selectTrainingFeatureSnapshot(
+  primary?: FeatureSnapshotSource,
+  fallback?: FeatureSnapshotSource,
+):
+  | {
+      features: number[];
+      featureSchemaVersion: typeof FEATURE_SCHEMA_VERSION;
+    }
+  | undefined {
+  for (const candidate of [primary, fallback]) {
+    if (
+      !candidate ||
+      candidate.featureSchemaVersion !== FEATURE_SCHEMA_VERSION ||
+      !candidate.features
+    ) {
+      continue;
+    }
+    const features = [...candidate.features];
+    try {
+      validateFeatureVector(features);
+      return { features, featureSchemaVersion: FEATURE_SCHEMA_VERSION };
+    } catch {
+      // A malformed primary snapshot may still be recovered through the RPC fallback.
+    }
+  }
+  return undefined;
+}
+
 export function validateFeatureVector(
   features: unknown,
 ): asserts features is number[] {

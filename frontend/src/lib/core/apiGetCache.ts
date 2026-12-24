@@ -1,4 +1,9 @@
 import { initDB, type PersistedApiGetCacheEntry } from './offline/db';
+import {
+  decryptOfflineValue,
+  encryptOfflineValue,
+  isOfflineVaultUnlocked,
+} from './offline/offlineVault';
 
 const API_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const API_CACHE_MAX_ENTRIES_PER_USER = 200;
@@ -8,6 +13,7 @@ export async function readApiGetCache(
   userId: string,
 ): Promise<{ found: true; value: unknown } | { found: false }> {
   if (typeof window === 'undefined') return { found: false };
+  if (!isOfflineVaultUnlocked(userId)) return { found: false };
 
   const db = await initDB();
   const entry = await db.get('apiGetCache', key);
@@ -21,7 +27,17 @@ export async function readApiGetCache(
     return { found: false };
   }
 
-  return { found: true, value: entry.value };
+  try {
+    const value = await decryptOfflineValue(userId, entry.value as {
+      version: number;
+      iv: Uint8Array;
+      ciphertext: ArrayBuffer;
+    });
+    return { found: true, value };
+  } catch {
+    await db.delete('apiGetCache', key);
+    return { found: false };
+  }
 }
 
 export async function writeApiGetCache(
@@ -31,6 +47,7 @@ export async function writeApiGetCache(
   shouldWrite: () => boolean,
 ): Promise<void> {
   if (typeof window === 'undefined') return;
+  if (!isOfflineVaultUnlocked(userId)) return;
 
   const db = await initDB();
   if (!shouldWrite()) return;
@@ -59,7 +76,8 @@ export async function writeApiGetCache(
     return;
   }
 
-  const entry: PersistedApiGetCacheEntry = { key, userId, savedAt: now, value };
+  const encryptedValue = await encryptOfflineValue(userId, value);
+  const entry: PersistedApiGetCacheEntry = { key, userId, savedAt: now, value: encryptedValue };
   await store.put(entry);
   await transaction.done;
 }

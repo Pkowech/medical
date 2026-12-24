@@ -174,7 +174,9 @@ fn is_user_versioned_burn_artifact(root: &Path, artifact: &Path, user_id: &str) 
                     .chars()
                     .all(|character| character.is_ascii_alphanumeric() || character == '-')
         })
-        && Path::new(filename.as_ref()).extension().is_some_and(|extension| extension == "mdl");
+        && Path::new(filename.as_ref())
+            .extension()
+            .is_some_and(|extension| extension == "mdl");
     valid_layout && owner == user_id && valid_filename
 }
 
@@ -265,9 +267,7 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        active_burn_model_path_in, publish_burn_model_in, resolve_burn_model_path_in,
-    };
+    use super::{active_burn_model_path_in, publish_burn_model_in, resolve_burn_model_path_in};
     use std::fs;
 
     #[test]
@@ -321,7 +321,7 @@ mod tests {
                 Ok(Some(artifact.to_string_lossy().into_owned())),
             )
             .expect("valid registry path preferred"),
-            artifact
+            artifact.canonicalize().expect("canonical model artifact")
         );
 
         let promoted_artifact = user_dir.join("v2-candidate-8.mdl");
@@ -335,6 +335,8 @@ mod tests {
             )
             .expect("database registration remains authoritative before pointer publication"),
             promoted_artifact
+                .canonicalize()
+                .expect("canonical promoted artifact")
         );
 
         let no_manifest_root = temp.join("registered-only");
@@ -354,6 +356,8 @@ mod tests {
             )
             .expect("registered artifact is usable without a volume manifest"),
             registered_only
+                .canonicalize()
+                .expect("canonical registered-only artifact")
         );
 
         fs::write(&artifact, b"tampered artifact").expect("tamper with deployed artifact");

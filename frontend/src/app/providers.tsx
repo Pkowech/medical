@@ -24,6 +24,7 @@ import {
 } from '@/lib/core/queryCachePersistence';
 import { OfflineSessionManager } from '@/lib/core/offline/OfflineSessionManager';
 import { HeaderProvider } from '@/core/providers/HeaderContext';
+import { OfflineVaultUnlock } from '@/core/app/components/offline/OfflineVaultUnlock';
 
 // Theme context interface
 interface ThemeContextType {
@@ -363,6 +364,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <SessionWrapper>
             <PersistentQueryCache />
             <OfflineSessionManager />
+            <OfflineVaultUnlock />
             {children}
           </SessionWrapper>
           <ReactQueryDevtools initialIsOpen={false} />

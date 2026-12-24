@@ -4,10 +4,34 @@ import {
   FEATURE_NAMES,
   formatTrainingCsv,
   pseudonymousUuid,
+  selectTrainingFeatureSnapshot,
   validateFeatureVector,
 } from '../src/modules/ai-analytics/utils/training-data-export';
 
 const validFeatures = [3, 78, 120, 0.5, 0.25, 0.8, 82, 0.4];
+
+test('training capture can use the feature-vector RPC before a Linfa artifact exists', () => {
+  assert.deepEqual(
+    selectTrainingFeatureSnapshot(
+      { features: [], featureSchemaVersion: '' },
+      {
+        features: validFeatures,
+        featureSchemaVersion: 'linfa_performance_features_v5',
+      },
+    ),
+    {
+      features: validFeatures,
+      featureSchemaVersion: 'linfa_performance_features_v5',
+    },
+  );
+  assert.equal(
+    selectTrainingFeatureSnapshot(undefined, {
+      features: validFeatures,
+      featureSchemaVersion: 'linfa_performance_features_v4',
+    }),
+    undefined,
+  );
+});
 
 test('v5 feature snapshots enforce the same semantic ranges as Rust', () => {
   assert.doesNotThrow(() => validateFeatureVector(validFeatures));

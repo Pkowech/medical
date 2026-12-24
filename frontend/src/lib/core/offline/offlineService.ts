@@ -11,6 +11,7 @@ import {
   OfflineTopicQuiz,
 } from './db';
 import { syncService } from './syncService';
+import { getOfflineVaultEntry, isOfflineVaultUnlocked } from './offlineVault';
 
 const OFFLINE_USER_KEY = 'medtrack-offline-user';
 const OFFLINE_CONTENT_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -23,6 +24,13 @@ class OfflineService {
       this.db = await initDB();
     }
     return this.db;
+  }
+
+  private async requireUnlockedOfflineCache(userId: string): Promise<void> {
+    const vault = await getOfflineVaultEntry(userId);
+    if (vault && !isOfflineVaultUnlocked(userId)) {
+      throw new Error('Unlock offline storage before reading or saving cached private data.');
+    }
   }
 
   async saveLocalFileMetadata(metadata: LocalFileMetadata): Promise<void> {
@@ -39,11 +47,13 @@ class OfflineService {
   }
 
   async saveOfflineStudySession(session: OfflineStudySession): Promise<void> {
+    await this.requireUnlockedOfflineCache(session.userId);
     const db = await this.initialize();
     await db.put('offlineStudySessions', session);
   }
 
   async getOfflineStudySession(userId: string): Promise<OfflineStudySession | undefined> {
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     const sessions = await db.getAllFromIndex('offlineStudySessions', 'by-user', userId);
     return sessions.sort((left, right) => right.updatedAt - left.updatedAt)[0];
@@ -76,6 +86,7 @@ class OfflineService {
     questions: OfflineQuizQuestion[];
     contentRevision?: string;
   }): Promise<OfflineTopicBundle> {
+    await this.requireUnlockedOfflineCache(input.userId);
     const db = await this.initialize();
     const bundleId = this.topicBundleId(input.userId, input.topicId);
     const existing = await db.get('offlineTopics', bundleId);
@@ -178,6 +189,7 @@ class OfflineService {
     userId: string,
     topicId: string,
   ): Promise<OfflineTopicBundle | undefined> {
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     const id = this.topicBundleId(userId, topicId);
     const bundle = await db.get('offlineTopics', id);
@@ -189,6 +201,7 @@ class OfflineService {
   }
 
   async listOfflineTopicBundles(userId: string): Promise<OfflineTopicBundle[]> {
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     const bundles = await db.getAllFromIndex('offlineTopics', 'by-user', userId);
     const validBundles: OfflineTopicBundle[] = [];
@@ -206,6 +219,7 @@ class OfflineService {
     userId: string,
     topicId: string,
   ): Promise<OfflineTopicMaterial[]> {
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     const bundle = await this.getOfflineTopicBundle(userId, topicId);
     if (!bundle) return [];
@@ -262,6 +276,7 @@ class OfflineService {
   }
 
   async getOfflineTopicQuiz(userId: string, topicId: string): Promise<OfflineTopicQuiz | undefined> {
+    await this.requireUnlockedOfflineCache(userId);
     const bundle = await this.getOfflineTopicBundle(userId, topicId);
     if (!bundle) return undefined;
     const db = await this.initialize();
@@ -306,6 +321,10 @@ class OfflineService {
         .delete(this.materialId(userId, topicId, materialId));
     }
     await tx.done;
+    await db.delete(
+      'queryCache',
+      `medtrack-query-cache:v2:${encodeURIComponent(userId)}`,
+    );
   }
 
   async markOfflineTopicStale(userId: string, topicId: string): Promise<void> {
@@ -352,6 +371,7 @@ class OfflineService {
   }
 
   async saveOfflinePracticeAttempt(attempt: OfflinePracticeAttempt): Promise<void> {
+    await this.requireUnlockedOfflineCache(attempt.userId);
     const db = await this.initialize();
     await db.put('offlinePracticeAttempts', attempt);
   }
@@ -383,6 +403,7 @@ class OfflineService {
   }
 
   async getOfflinePracticeAttempts(userId: string): Promise<OfflinePracticeAttempt[]> {
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     return db.getAllFromIndex('offlinePracticeAttempts', 'by-user', userId);
   }

@@ -94,6 +94,36 @@ service.prisma = {
       },
     ],
   },
+  questionVersion: {
+    findMany: async () => [
+      {
+        id: 'version-1',
+        questionId: 'question-1',
+        version: 1,
+        status: 'published',
+        text: 'Question 1',
+        type: 'multiple_choice',
+        points: 1,
+        explanation: null,
+        optionsSnapshot: [
+          { id: 'option-1', text: 'Option 1', isCorrect: true, order: 0 },
+        ],
+      },
+      {
+        id: 'version-2',
+        questionId: 'question-2',
+        version: 1,
+        status: 'published',
+        text: 'Question 2',
+        type: 'multiple_choice',
+        points: 1,
+        explanation: null,
+        optionsSnapshot: [
+          { id: 'option-2', text: 'Option 2', isCorrect: true, order: 0 },
+        ],
+      },
+    ],
+  },
   $transaction: async callback => callback({
     quizAttempt: {
       findUnique: async () => ({
