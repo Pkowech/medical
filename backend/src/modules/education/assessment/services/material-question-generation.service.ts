@@ -233,6 +233,7 @@ export class MaterialQuestionGenerationService {
           question.id,
           'system-auto-generation',
           'AI-generated draft',
+          { type: 'system', label: 'system-auto-generation' },
         );
       }
     });

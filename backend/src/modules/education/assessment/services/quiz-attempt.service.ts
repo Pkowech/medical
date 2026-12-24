@@ -20,6 +20,7 @@ import {
 import { QuizService } from './quiz.service';
 import { TopicQuizService } from './topic-quiz.service';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { MAX_QUESTION_EXPOSURES } from './question-quality.constants';
 import {
   canonicalizeQuizAnswers,
   isAttemptPastDeadline,
@@ -43,6 +44,37 @@ export class QuizAttemptService {
     private readonly quizService: QuizService,
     private readonly topicQuizService: TopicQuizService,
   ) {}
+
+  private async recordQuestionExposure(
+    transaction: Prisma.TransactionClient,
+    questionId: string,
+    isCorrect: boolean,
+  ): Promise<void> {
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
+    `;
+    const question = await transaction.question.findUnique({
+      where: { id: questionId },
+      select: { usageCount: true, successRate: true },
+    });
+    if (!question) throw new NotFoundException('Quiz question not found');
+    if (question.usageCount >= MAX_QUESTION_EXPOSURES) {
+      throw new ConflictException(
+        `Question ${questionId} has reached its exposure limit`,
+      );
+    }
+    const successRate =
+      (question.successRate * question.usageCount + (isCorrect ? 1 : 0)) /
+      (question.usageCount + 1);
+    await transaction.question.update({
+      where: { id: questionId },
+      data: {
+        usageCount: { increment: 1 },
+        successRate,
+        difficultyIndex: 1 - successRate,
+      },
+    });
+  }
 
   async startQuizAttempt(
     userId: string,
@@ -937,7 +969,9 @@ export class QuizAttemptService {
         let totalPoints = 0;
         let earnedPoints = 0;
 
-        for (const answer of normalizedAnswers) {
+        for (const answer of [...normalizedAnswers].sort((left, right) =>
+          left.questionId.localeCompare(right.questionId),
+        )) {
           const quizQuestion = questionsForAttempt.find(
             (q) => q.questionId === answer.questionId,
           );
@@ -952,6 +986,11 @@ export class QuizAttemptService {
           const gradingResult = QuizUtils.gradeAnswer(
             question,
             answer.selectedOption,
+          );
+          await this.recordQuestionExposure(
+            tx,
+            answer.questionId,
+            gradingResult.isCorrect,
           );
           const questionPoints = Math.max(1, quizQuestion.points);
           const partialCredit =
@@ -981,11 +1020,6 @@ export class QuizAttemptService {
               createdAt: new Date(),
             },
           });
-          await tx.question.update({
-            where: { id: answer.questionId },
-            data: { usageCount: { increment: 1 } },
-          });
-
           if (gradingResult.isCorrect) {
             correctAnswers++;
           }

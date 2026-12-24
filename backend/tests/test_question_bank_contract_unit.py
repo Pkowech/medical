@@ -411,6 +411,7 @@ const { MaterialQuestionGenerationService } =
   require('./src/modules/education/assessment/services/material-question-generation.service.ts');
 
 const versions = [];
+const auditEvents = [];
 const tx = {
   $queryRaw: async () => [],
   question: {
@@ -439,7 +440,9 @@ const tx = {
       return { id: `version-${versions.length}`, ...data };
     },
   },
-  questionAuditEvent: { create: async () => undefined },
+  questionAuditEvent: {
+    create: async ({ data }) => auditEvents.push(data),
+  },
 };
 
 const service = Object.create(MaterialQuestionGenerationService.prototype);
@@ -491,6 +494,10 @@ service.generateQuestions = async (_materials, _topics, count) =>
   assert.ok(versions.every(version => version.version === 1));
   assert.ok(versions.every(version => version.status === 'draft'));
   assert.ok(versions.every(version => version.changeNote === 'AI-generated draft'));
+  assert.equal(auditEvents.length, 5);
+  assert.ok(auditEvents.every(event => event.actorId === null));
+  assert.ok(auditEvents.every(event => event.actorType === 'system'));
+  assert.ok(auditEvents.every(event => event.actorLabel === 'system-auto-generation'));
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

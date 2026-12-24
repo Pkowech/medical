@@ -42,6 +42,7 @@ import { createSeedPrisma } from './seed-db';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { seedLearningPaths } from './learning-paths.seed';
+import { ensureQuestionVersionId } from './question-version.seed';
 
 if (process.env.NODE_ENV === 'production') {
   throw new Error(
@@ -3112,10 +3113,11 @@ async function seedCourses() {
         }
 
         // Link question → quiz
+        const questionVersionId = await ensureQuestionVersionId(prisma, question.id);
         await prisma.quizQuestion.upsert({
           where: { quizId_questionId: { quizId: quiz.id, questionId: question.id } },
-          update: {},
-          create: { quizId: quiz.id, questionId: question.id, order: 1, points: 1 },
+          update: { questionVersionId },
+          create: { quizId: quiz.id, questionId: question.id, questionVersionId, order: 1, points: 1 },
         });
         await prisma.quiz.update({ where: { id: quiz.id }, data: { questionCount: 1 } });
       }

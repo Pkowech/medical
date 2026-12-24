@@ -29,6 +29,7 @@ export function SpacedRepetitionReview({
   topicId,
 }: SpacedRepetitionReviewProps) {
   const { data: session } = useSession();
+  const userId = session?.user?.id || '';
   const {
     currentCard,
     stats,
@@ -39,7 +40,7 @@ export function SpacedRepetitionReview({
     finishSession,
     sessionCompleted,
   } = useSpacedRepetition(
-    session?.user?.id || '',
+    userId,
     { courseId, unitId, topicId },
   );
 
@@ -54,6 +55,7 @@ export function SpacedRepetitionReview({
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!userId) return;
     let active = true;
     void flashcardApi
       .getReviewSettings()
@@ -72,7 +74,7 @@ export function SpacedRepetitionReview({
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
 
   const saveSchedulingSettings = useCallback(async () => {
     setIsSavingSettings(true);
@@ -153,7 +155,7 @@ export function SpacedRepetitionReview({
     );
   }
 
-  if (!currentCard) {
+  if (!currentCard || sessionCompleted) {
     return (
       <div className="space-y-6">
         {renderSchedulingSettings()}

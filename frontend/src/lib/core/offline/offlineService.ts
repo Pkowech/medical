@@ -396,6 +396,7 @@ class OfflineService {
       'offlinePracticeAttempts',
       'offlineStudySessions',
       'offlineFileAccess',
+      'apiGetCache',
     ] as const;
     const tx = db.transaction([...userStores, 'syncQueue'], 'readwrite');
     for (const storeName of userStores) {

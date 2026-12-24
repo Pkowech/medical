@@ -5,6 +5,7 @@ import { errorService } from '@/app/services/error.service';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { isOfflineQueueableRequest } from '@/lib/core/offline/offlineQueuePolicy';
 import { OfflineQueuedError } from '@/lib/core/offline/offlineQueuedError';
+import { clearApiGetCacheForUser, readApiGetCache, writeApiGetCache } from '@/lib/core/apiGetCache';
 
 // Enhanced error classification
 type ErrorType = 'network' | 'timeout' | 'auth' | 'validation' | 'server' | 'unknown';
@@ -438,9 +439,17 @@ class ApiService {
     }
     if (existing) this.getCache.delete(cacheKey);
 
-    const request = this.executeGet<T>(url, options);
-    const entry: CachedGetEntry = { expiresAt: Number.POSITIVE_INFINITY, request };
-    this.getCache.set(cacheKey, entry);
+    const userId = useAuthStore.getState().user?.id;
+    const currentEntry: { entry?: CachedGetEntry } = {};
+    const request = this.executeGetWithCache<T>(
+      url,
+      options,
+      responseCacheTtl > 0 ? cacheKey : undefined,
+      responseCacheTtl > 0 ? userId : undefined,
+      () => this.getCache.get(cacheKey) === currentEntry.entry,
+    );
+    currentEntry.entry = { expiresAt: Number.POSITIVE_INFINITY, request };
+    this.getCache.set(cacheKey, currentEntry.entry);
     this.trimGetCache();
     void request.then(
       value => {
@@ -463,6 +472,56 @@ class ApiService {
   /** Clears memoized GET responses after mutations or external invalidation events. */
   clearGetCache(): void {
     this.getCache.clear();
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) {
+      void clearApiGetCacheForUser(userId).catch(error => {
+        console.warn('[ApiClient] Could not clear persisted GET responses:', error);
+      });
+    }
+  }
+
+  private async executeGetWithCache<T>(
+    url: string,
+    options: RequestOptions | undefined,
+    cacheKey: string | undefined,
+    userId: string | undefined,
+    isCurrentRequest: () => boolean,
+  ): Promise<ApiResponse<T> | T> {
+    try {
+      const response = await this.executeGet<T>(url, options);
+      if (
+        cacheKey &&
+        userId &&
+        isCurrentRequest() &&
+        useAuthStore.getState().user?.id === userId
+      ) {
+        try {
+          await writeApiGetCache(cacheKey, userId, response, isCurrentRequest);
+        } catch (error) {
+          console.warn('[ApiClient] Could not persist GET response:', error);
+        }
+      }
+      return response;
+    } catch (error) {
+      const errorType = (error as Partial<EnhancedApiError>).errorType;
+      if (
+        !cacheKey ||
+        !userId ||
+        !isCurrentRequest() ||
+        useAuthStore.getState().user?.id !== userId ||
+        (errorType !== 'network' && errorType !== 'timeout' && errorType !== 'server')
+      ) {
+        throw error;
+      }
+
+      try {
+        const cached = await readApiGetCache(cacheKey, userId);
+        if (cached.found) return cached.value as ApiResponse<T> | T;
+      } catch (cacheError) {
+        console.warn('[ApiClient] Could not read persisted GET response:', cacheError);
+      }
+      throw error;
+    }
   }
 
   private getCacheKey(url: string, options?: RequestOptions): string | undefined {

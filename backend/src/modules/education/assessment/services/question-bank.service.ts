@@ -27,7 +27,10 @@ import {
 } from '../../../../common/dto/question-bank.dto';
 import { createQuestionVersion } from '../../../../common/utils/question-version.utils';
 import { assertCourseManager } from '../../../../common/utils/course-authorization.utils';
-import { MIN_PSYCHOMETRIC_REVIEW_EXPOSURES } from './question-quality.constants';
+import {
+  MAX_QUESTION_EXPOSURES,
+  MIN_PSYCHOMETRIC_REVIEW_EXPOSURES,
+} from './question-quality.constants';
 
 @Injectable()
 @ApiTags('questions')
@@ -743,6 +746,11 @@ export class QuestionBankService {
     if (!question) {
       throw new QuestionNotFoundException(questionId);
     }
+    if (question.usageCount >= MAX_QUESTION_EXPOSURES) {
+      throw new ConflictException(
+        `Question ${questionId} has reached its exposure limit`,
+      );
+    }
 
     const currentScore = isCorrect ? 1 : 0;
     const newUsageCount = question.usageCount + 1;
@@ -755,6 +763,9 @@ export class QuestionBankService {
       where: { id: questionId },
       data: {
         usageCount: newUsageCount,
+        successRate:
+          (question.successRate * question.usageCount + currentScore) /
+          newUsageCount,
         averageScore: newAverageScore,
         difficultyIndex: 1 - newAverageScore,
       },
@@ -803,16 +814,14 @@ export class QuestionBankService {
             { instructors: { some: { userId: actorId } } },
           ],
         },
-        ...(actor.institutionId
-          ? [
-              {
-                OR: [
-                  { institutionId: null },
-                  { institutionId: actor.institutionId },
-                ],
-              },
-            ]
-          : []),
+        actor.institutionId
+          ? {
+              OR: [
+                { institutionId: null },
+                { institutionId: actor.institutionId },
+              ],
+            }
+          : { institutionId: null },
       ],
     };
     const scope: Prisma.QuestionWhereInput | undefined = isAdmin
@@ -829,7 +838,7 @@ export class QuestionBankService {
         isActive: true,
         usageCount: { gte: MIN_PSYCHOMETRIC_REVIEW_EXPOSURES },
         OR: [
-          { discrimination: { lte: 0 } },
+          { discrimination: { lt: 0 } },
           { successRate: { gte: 0.98 } },
           { successRate: { lte: 0.02 } },
         ],
@@ -851,14 +860,14 @@ export class QuestionBankService {
     return questions.map((question) => ({
       ...question,
       signals: [
-        ...(question.discrimination <= 0 ? ['non_positive_discrimination'] : []),
+        ...(question.discrimination < 0 ? ['negative_discrimination'] : []),
         ...(question.successRate >= 0.98 ? ['very_high_success_rate'] : []),
         ...(question.successRate <= 0.02 ? ['very_low_success_rate'] : []),
       ],
     }));
   }
 
-  private async ensureNoNearDuplicate(
+  async ensureNoNearDuplicate(
     text: string,
     excludeQuestionId?: string,
   ): Promise<void> {
@@ -866,11 +875,12 @@ export class QuestionBankService {
     const duplicates = await this.prisma.$queryRaw<
       Array<{ id: string; similarity: number }>
     >`
-      SELECT id, similarity(lower(text), lower(${normalizedText})) AS similarity
-      FROM questions
-      WHERE is_active = TRUE
-        AND (${excludeQuestionId ?? ''} = '' OR id <> ${excludeQuestionId ?? ''})
-        AND similarity(lower(text), lower(${normalizedText})) >= 0.92
+      SELECT q.id, similarity(lower(q.text), lower(${normalizedText})) AS similarity
+      FROM questions q
+      WHERE q.is_active = TRUE
+        AND lower(q.text) % lower(${normalizedText})
+        AND (${excludeQuestionId ?? ''} = '' OR q.id <> ${excludeQuestionId ?? ''})
+        AND similarity(lower(q.text), lower(${normalizedText})) >= 0.92
       ORDER BY similarity DESC
       LIMIT 1
     `;

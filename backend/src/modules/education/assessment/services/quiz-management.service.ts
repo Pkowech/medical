@@ -115,6 +115,22 @@ export class QuizManagementService {
         question.unitId,
       );
     }
+    const preparedQuestionTexts = new Set<string>();
+    for (const question of preparedQuestions) {
+      const normalizedText = question.questionText
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      if (preparedQuestionTexts.has(normalizedText)) {
+        throw new BadRequestException(
+          'The quiz contains duplicate question text',
+        );
+      }
+      preparedQuestionTexts.add(normalizedText);
+      await this.questionBankService.ensureNoNearDuplicate(
+        question.questionText,
+      );
+    }
 
     const topicIds = [...new Set(preparedQuestions.flatMap((q) => q.topicIds))];
     if (topicIds.length > 0) {

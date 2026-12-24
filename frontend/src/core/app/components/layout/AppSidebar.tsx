@@ -29,6 +29,11 @@ import { useLearningStreak } from '@/shared/hooks/useProgress';
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'medtrack.sidebar-collapsed.v1';
 
+function cleanName(value: string | null | undefined): string {
+  const name = value?.trim() ?? '';
+  return /^(undefined|null)(?:\s+(undefined|null))*$/i.test(name) ? '' : name;
+}
+
 export function Sidebar({
   theme,
   toggleTheme,
@@ -61,6 +66,19 @@ export function Sidebar({
     useLearningStreak();
   const unreadNotifications = notifications.filter(notification => !notification.read);
   const isAdminNavigation = navigationItems.some(item => item.href === '/admin');
+  const userDisplayName = user
+    ? cleanName(user.fullName) ||
+      [cleanName(user.firstName), cleanName(user.lastName)].filter(Boolean).join(' ') ||
+      'User'
+    : 'User';
+  const menuUser = user
+    ? {
+        ...user,
+        fullName: userDisplayName,
+        firstName: cleanName(user.firstName) || null,
+        lastName: cleanName(user.lastName) || null,
+      }
+    : user;
   const profileLabel = user ? healthcareProfileLabel(user) : '';
   const profileDetails =
     user && (user.specialization?.trim() || user.healthcareField)
@@ -475,20 +493,20 @@ export function Sidebar({
               aria-haspopup="menu"
               title={
                 isDesktop && sidebarCollapsed
-                  ? `${user.fullName || `${user.firstName} ${user.lastName}`} · ${accountRoleLabel}`
+                  ? `${userDisplayName} · ${accountRoleLabel}`
                   : undefined
               }
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200">
                 <span className="text-sm font-semibold">
-                  {(user.fullName || user.firstName)?.charAt(0).toUpperCase() || 'U'}
+                  {userDisplayName.charAt(0).toUpperCase()}
                 </span>
               </span>
               {(!isDesktop || !sidebarCollapsed) && (
                 <>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-foreground">
-                      {user.fullName || `${user.firstName} ${user.lastName}`}
+                      {userDisplayName}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {accountRoleLabel}
@@ -504,7 +522,7 @@ export function Sidebar({
               )}
             </button>
             <UserMenu
-              user={user}
+              user={menuUser}
               logout={logout}
               isOpen={sidebarUserMenuOpen}
               setIsOpen={setSidebarUserMenuOpen}

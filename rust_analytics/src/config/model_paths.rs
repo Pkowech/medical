@@ -115,16 +115,30 @@ fn resolve_burn_model_path_in(
 ) -> Result<PathBuf, String> {
     match registered_model_path {
         Ok(Some(path)) => {
-            let deployed = active_burn_model_path_in(model_root, user_id).map_err(|error| {
-                format!("Registered Burn artifact cannot be verified against the model-volume manifest: {error}")
-            })?;
             let registered = Path::new(&path).canonicalize();
             if let Ok(registered) = registered {
-                if registered != deployed.canonicalize().map_err(|error| error.to_string())? {
-                    return Err("Registered Burn artifact does not match the verified model-volume artifact".to_string());
+                let root = model_root
+                    .canonicalize()
+                    .map_err(|error| format!("Failed to resolve model volume: {error}"))?;
+                if !registered.starts_with(&root)
+                    || !is_user_versioned_burn_artifact(&root, &registered, user_id)
+                {
+                    return Err(
+                        "Registered Burn artifact is outside the user's versioned model directory"
+                            .to_string(),
+                    );
+                }
+                if registered.is_file() {
+                    // The database registry is the primary active-model source.
+                    // Promotion updates it before publishing the volume pointer,
+                    // so a valid registered candidate must remain usable if
+                    // pointer publication fails after the database commit.
+                    return Ok(registered);
                 }
             }
-            Ok(deployed)
+            active_burn_model_path_in(model_root, user_id).map_err(|error| {
+                format!("Registered Burn artifact is unavailable and no valid model-volume manifest exists: {error}")
+            })
         }
         Ok(None) => active_burn_model_path_in(model_root, user_id).map_err(|error| {
             format!("No active trained model is registered or deployed on the model volume: {error}")
@@ -133,6 +147,35 @@ fn resolve_burn_model_path_in(
             format!("Model registry lookup failed ({registry_error}) and no valid model-volume manifest exists ({manifest_error})")
         }),
     }
+}
+
+fn is_user_versioned_burn_artifact(root: &Path, artifact: &Path, user_id: &str) -> bool {
+    let Ok(relative) = artifact.strip_prefix(root) else {
+        return false;
+    };
+    let components = relative.components().collect::<Vec<_>>();
+    if components.len() != 3
+        || components
+            .iter()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return false;
+    }
+    let layout = components[0].as_os_str();
+    let owner = components[1].as_os_str();
+    let filename = components[2].as_os_str().to_string_lossy();
+    let valid_layout = layout == "logistic_regression" || layout == "burn";
+    let valid_filename = Path::new(filename.as_ref())
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|version| {
+            !version.is_empty()
+                && version
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+        && Path::new(filename.as_ref()).extension().is_some_and(|extension| extension == "mdl");
+    valid_layout && owner == user_id && valid_filename
 }
 
 pub(crate) fn active_burn_model_path_in(model_root: &Path, user_id: &str) -> io::Result<PathBuf> {
@@ -222,7 +265,9 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{active_burn_model_path_in, publish_burn_model_in, resolve_burn_model_path_in};
+    use super::{
+        active_burn_model_path_in, publish_burn_model_in, resolve_burn_model_path_in,
+    };
     use std::fs;
 
     #[test]
@@ -277,6 +322,38 @@ mod tests {
             )
             .expect("valid registry path preferred"),
             artifact
+        );
+
+        let promoted_artifact = user_dir.join("v2-candidate-8.mdl");
+        fs::write(&promoted_artifact, b"newly promoted candidate")
+            .expect("write newly promoted candidate");
+        assert_eq!(
+            resolve_burn_model_path_in(
+                &temp,
+                user_id,
+                Ok(Some(promoted_artifact.to_string_lossy().into_owned())),
+            )
+            .expect("database registration remains authoritative before pointer publication"),
+            promoted_artifact
+        );
+
+        let no_manifest_root = temp.join("registered-only");
+        let registered_only = no_manifest_root
+            .join("logistic_regression")
+            .join(user_id)
+            .join("v3-candidate-9.mdl");
+        fs::create_dir_all(registered_only.parent().expect("artifact parent"))
+            .expect("create registered-only model directory");
+        fs::write(&registered_only, b"registered database candidate")
+            .expect("write registered-only model");
+        assert_eq!(
+            resolve_burn_model_path_in(
+                &no_manifest_root,
+                user_id,
+                Ok(Some(registered_only.to_string_lossy().into_owned())),
+            )
+            .expect("registered artifact is usable without a volume manifest"),
+            registered_only
         );
 
         fs::write(&artifact, b"tampered artifact").expect("tamper with deployed artifact");

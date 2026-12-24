@@ -32,7 +32,15 @@ export function useSpacedRepetition(
   const scopeKey = `${userId}:${courseId ?? ''}:${unitId ?? ''}:${topicId ?? ''}`;
 
   const ensureReviewSession = useCallback(async (): Promise<string> => {
-    if (sessionRef.current?.scope === scopeKey) return sessionRef.current.id;
+    if (
+      sessionRef.current?.scope === scopeKey &&
+      !sessionRef.current.completed
+    ) {
+      return sessionRef.current.id;
+    }
+    if (sessionRef.current?.scope === scopeKey) {
+      sessionRef.current = null;
+    }
     if (sessionStarting.current) return sessionStarting.current;
     const starting = flashcardApi
       .startReviewSession(userId, { courseId, unitId, topicId })
@@ -81,6 +89,12 @@ export function useSpacedRepetition(
       void flashcardApi.completeReviewSession(session.id, {
         cardsShown: session.shownCardIds.size,
         cardsReviewed: session.cardsReviewed,
+      }).catch((err: unknown) => {
+        setError(
+          err instanceof Error
+            ? err
+            : new Error('Failed to complete the previous review session'),
+        );
       });
     }
     if (session?.scope !== scopeKey) {
@@ -128,13 +142,13 @@ export function useSpacedRepetition(
   }, [currentCard, scopeKey]);
 
   useEffect(() => {
-    if (!isLoading && userId && !currentCard) {
+    if (!isLoading && !error && userId && !currentCard) {
       void finishSession();
     }
-  }, [currentCard, finishSession, isLoading, userId]);
+  }, [currentCard, error, finishSession, isLoading, userId]);
 
   const rateCard = useCallback(async (quality: number): Promise<boolean> => {
-    if (!currentCard) return false;
+    if (!currentCard || sessionCompleted) return false;
 
     setError(null);
     if (
@@ -165,7 +179,13 @@ export function useSpacedRepetition(
       setError(err instanceof Error ? err : new Error('Failed to update review card'));
       return false;
     }
-  }, [currentCard, ensureReviewSession, loadDueCards, scopeKey]);
+  }, [
+    currentCard,
+    ensureReviewSession,
+    loadDueCards,
+    scopeKey,
+    sessionCompleted,
+  ]);
 
   const createCard = useCallback(async (questionId: string) => {
     if (!userId) return;

@@ -42,10 +42,23 @@ function readJsonObject(value: Prisma.JsonValue | null): Record<string, unknown>
 
 function readReviewSettings(preferences: Prisma.JsonValue | null): ReviewSettings {
   const settings = readJsonObject(readJsonObject(preferences).spacedRepetition as Prisma.JsonValue | null);
+  if (
+    settings.algorithm !== undefined &&
+    settings.algorithm !== 'sm2' &&
+    settings.algorithm !== 'fsrs'
+  ) {
+    throw new ConflictException('Stored flashcard scheduling algorithm is invalid');
+  }
+  if (
+    settings.timeZone !== undefined &&
+    (typeof settings.timeZone !== 'string' ||
+      !isValidTimeZone(settings.timeZone))
+  ) {
+    throw new ConflictException('Stored flashcard time zone is invalid');
+  }
   const algorithm = settings.algorithm === 'fsrs' ? 'fsrs' : 'sm2';
   const timeZone =
-    typeof settings.timeZone === 'string' &&
-    isValidTimeZone(settings.timeZone)
+    typeof settings.timeZone === 'string'
       ? settings.timeZone
       : DEFAULT_REVIEW_TIME_ZONE;
   return { algorithm, timeZone };
@@ -190,7 +203,10 @@ export class FlashcardsService {
     userId: string,
     input: Partial<ReviewSettings>,
   ): Promise<ReviewSettings> {
-    if (input.timeZone && !isValidTimeZone(input.timeZone)) {
+    if (
+      input.timeZone !== undefined &&
+      !isValidTimeZone(input.timeZone)
+    ) {
       throw new BadRequestException('A valid IANA time zone is required');
     }
     if (
@@ -211,7 +227,7 @@ export class FlashcardsService {
     const spacedRepetition: Prisma.InputJsonObject = {
       ...current,
       ...(input.algorithm ? { algorithm: input.algorithm } : {}),
-      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+      ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
     };
     await this.prisma.user.update({
       where: { id: userId },

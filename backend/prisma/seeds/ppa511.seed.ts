@@ -15,6 +15,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { createSeedPrisma } from './seed-db';
+import { ensureQuestionVersionId } from './question-version.seed';
 
 const COURSE_ID = '897cb9f8-b928-446c-8f2c-4356890ea6a5';
 const COURSE_CODE = 'PPA-511';
@@ -1219,11 +1220,12 @@ async function main(): Promise<void> {
           }
 
           await tx.quizQuestion.createMany({
-            data: questionAssignments.map(({ quizId, questionId, order }) => ({
+            data: await Promise.all(questionAssignments.map(async ({ quizId, questionId, order }) => ({
               quizId,
               questionId,
+              questionVersionId: await ensureQuestionVersionId(tx, questionId),
               order,
-            })),
+            }))),
             skipDuplicates: true,
           });
 
@@ -2324,11 +2326,12 @@ async function main(): Promise<void> {
       }
 
       await prisma.quizQuestion.createMany({
-        data: questionIds.map((questionId, order) => ({
+        data: await Promise.all(questionIds.map(async (questionId, order) => ({
           quizId: quizRecord.id,
           questionId,
+          questionVersionId: await ensureQuestionVersionId(prisma, questionId),
           order: order + 1,
-        })),
+        }))),
         skipDuplicates: true,
       });
     }

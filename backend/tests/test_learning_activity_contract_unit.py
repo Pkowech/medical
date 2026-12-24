@@ -523,6 +523,9 @@ let resultCount = 0;
 let reviewCount = 0;
 service.prisma = {
   $transaction: async callback => callback({
+    user: {
+      findUnique: async () => ({ preferences: null }),
+    },
     userFlashcardProgress: {
       findFirst: async () => ({ ...progress }),
       updateMany: async ({ data }) => {

@@ -140,6 +140,11 @@ export class CoursesService {
           'Only instructors or administrators can create courses',
         );
       }
+      const creator = await this.prisma.user.findUnique({
+        where: { id: creatorId },
+        select: { institutionId: true },
+      });
+      if (!creator) throw new NotFoundException('Course creator not found');
 
       // Check if course code already exists
       if (createCourseDto.code) {
@@ -188,6 +193,7 @@ export class CoursesService {
       const course = await this.prisma.course.create({
         data: {
           ...createCourseDto,
+          institutionId: creator.institutionId,
           createdById: creatorId,
           status: createCourseDto.status || CourseStatus.draft,
           enrollmentCount: 0,

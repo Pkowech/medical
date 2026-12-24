@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
 import useRequireAuth from '@/features/auth/hooks/useRequireAuth';
 import { Camera, User, Award, AlertCircle } from 'lucide-react';
 import { userService } from '@/features/profile/services/userService';
+import { useCachedUserProfile } from '@/features/profile/hooks/useCachedUserProfile';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { FormFieldWithValidation } from '@/features/profile/components/FormFieldWithValidation';
@@ -17,7 +19,7 @@ import {
   validateImageFile,
 } from '@/features/profile/utils/profileValidation';
 import { useUnsavedChanges } from '@/features/profile/hooks/useUnsavedChanges';
-import type { LocalUserProfile } from '@/shared/types/profileInterface';
+import type { LocalUserProfile, UserProfileResponse } from '@/shared/types/profileInterface';
 import { healthcareFields } from '@/shared/utils/healthcareProfile';
 
 type EditableProfile = LocalUserProfile & {
@@ -52,6 +54,13 @@ function isBackendError(
 export default function EditProfilePage() {
   const { isLoading: _isLoading, session } = useRequireAuth();
   const { update: updateSession } = useSession();
+  const queryClient = useQueryClient();
+  const {
+    data: userProfile,
+    isError: profileRefreshFailed,
+    isAuthorizationError,
+  } =
+    useCachedUserProfile(session?.user);
   const router = useRouter();
 
   const [profile, setProfile] = useState<EditableProfile>({
@@ -79,74 +88,55 @@ export default function EditProfilePage() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [validationState, setValidationState] = useState<Record<string, boolean>>({});
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const profileHasEdits = useRef(false);
 
   // Track unsaved changes
   const { hasUnsavedChanges, markAsSaved, reset } = useUnsavedChanges(profile, !isLoadingProfile);
 
   useEffect(() => {
-    const fetchProfile = async () => {
-      setIsLoadingProfile(true);
-      if (session?.user?.id) {
-        try {
-          const userProfile = await userService.getUserProfile(session.user.id);
+    if (!session?.user?.id || !userProfile || profileHasEdits.current) {
+      if (!session?.user?.id) setIsLoadingProfile(false);
+      return;
+    }
 
-          if (!userProfile) {
-            setSaveMessage('Profile data not found');
-            setIsLoadingProfile(false);
-            return;
-          }
+    const savedHealthcareField = userProfile.healthcareField || '';
+    const matchedHealthcareField = healthcareFields.find(
+      field =>
+        field.value === savedHealthcareField.toLowerCase() ||
+        field.label.toLowerCase() === savedHealthcareField.toLowerCase(),
+    );
 
-          const savedHealthcareField = userProfile.healthcareField || '';
-          const matchedHealthcareField = healthcareFields.find(
-            field =>
-              field.value === savedHealthcareField.toLowerCase() ||
-              field.label.toLowerCase() === savedHealthcareField.toLowerCase(),
-          );
-          
-          const fetchedProfile: EditableProfile = {
-            id: userProfile.id,
-            username: userProfile.username || session.user.username || '',
-            firstName: userProfile.firstName || (session.user as { firstName?: string }).firstName || '',
-            lastName: userProfile.lastName || (session.user as { lastName?: string }).lastName || '',
-            email: userProfile.email || session.user.email || '',
-            bio: userProfile.bio || '',
-            careerStage: userProfile.careerStage || '',
-            healthcareField: matchedHealthcareField?.value || (savedHealthcareField ? 'other' : ''),
-            otherHealthcareField:
-              savedHealthcareField && !matchedHealthcareField ? savedHealthcareField : '',
-            studyYear: userProfile.studyYear ?? null,
-            specialization: userProfile.specialization || '',
-            yearOfExperience: userProfile.yearOfExperience ?? null,
-            location: userProfile.location || '',
-            phoneNumber: userProfile.phoneNumber || '',
-            profileImage: userProfile.profileImage && userProfile.profileImage.trim() !== ''
-              ? userProfile.profileImage
-              : (session.user.image && session.user.image.trim() !== '' ? session.user.image : undefined),
-          };
-          
-          setProfile(fetchedProfile);
-          setPreviewImage(
-            fetchedProfile.profileImage && fetchedProfile.profileImage.trim() !== ''
-              ? fetchedProfile.profileImage
-              : (session.user.image && session.user.image.trim() !== '' ? session.user.image : null)
-          );
-
-        } catch (error: unknown) {
-          console.error('Error fetching profile:', error);
-          setSaveMessage(`Error fetching profile: ${error instanceof Error ? error.message : 'Unknown error'}`);
-        }
-      } else {
-        console.warn('No session user ID available');
-      }
-      setIsLoadingProfile(false);
+    const fetchedProfile: EditableProfile = {
+      id: userProfile.id,
+      username: userProfile.username || session.user.username || '',
+      firstName: userProfile.firstName || session.user.firstName || '',
+      lastName: userProfile.lastName || session.user.lastName || '',
+      email: userProfile.email || session.user.email || '',
+      bio: userProfile.bio || '',
+      careerStage: userProfile.careerStage || '',
+      healthcareField: matchedHealthcareField?.value || (savedHealthcareField ? 'other' : ''),
+      otherHealthcareField:
+        savedHealthcareField && !matchedHealthcareField ? savedHealthcareField : '',
+      studyYear: userProfile.studyYear ?? null,
+      specialization: userProfile.specialization || '',
+      yearOfExperience: userProfile.yearOfExperience ?? null,
+      location: userProfile.location || '',
+      phoneNumber: userProfile.phoneNumber || '',
+      profileImage:
+        userProfile.profileImage ||
+        session.user.image ||
+        undefined,
     };
 
-    fetchProfile();
-  }, [session?.user?.id]);
+    setProfile(fetchedProfile);
+    setPreviewImage(fetchedProfile.profileImage || null);
+    setIsLoadingProfile(false);
+  }, [session?.user, userProfile]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
+    profileHasEdits.current = true;
     const { name, value } = e.target;
     setProfile(prev => ({ ...prev, [name]: value }));
     
@@ -169,6 +159,7 @@ export default function EditProfilePage() {
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    profileHasEdits.current = true;
 
     const validation = validateImageFile(file);
     if (!validation.valid) {
@@ -258,7 +249,23 @@ export default function EditProfilePage() {
           profile.careerStage === 'professional' ? profile.yearOfExperience : null,
       };
 
-      await userService.updateUserProfile(session.user.id, updatePayload);
+      const updatedUser = await userService.updateUserProfile(
+        session.user.id,
+        updatePayload,
+      );
+      queryClient.setQueryData<UserProfileResponse>(
+        ['user-profile', session.user.id],
+        current =>
+          current
+            ? {
+                ...current,
+                ...updatedUser,
+                ...updatePayload,
+                healthcareField: healthcareFieldValue || null,
+                profileImage: profile.profileImage || current.profileImage,
+              }
+            : current,
+      );
       await updateSession({
         user: {
           ...session.user,
@@ -354,6 +361,16 @@ export default function EditProfilePage() {
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold text-foreground dark:text-foreground">Edit Profile</h1>
         <div className="flex gap-2">
+          {isAuthorizationError ? (
+            <div className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive" role="alert">
+              Profile access could not be verified. Only information in your session is available.
+            </div>
+          ) : profileRefreshFailed && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" role="status">
+              Showing saved profile details. You can edit them, but saving requires the service to be available.
+            </div>
+          )}
+
           {hasUnsavedChanges && (
             <button
               onClick={() => {
@@ -657,10 +674,13 @@ export default function EditProfilePage() {
                   name="studyYear"
                   value={profile.studyYear ?? ''}
                   onChange={event =>
-                    setProfile(previous => ({
-                      ...previous,
-                      studyYear: event.target.value ? Number(event.target.value) : null,
-                    }))
+                   {
+                     profileHasEdits.current = true;
+                     setProfile(previous => ({
+                       ...previous,
+                       studyYear: event.target.value ? Number(event.target.value) : null,
+                     }));
+                   }
                   }
                   className="w-full rounded-lg border border-border bg-card px-3 py-2 text-foreground dark:border-border dark:bg-card dark:text-foreground"
                 >
@@ -681,6 +701,7 @@ export default function EditProfilePage() {
                   name="yearOfExperience"
                   value={profile.yearOfExperience?.toString() || ''}
                   onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+                    profileHasEdits.current = true;
                     const rawValue = e.target.value;
                     const parsedValue = rawValue ? Number.parseInt(rawValue, 10) : null;
                     const numValue = parsedValue === null

@@ -32,6 +32,7 @@ import { QuizService } from './quiz.service';
 import { AssessmentCacheService } from './assessment-cache.service';
 import { MaterialQuestionGenerationService } from './material-question-generation.service';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { MAX_QUESTION_EXPOSURES } from './question-quality.constants';
 import {
   canonicalizeOptionResponses,
   parseAttemptQuestionSnapshot,
@@ -67,6 +68,45 @@ export class TopicQuizService {
     private readonly quizService: QuizService,
     private readonly materialQuestionGenerationService: MaterialQuestionGenerationService,
   ) {}
+
+  private async incrementQuestionExposures(
+    transaction: Prisma.TransactionClient,
+    responses: Array<{ questionId: string; isCorrect: boolean }>,
+  ): Promise<void> {
+    const questionIds = responses.map(({ questionId }) => questionId);
+    if (new Set(questionIds).size !== questionIds.length) {
+      throw new ConflictException('Quiz contains duplicate question exposures');
+    }
+    for (const response of [...responses].sort((left, right) =>
+      left.questionId.localeCompare(right.questionId),
+    )) {
+      await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM questions WHERE id = ${response.questionId} FOR UPDATE
+      `;
+      const question = await transaction.question.findUnique({
+        where: { id: response.questionId },
+        select: { usageCount: true, successRate: true },
+      });
+      if (!question) throw new NotFoundException('Quiz question not found');
+      if (question.usageCount >= MAX_QUESTION_EXPOSURES) {
+        throw new ConflictException(
+          `Question ${response.questionId} has reached its exposure limit`,
+        );
+      }
+      const successRate =
+        (question.successRate * question.usageCount +
+          (response.isCorrect ? 1 : 0)) /
+        (question.usageCount + 1);
+      await transaction.question.update({
+        where: { id: response.questionId },
+        data: {
+          usageCount: { increment: 1 },
+          successRate,
+          difficultyIndex: 1 - successRate,
+        },
+      });
+    }
+  }
 
   async getVisibleTopic(topicId: string) {
     const topic = await this.prisma.topic.findUnique({
@@ -1186,12 +1226,13 @@ export class TopicQuizService {
                 score: response.earnedPoints,
               })),
             });
-            await tx.question.updateMany({
-              where: {
-                id: { in: graded.responses.map(({ questionId }) => questionId) },
-              },
-              data: { usageCount: { increment: 1 } },
-            });
+            await this.incrementQuestionExposures(
+              tx,
+              graded.responses.map(({ questionId, isCorrect }) => ({
+                questionId,
+                isCorrect,
+              })),
+            );
             await tx.userActivity.create({
               data: {
                 userId,
@@ -1255,12 +1296,13 @@ export class TopicQuizService {
               score: response.earnedPoints,
             })),
           });
-          await tx.question.updateMany({
-            where: {
-              id: { in: graded.responses.map(({ questionId }) => questionId) },
-            },
-            data: { usageCount: { increment: 1 } },
-          });
+          await this.incrementQuestionExposures(
+            tx,
+            graded.responses.map(({ questionId, isCorrect }) => ({
+              questionId,
+              isCorrect,
+            })),
+          );
           await tx.userActivity.create({
             data: {
               userId,

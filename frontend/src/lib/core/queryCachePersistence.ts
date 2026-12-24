@@ -2,7 +2,7 @@ import { dehydrate, hydrate, type DehydratedState, type QueryClient } from '@tan
 import { initDB, type PersistedQueryCacheEntry } from './offline/db';
 
 const CACHE_VERSION = 1;
-const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHE_KEY_PREFIX = 'medtrack-query-cache:v1:';
 
 export function getPersistentQueryCacheKey(userId: string): string {
@@ -65,7 +65,19 @@ export async function restorePersistentQueryCache(
     }
 
     if (signal?.aborted) return;
-    hydrate(queryClient, persisted.state);
+    const now = Date.now();
+    const state = {
+      ...persisted.state,
+      queries: persisted.state.queries.filter(query => {
+        const updatedAt = query.state.dataUpdatedAt;
+        return updatedAt > 0 && now - updatedAt >= 0 && now - updatedAt <= CACHE_MAX_AGE_MS;
+      }),
+    };
+    if (state.queries.length === 0) {
+      await db.delete('queryCache', cacheKey);
+      return;
+    }
+    hydrate(queryClient, state);
   } catch (error) {
     console.warn('[QueryCache] Failed to restore cached queries:', error);
   }

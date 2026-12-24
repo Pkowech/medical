@@ -36,12 +36,25 @@ export class ExamPaperService {
     if (data.unitId) {
       const unit = await this.prisma.unit.findUnique({
         where: { id: data.unitId },
-        select: { id: true, courseId: true },
+        select: {
+          id: true,
+          courseId: true,
+          course: { select: { institutionId: true } },
+        },
       });
       if (!unit) throw new NotFoundException(`Unit ${data.unitId} not found`);
       if (data.courseId && data.courseId !== unit.courseId) {
         throw new BadRequestException(
           'The selected unit does not belong to the course',
+        );
+      }
+      if (
+        data.institutionId &&
+        unit.course.institutionId &&
+        data.institutionId !== unit.course.institutionId
+      ) {
+        throw new BadRequestException(
+          'The selected institution does not own the selected unit',
         );
       }
     }
@@ -628,11 +641,12 @@ export class ExamPaperService {
             })
           )?.courseId
         : undefined);
+    if (institutionId) {
+      await assertInstitutionAccess(this.prisma, institutionId, actorId);
+    }
     if (scopedCourseId) {
       await assertCourseManager(this.prisma, scopedCourseId, actorId);
-    } else if (institutionId) {
-      await assertInstitutionAccess(this.prisma, institutionId, actorId);
-    } else {
+    } else if (!institutionId) {
       const roles = await this.prisma.userRole.findMany({
         where: { userId: actorId },
         select: { role: { select: { name: true } } },

@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
 import { User, Edit, Award, Clock, Settings, BookOpen, TrendingUp, Target } from 'lucide-react';
 import useRequireAuth from '@/features/auth/hooks/useRequireAuth'; // Keep this for session management
-import { userService } from '@/features/profile/services/userService';
+import { useCachedUserProfile } from '@/features/profile/hooks/useCachedUserProfile';
 import { useRouter } from 'next/navigation';
 import { ProfileCompletenessBar } from '@/features/profile/components/ProfileCompletenessBar';
 import type { LocalUserProfile } from '@/shared/types/profileInterface';
@@ -14,76 +14,44 @@ import { healthcareFieldLabel } from '@/shared/utils/healthcareProfile';
 
 export default function ProfilePage() {
   const { isLoading, session } = useRequireAuth();
-  const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileAnalyticsAvailable, setProfileAnalyticsAvailable] = useState<boolean | null>(null);
-
-  const [profile, setProfile] = useState<LocalUserProfile>({
-    username: '',
-    firstName: '',
-    lastName: '',
-    email: '',
-    phoneNumber: '',
-    bio: '',
-    location: '',
-    careerStage: '',
-    healthcareField: '',
-    studyYear: null,
-    specialization: '',
-    yearOfExperience: null,
-    profileImage: undefined,
-    coursesEnrolled: 0,
-    coursesCompleted: 0,
-    totalStudyTime: 0,
-    averageScore: 0,
-  });
+  const {
+    data: userProfile,
+    isError: profileRefreshFailed,
+    isAuthorizationError,
+  } =
+    useCachedUserProfile(session?.user);
+  const profile: LocalUserProfile = {
+    id: userProfile?.id,
+    username: userProfile?.username || session?.user?.username || '',
+    firstName: userProfile?.firstName || session?.user?.firstName || '',
+    lastName: userProfile?.lastName || session?.user?.lastName || '',
+    email: userProfile?.email || session?.user?.email || '',
+    phoneNumber: userProfile?.phoneNumber || '',
+    bio: userProfile?.bio || '',
+    location: userProfile?.location || '',
+    careerStage: userProfile?.careerStage || '',
+    healthcareField: userProfile?.healthcareField || '',
+    studyYear: userProfile?.studyYear ?? null,
+    specialization: userProfile?.specialization || '',
+    yearOfExperience: userProfile?.yearOfExperience ?? null,
+    profileImage:
+      userProfile?.profileImage ||
+      session?.user?.image ||
+      undefined,
+    coursesEnrolled: userProfile?.stats?.coursesEnrolled ?? 0,
+    coursesCompleted: userProfile?.stats?.coursesCompleted ?? 0,
+    totalStudyTime: userProfile?.stats?.totalStudyTime ?? 0,
+    averageScore: userProfile?.stats?.averageScore ?? 0,
+  };
+  const profileAnalyticsAvailable = userProfile?.analyticsAvailable ?? false;
+  const profileError = isAuthorizationError
+    ? 'Your profile could not be verified. Showing only the identity information available in your session.'
+    : profileRefreshFailed
+    ? 'Showing saved profile information. It may be out of date until the service is available.'
+    : userProfile && !profileAnalyticsAvailable
+      ? 'Learning statistics are temporarily unavailable.'
+      : null;
   const router = useRouter(); // Initialize useRouter here
-
-  useEffect(() => {
-    const fetchProfile = async () => {
-      if (session?.user?.id) {
-        try {
-          setProfileError(null);
-          const userProfile = await userService.getMyProfile();
-          if (!userProfile) {
-            return;
-          }
-
-          setProfile({
-            id: userProfile.id,
-            username: userProfile.username || session.user.username || '',
-            // Use profile data, fallback to session, then empty string
-            firstName: userProfile.firstName || (session.user as { firstName?: string }).firstName || '',
-            lastName: userProfile.lastName || (session.user as { lastName?: string }).lastName || '',
-            email: userProfile.email || session.user.email || '',
-            phoneNumber: userProfile.phoneNumber || '',
-            bio: userProfile.bio || '',
-            location: userProfile.location || '',
-            careerStage: userProfile.careerStage || '',
-            healthcareField: userProfile.healthcareField || '',
-            studyYear: userProfile.studyYear ?? null,
-            specialization: userProfile.specialization || '',
-            yearOfExperience: userProfile.yearOfExperience ?? null,
-            profileImage: userProfile.profileImage && userProfile.profileImage.trim() !== ''
-              ? userProfile.profileImage
-              : (session.user.image && session.user.image.trim() !== '' ? session.user.image : undefined),
-            coursesEnrolled: userProfile.stats?.coursesEnrolled || 0,
-            coursesCompleted: userProfile.stats?.coursesCompleted || 0,
-            totalStudyTime: userProfile.stats?.totalStudyTime || 0,
-            averageScore: userProfile.stats?.averageScore || 0,
-          });
-          setProfileAnalyticsAvailable(userProfile.analyticsAvailable);
-          if (!userProfile.analyticsAvailable) {
-            setProfileError('Learning statistics are temporarily unavailable.');
-          }
-        } catch {
-          setProfileAnalyticsAvailable(false);
-          setProfileError('Unable to load your profile. Please try again.');
-        }
-      }
-    };
-
-    fetchProfile();
-  }, [session]);
 
   if (isLoading) {
     return (

@@ -194,8 +194,8 @@ function PersistentQueryCache() {
         unsubscribe = client.getQueryCache().subscribe(event => {
           if (
             !cacheKey ||
-            (event.type !== 'updated' && event.type !== 'removed') ||
-            (event.type === 'updated' && event.query.meta?.persist === false)
+            event.type !== 'updated' ||
+            event.query.meta?.persist === false
           ) {
             return;
           }
@@ -230,7 +230,7 @@ export function Providers({ children }: { children: ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 5 * 60 * 1000,
-            gcTime: 30 * 60 * 1000,
+            gcTime: 7 * 24 * 60 * 60 * 1000,
             retry: (failureCount: number, error: unknown) => {
               const status = (error as { status?: number })?.status;
               if (status === 404) return false;

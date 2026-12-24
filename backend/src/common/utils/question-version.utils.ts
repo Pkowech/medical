@@ -1,10 +1,15 @@
 import { Prisma, QuestionVersion } from '@prisma/client';
 
+export type QuestionVersionActor =
+  | { type: 'user'; userId: string }
+  | { type: 'system'; label: string };
+
 export async function createQuestionVersion(
   transaction: Prisma.TransactionClient,
   questionId: string,
   createdBy: string,
   changeNote: string,
+  actor: QuestionVersionActor = { type: 'user', userId: createdBy },
 ): Promise<QuestionVersion> {
   await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM questions WHERE id = ${questionId} FOR UPDATE
@@ -55,7 +60,9 @@ export async function createQuestionVersion(
     data: {
       questionId,
       versionId: version.id,
-      actorId: createdBy,
+      actorId: actor.type === 'user' ? actor.userId : null,
+      actorType: actor.type,
+      actorLabel: actor.type === 'system' ? actor.label : null,
       action: 'version_created',
       reason: changeNote,
       after: { version: version.version, status: version.status },

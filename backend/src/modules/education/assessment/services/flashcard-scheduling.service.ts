@@ -251,6 +251,19 @@ export class FlashcardSchedulingService {
         where: {
           userId,
           nextReview: { lte: endDate },
+          flashcard: {
+            OR: [
+              { questionId: null },
+              {
+                question: {
+                  is: {
+                    isActive: true,
+                    questionModerationCase: { is: null },
+                  },
+                },
+              },
+            ],
+          },
           ...this.getProgressScopeWhere(filters),
         },
         select: {

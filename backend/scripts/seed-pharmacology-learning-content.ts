@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { MaterialType, PrismaClient, QuestionCategory, QuestionDifficulty, QuestionType } from '@prisma/client';
 import Redis from 'ioredis';
 import { createSeedPrisma } from '../prisma/seeds/seed-db';
+import { ensureQuestionVersionId } from '../prisma/seeds/question-version.seed';
 
 const COURSE_ID = '95d7389e-cebf-4c83-a1b0-0ed6a7811851';
 const VERSION = 'pharmacology-practice-v1';
@@ -325,7 +326,7 @@ async function main() {
           }
 
           await tx.quizQuestion.createMany({
-            data: topicQuestionIds.map((questionId, order) => ({ quizId: topicQuiz.id, questionId, order: order + 1 })),
+            data: await Promise.all(topicQuestionIds.map(async (questionId, order) => ({ quizId: topicQuiz.id, questionId, questionVersionId: await ensureQuestionVersionId(tx, questionId), order: order + 1 }))),
             skipDuplicates: true,
           });
           const linkedCount = await tx.quizQuestion.count({ where: { quizId: topicQuiz.id } });
@@ -363,7 +364,7 @@ async function main() {
           unitQuizzesCreated += 1;
         }
         await tx.quizQuestion.createMany({
-          data: unitQuestionIds.map((questionId, order) => ({ quizId: unitQuiz.id, questionId, order: order + 1 })),
+          data: await Promise.all(unitQuestionIds.map(async (questionId, order) => ({ quizId: unitQuiz.id, questionId, questionVersionId: await ensureQuestionVersionId(tx, questionId), order: order + 1 }))),
           skipDuplicates: true,
         });
         const linkedUnitCount = await tx.quizQuestion.count({ where: { quizId: unitQuiz.id } });

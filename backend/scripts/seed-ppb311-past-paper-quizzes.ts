@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient, QuestionCategory, QuestionDifficulty, QuestionType } from '@prisma/client';
 import { createSeedPrisma } from '../prisma/seeds/seed-db';
+import { ensureQuestionVersionId } from '../prisma/seeds/question-version.seed';
 import Redis from 'ioredis';
 
 const COURSE_ID = '95d7389e-cebf-4c83-a1b0-0ed6a7811851';
@@ -327,7 +328,7 @@ async function main() {
         }
 
         await prisma.quizQuestion.createMany({
-          data: questionIds.map((questionId, order) => ({ quizId: quiz.id, questionId, order: order + 1 })),
+          data: await Promise.all(questionIds.map(async (questionId, order) => ({ quizId: quiz.id, questionId, questionVersionId: await ensureQuestionVersionId(prisma, questionId), order: order + 1 }))),
           skipDuplicates: true,
         });
         await prisma.quiz.update({ where: { id: quiz.id }, data: { questionCount: questionIds.length, isPublished: true } });

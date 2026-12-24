@@ -55,6 +55,13 @@ export interface PersistedQueryCacheEntry {
   state: unknown;
 }
 
+export interface PersistedApiGetCacheEntry {
+  key: string;
+  userId: string;
+  savedAt: number;
+  value: unknown;
+}
+
 export interface OfflineQuizOption {
   id: string;
   text: string;
@@ -208,6 +215,11 @@ interface MedicalEducationDB extends DBSchema {
     key: string;
     value: PersistedQueryCacheEntry;
   };
+  apiGetCache: {
+    key: string;
+    value: PersistedApiGetCacheEntry;
+    indexes: { 'by-user': string };
+  };
   offlineTopics: {
     key: string;
     value: OfflineTopicBundle;
@@ -248,7 +260,7 @@ interface MedicalEducationDB extends DBSchema {
 }
 
 const DB_NAME = 'medical-education-db';
-const DB_VERSION = 10;
+const DB_VERSION = 11;
 let databasePromise: Promise<IDBPDatabase<MedicalEducationDB>> | undefined;
 
 export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
@@ -293,6 +305,11 @@ export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
 
       if (!db.objectStoreNames.contains('queryCache')) {
         db.createObjectStore('queryCache', { keyPath: 'key' });
+      }
+
+      if (!db.objectStoreNames.contains('apiGetCache')) {
+        const apiCache = db.createObjectStore('apiGetCache', { keyPath: 'key' });
+        apiCache.createIndex('by-user', 'userId');
       }
 
       if (!db.objectStoreNames.contains('localFileMetadata')) {

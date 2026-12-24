@@ -21,6 +21,7 @@ import {
 import * as argon2 from 'argon2';
 import { createHash } from 'crypto';
 import { createSeedPrisma } from './seed-db';
+import { ensureQuestionVersionId } from './question-version.seed';
 
 if (process.env.NODE_ENV === 'production') {
   throw new Error(
@@ -1070,6 +1071,8 @@ async function main() {
     console.log({ topic1ForUnit1 });
 
     // Create demo Quiz for Course 1
+    const question1VersionId = await ensureQuestionVersionId(prisma, question1.id);
+    const question2VersionId = await ensureQuestionVersionId(prisma, question2.id);
     const quiz1 = await prisma.quiz.upsert({
       where: { id: 'quiz-gm101-basics' },
       update: {},
@@ -1083,8 +1086,8 @@ async function main() {
         questionCount: 2,
         questions: {
           create: [
-            { questionId: question1.id, order: 1 },
-            { questionId: question2.id, order: 2 },
+            { questionId: question1.id, questionVersionId: question1VersionId, order: 1 },
+            { questionId: question2.id, questionVersionId: question2VersionId, order: 2 },
           ],
         },
       },
