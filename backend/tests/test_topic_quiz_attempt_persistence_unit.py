@@ -48,6 +48,20 @@ const tx = {
       options: [{ id: 'option-1', text: 'Option', isCorrect: true }],
     }],
   },
+  questionVersion: {
+    findMany: async () => [{
+      id: 'version-1',
+      questionId: question.id,
+      version: 1,
+      text: 'Question',
+      type: 'multiple_choice',
+      points: 1,
+      explanation: null,
+      optionsSnapshot: [
+        { id: 'option-1', text: 'Option', isCorrect: true, order: 0 },
+      ],
+    }],
+  },
   quizAttemptQuestionSnapshot: { create: async () => undefined },
 };
 service.prisma = {

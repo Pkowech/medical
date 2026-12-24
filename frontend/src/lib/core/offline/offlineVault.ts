@@ -85,7 +85,127 @@ export async function createOfflineVault(userId: string, passphrase: string): Pr
   await db.add('offlineVault', entry);
   unlockedUserId = userId;
   unlockedKey = key;
+  try {
+    await migrateLegacyOfflineData(userId);
+  } catch (error) {
+    lockOfflineVault(userId);
+    throw error;
+  }
   emitVaultChange(userId, true);
+}
+
+async function migrateLegacyOfflineData(userId: string): Promise<void> {
+  const db = await initDB();
+  const materials = await db.getAllFromIndex('offlineTopicMaterials', 'by-user', userId);
+  const quizzes = await db.getAllFromIndex('offlineTopicQuizzes', 'by-user', userId);
+  const attempts = await db.getAllFromIndex('offlinePracticeAttempts', 'by-user', userId);
+  const sessions = await db.getAllFromIndex('offlineStudySessions', 'by-user', userId);
+  const fileMetadata = await db.getAll('localFileMetadata');
+  const queuedItems = (await db.getAll('syncQueue')).filter(item => item.userId === userId);
+
+  const encryptedMaterials = await Promise.all(
+    materials.filter(material => !material.encryption).map(async material => {
+      const encrypted = await encryptOfflineBytes(userId, await material.content.arrayBuffer());
+      return {
+        ...material,
+        content: new Blob([encrypted.ciphertext], { type: 'application/octet-stream' }),
+        encryption: { version: encrypted.version, iv: encrypted.iv },
+      };
+    }),
+  );
+  const encryptedQuizzes = await Promise.all(
+    quizzes.filter(quiz => !quiz.encryptedQuestions).map(async quiz => ({
+      ...quiz,
+      questions: [],
+      encryptedQuestions: await encryptOfflineValue(userId, quiz.questions),
+    })),
+  );
+  const encryptedAttempts = await Promise.all(
+    attempts.filter(attempt => !attempt.encryptedResponses).map(async attempt => ({
+      ...attempt,
+      responses: [],
+      encryptedResponses: await encryptOfflineValue(userId, attempt.responses),
+    })),
+  );
+  const encryptedSessions = await Promise.all(
+    sessions.filter(session => !session.encryptedPayload).map(async session => ({
+      ...session,
+      topicTitle: '',
+      elapsedSeconds: 0,
+      lastActivitySeconds: 0,
+      activities: [],
+      notes: '',
+      encryptedPayload: await encryptOfflineValue(userId, session),
+    })),
+  );
+  const encryptedQueueItems = await Promise.all(
+    queuedItems
+      .filter(item => (item.body !== undefined || item.data !== undefined) && !item.encryptedBody)
+      .map(async item => ({
+        ...item,
+        body: undefined,
+        data: undefined,
+        encryptedBody: await encryptOfflineValue(userId, item.body ?? item.data),
+        headers: item.headers
+          ? Object.fromEntries(
+              Object.entries(item.headers).filter(
+                ([name]) => !['authorization', 'cookie'].includes(name.toLowerCase()),
+              ),
+            )
+          : undefined,
+      })),
+  );
+  const encryptedFileMetadata = await Promise.all(
+    fileMetadata
+      .filter(value => value.ownerUserId === userId && !value.encryptedPayload)
+      .map(async value => ({
+        id: value.id,
+        ownerUserId: userId,
+        filename: '',
+        mimetype: '',
+        size: 0,
+        hash: value.hash,
+        encryptedPayload: await encryptOfflineValue(userId, value),
+      })),
+  );
+  const unownedMetadataIds = fileMetadata
+    .filter(value => !value.ownerUserId)
+    .map(value => value.id);
+
+  const tx = db.transaction(
+    [
+      'localFileMetadata',
+      'offlineTopicMaterials',
+      'offlineTopicQuizzes',
+      'offlinePracticeAttempts',
+      'offlineStudySessions',
+      'syncQueue',
+      'apiGetCache',
+      'queryCache',
+    ],
+    'readwrite',
+  );
+  for (const value of encryptedMaterials) await tx.objectStore('offlineTopicMaterials').put(value);
+  for (const value of encryptedQuizzes) await tx.objectStore('offlineTopicQuizzes').put(value);
+  for (const value of encryptedAttempts) await tx.objectStore('offlinePracticeAttempts').put(value);
+  for (const value of encryptedSessions) await tx.objectStore('offlineStudySessions').put(value);
+  for (const value of encryptedQueueItems) await tx.objectStore('syncQueue').put(value);
+  for (const value of encryptedFileMetadata) await tx.objectStore('localFileMetadata').put(value);
+  for (const id of unownedMetadataIds) await tx.objectStore('localFileMetadata').delete(id);
+  for (const key of await tx.objectStore('apiGetCache').index('by-user').getAllKeys(userId)) {
+    await tx.objectStore('apiGetCache').delete(key);
+  }
+  await tx.objectStore('queryCache').delete(
+    `medtrack-query-cache:v1:${encodeURIComponent(userId)}`,
+  );
+  await tx.objectStore('queryCache').delete(
+    `medtrack-query-cache:v2:${encodeURIComponent(userId)}`,
+  );
+  await tx.done;
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(`medtrack-query-cache:v1:${encodeURIComponent(userId)}`);
+    localStorage.removeItem(`medtrack-query-cache:v2:${encodeURIComponent(userId)}`);
+  }
 }
 
 export async function unlockOfflineVault(userId: string, passphrase: string): Promise<void> {
@@ -109,6 +229,12 @@ export async function unlockOfflineVault(userId: string, passphrase: string): Pr
   }
   unlockedUserId = userId;
   unlockedKey = key;
+  try {
+    await migrateLegacyOfflineData(userId);
+  } catch (error) {
+    lockOfflineVault(userId);
+    throw error;
+  }
   emitVaultChange(userId, true);
 }
 

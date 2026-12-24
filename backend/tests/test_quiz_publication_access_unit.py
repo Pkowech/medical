@@ -50,11 +50,26 @@ function makeService(unit, quizVersions = [], quiz = null) {
     id: 'question-1',
     createdAt: new Date('2025-01-01T00:00:00Z'),
     options: [{ id: 'option-1', text: 'Option', order: 0 }],
+    questionVersion: {
+      id: 'version-1',
+      text: 'Question',
+      type: 'multiple_choice',
+      difficulty: 'medium',
+      category: null,
+      explanation: null,
+      points: 1,
+      optionsSnapshot: [
+        { id: 'option-1', text: 'Option', isCorrect: true, order: 0 },
+      ],
+    },
   };
   const published = makeService(
     { isPublished: true, course: { status: 'published' } },
     [publishedQuiz],
-    { questions: [{ question: publicQuestion }] },
+    { questions: [{
+      question: publicQuestion,
+      questionVersion: publicQuestion.questionVersion,
+    }] },
   );
   const questions = await published.service.getQuestionsByUnit('unit-1');
   assert.equal(questions.length, 1);
@@ -191,6 +206,16 @@ function makeService(topic, quizVersions = [], standaloneQuestions = []) {
     id: 'standalone-1',
     createdAt: new Date('2025-01-01T00:00:00Z'),
     options: [{ id: 'option-1', text: 'Option', order: 0 }],
+    versions: [{
+      id: 'version-1',
+      text: 'Question',
+      type: 'multiple_choice',
+      explanation: null,
+      points: 1,
+      optionsSnapshot: [
+        { id: 'option-1', text: 'Option', isCorrect: true, order: 0 },
+      ],
+    }],
   };
   const publicTopic = makeService(topic, [draftQuiz], [standaloneQuestion]);
   const questions = await publicTopic.service.getQuestionsByTopic('topic-1');
@@ -341,13 +366,30 @@ const deletedPatterns = [];
 let membershipUpdated = false;
 const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
+  unit: { findUnique: async () => ({ courseId: 'course-1' }) },
+  topic: { findUnique: async () => ({ unit: { courseId: 'course-1' } }) },
+  course: {
+    findUnique: async () => ({
+      createdById: 'instructor-1',
+      institutionId: null,
+      instructors: [],
+    }),
+  },
+  user: {
+    findUnique: async () => ({ institutionId: null, userRoles: [] }),
+  },
   quiz: { findUnique: async () => existingQuiz },
   $transaction: async callback => callback({
     $queryRaw: async () => [],
     quizAttempt: { count: async () => 0 },
     question: {
-      findMany: async () => [{ id: 'question-2', points: 1 }],
+      findMany: async () => [{
+        id: 'question-2',
+        points: 1,
+        versions: [{ id: 'version-2', status: 'published' }],
+      }],
     },
+    examPaper: { findUnique: async () => null },
     quizQuestion: {
       deleteMany: async () => { membershipUpdated = true; },
       createMany: async () => { membershipUpdated = true; },

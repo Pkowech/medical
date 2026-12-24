@@ -31,11 +31,9 @@ type CachedModel<T> = (SystemTime, u64, String, T);
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<SavedLogisticModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(256).unwrap())));
 
-/// Train a simple linear model (weights + bias) using batch gradient descent.
-/// - `inputs`: Vec of feature vectors (n_samples x n_features)
-/// - `labels`: Vec of labels (n_samples)
+/// Train logistic regression with Burn's CPU tensor backend.
 ///
-/// Returns (weights, bias)
+/// Inputs have shape `(samples, features)` and labels are binary values.
 pub fn train_linear_model(
     inputs: Vec<Vec<f32>>,
     labels: Vec<f32>,
@@ -59,37 +57,39 @@ pub fn train_linear_model(
 
     let n_samples = inputs.len();
     let n_features = inputs[0].len();
-    let mut weights = vec![0.0_f32; n_features];
-    let mut bias = 0.0_f32;
+    use burn::tensor::{Device, Tensor, TensorData};
+
+    let device = Device::flex();
+    let feature_values = inputs.into_iter().flatten().collect::<Vec<_>>();
+    let features = Tensor::<2>::from_data(
+        TensorData::new(feature_values, [n_samples, n_features]),
+        &device,
+    );
+    let labels = Tensor::<2>::from_data(TensorData::new(labels, [n_samples, 1]), &device);
+    let mut weights = Tensor::<2>::zeros([n_features, 1], &device);
+    let mut bias = Tensor::<2>::zeros([1, 1], &device);
 
     for _ in 0..epochs {
-        let mut dw = vec![0.0_f32; n_features];
-        let mut db = 0.0_f32;
-
-        for (x, &y) in inputs.iter().zip(labels.iter()) {
-            let mut logit = bias;
-            for i in 0..n_features {
-                logit += x[i] * weights[i];
-            }
-            let probability = 1.0 / (1.0 + (-logit).exp());
-            let err = probability - y;
-            for i in 0..n_features {
-                dw[i] += err * x[i];
-            }
-            db += err;
-        }
-
-        // update weights (mean gradient)
-        for i in 0..n_features {
-            weights[i] -= lr * (dw[i] / n_samples as f32);
-        }
-        bias -= lr * (db / n_samples as f32);
-        if weights.iter().any(|weight| !weight.is_finite()) || !bias.is_finite() {
-            return None;
-        }
+        let probabilities = burn::tensor::activation::sigmoid(
+            features.clone().matmul(weights.clone()) + bias.clone(),
+        );
+        let errors = probabilities - labels.clone();
+        let scale = lr / n_samples as f32;
+        weights = weights
+            - features
+                .clone()
+                .transpose()
+                .matmul(errors.clone())
+                .mul_scalar(scale);
+        bias = bias - errors.sum_dim(0).mul_scalar(scale);
     }
 
-    Some((weights, bias))
+    let weight_values = weights.into_data().try_to_vec::<f32>().ok()?;
+    let bias_value = bias.into_data().try_to_vec::<f32>().ok()?[0];
+    if weight_values.iter().any(|weight| !weight.is_finite()) || !bias_value.is_finite() {
+        return None;
+    }
+    Some((weight_values, bias_value))
 }
 
 /// Save a versioned logistic-regression artifact as JSON.
@@ -335,15 +335,23 @@ pub fn predict_with_artifact(
     input_data: Vec<f32>,
     artifact: &SavedLogisticModel,
 ) -> Result<Vec<f32>, String> {
-    if input_data.is_empty() || input_data.iter().any(|value| !value.is_finite()) {
-        return Err("Prediction features must be non-empty and finite".to_string());
+    predict_batch_with_artifact(&[input_data], artifact)
+}
+
+/// Evaluate a batch using the same Burn backend, feature scaling, and artifact
+/// validation as single-row inference. Trainers use this path for holdout
+/// evaluation so reported metrics match production predictions.
+pub fn predict_batch_with_artifact(
+    input_data: &[Vec<f32>],
+    artifact: &SavedLogisticModel,
+) -> Result<Vec<f32>, String> {
+    if input_data.is_empty() {
+        return Err("Prediction batch must contain at least one row".to_string());
     }
-    if artifact.feature_count != input_data.len() {
-        return Err(format!(
-            "Model expects {} features but received {}",
-            artifact.feature_count,
-            input_data.len()
-        ));
+    if input_data.iter().any(|row| {
+        row.len() != artifact.feature_count || row.iter().any(|value| !value.is_finite())
+    }) {
+        return Err("Prediction rows must match the model feature count and be finite".to_string());
     }
     let expected_names: Vec<String> = MODEL_FEATURE_NAMES
         .iter()
@@ -393,21 +401,28 @@ pub fn predict_with_artifact(
     use burn::tensor::{Device, Tensor, TensorData};
 
     let device = Device::flex();
-    let feature_count = input_data.len();
+    let row_count = input_data.len();
+    let feature_count = artifact.feature_count;
     let input_values: Vec<f32> = if matches!(
         artifact.model_version.as_str(),
         LOGISTIC_MODEL_V2 | LOGISTIC_MODEL_VERSION
     ) {
         input_data
             .iter()
-            .zip(&artifact.feature_means)
-            .zip(&artifact.feature_scales)
-            .map(|((value, mean), scale)| (value - mean) / scale)
+            .flat_map(|row| {
+                row.iter()
+                    .zip(&artifact.feature_means)
+                    .zip(&artifact.feature_scales)
+                    .map(|((value, mean), scale)| (value - mean) / scale)
+            })
             .collect()
     } else {
-        input_data
+        input_data.iter().flatten().copied().collect()
     };
-    let input = Tensor::<2>::from_data(TensorData::new(input_values, [1, feature_count]), &device);
+    let input = Tensor::<2>::from_data(
+        TensorData::new(input_values, [row_count, feature_count]),
+        &device,
+    );
     let weights = Tensor::<2>::from_data(
         TensorData::new(artifact.weights.clone(), [feature_count, 1]),
         &device,
@@ -461,6 +476,14 @@ mod tests {
             .expect("Burn should infer from the artifact");
         assert_eq!(output.len(), 1);
         assert!((output[0] - 1.0 / (1.0 + (-1.0_f32).exp())).abs() < 1e-6);
+        let batch = super::predict_batch_with_artifact(
+            &[vec![2.0, 1.0], vec![1.0, 2.0]],
+            &super::load_model_artifact(path_str).expect("load Burn test artifact"),
+        )
+        .expect("Burn should evaluate a batch");
+        assert_eq!(batch.len(), 2);
+        assert!((batch[0] - output[0]).abs() < 1e-6);
+        assert!(batch[1] < batch[0]);
 
         std::fs::remove_file(&path).expect("remove test artifact");
     }
@@ -469,16 +492,24 @@ mod tests {
     fn v3_artifacts_bind_normalization_to_the_canonical_feature_order() {
         let path = std::env::temp_dir().join(format!("burn-v3-{}.mdl", uuid::Uuid::new_v4()));
         let path_str = path.to_str().expect("temp path is UTF-8");
-        super::save_model_with_scaling(path_str, &[0.0; 8], 0.0, &[0.0; 8], &[1.0; 8])
+        let mut weights = [0.0; 8];
+        weights[0] = 1.0;
+        super::save_model_with_scaling(path_str, &weights, 0.0, &[1.0; 8], &[2.0; 8])
             .expect("save v3 artifact");
         write_burn_checksum_sidecar(&path);
         let artifact = super::load_model_artifact(path_str).expect("load v3 artifact");
         assert_eq!(artifact.model_version, LOGISTIC_MODEL_VERSION);
         assert_eq!(artifact.feature_names.len(), MODEL_FEATURE_NAMES.len());
         assert_eq!(
-            super::predict_with_artifact(vec![0.0; 8], &artifact).unwrap(),
+            super::predict_with_artifact(vec![1.0; 8], &artifact).unwrap(),
             vec![0.5]
         );
+        let batch = super::predict_batch_with_artifact(
+            &[vec![3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]],
+            &artifact,
+        )
+        .expect("evaluate normalized v3 rows with Burn");
+        assert!((batch[0] - 1.0 / (1.0 + (-1.0_f32).exp())).abs() < 1e-6);
 
         let mut mismatched = artifact;
         mismatched.feature_names.swap(0, 1);

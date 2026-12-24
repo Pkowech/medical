@@ -146,10 +146,21 @@ require.cache[dbPath] = {
   exports: {
   initDB: async () => ({
     get: async (_store, key) => records.get(key),
+    getAll: async () => [],
+    getAllFromIndex: async () => [],
     add: async (_store, value) => {
       if (records.has(value.userId)) throw new Error('duplicate key');
       records.set(value.userId, value);
     },
+    transaction: () => ({
+      objectStore: () => ({
+        put: async () => {},
+        delete: async () => {},
+        index: () => ({ getAllKeys: async () => [] }),
+      }),
+      done: Promise.resolve(),
+    }),
+    delete: async () => {},
   }),
   },
 };
@@ -164,17 +175,99 @@ const {
 (async () => {
   const userId = 'user-1';
   const value = { private: 'profile', count: 4 };
-  await createOfflineVault(userId, 'a-strong-offline-passphrase');
+  await assert.rejects(
+    () => createOfflineVault(userId, 'too short'),
+    /at least 12 characters/,
+  );
+  await createOfflineVault(userId, 'correct horse battery');
   const encrypted = await encryptOfflineValue(userId, value);
   assert.notDeepEqual(encrypted.ciphertext, Buffer.from(JSON.stringify(value)));
   lockOfflineVault(userId);
   await assert.rejects(() => decryptOfflineValue(userId, encrypted), /Unlock offline storage/);
   await assert.rejects(
-    () => unlockOfflineVault(userId, 'incorrect-passphrase'),
+    () => unlockOfflineVault(userId, 'incorrect passphrase'),
     /Incorrect offline passphrase/,
   );
-  await unlockOfflineVault(userId, 'a-strong-offline-passphrase');
+  await unlockOfflineVault(userId, 'correct horse battery');
   assert.deepEqual(await decryptOfflineValue(userId, encrypted), value);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_passphrase_setup_migrates_legacy_offline_records():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { webcrypto } = require('node:crypto');
+globalThis.crypto = webcrypto;
+globalThis.window = { dispatchEvent() {} };
+const stores = {
+  offlineTopicMaterials: [{
+    id: 'u:t:m', userId: 'u', topicId: 't', materialId: 'm',
+    mimeType: 'application/pdf', size: 3, content: new Blob(['pdf']),
+  }],
+  offlineTopicQuizzes: [{ id: 'u:t', userId: 'u', topicId: 't', questions: [{ text: 'q' }] }],
+  offlinePracticeAttempts: [{ id: 'a', userId: 'u', responses: [{ answer: 'private' }] }],
+  offlineStudySessions: [{ id: 's', userId: 'u', notes: 'private note', updatedAt: 1 }],
+  syncQueue: [{
+    id: 'q', userId: 'u', body: { progress: 'private' }, headers: { Authorization: 'secret' },
+  }],
+  apiGetCache: [{ key: 'api', userId: 'u', value: { private: true } }],
+};
+const put = (store, value) => {
+  const records = stores[store] || (stores[store] = []);
+  const index = records.findIndex(item => item.id === value.id || item.key === value.key);
+  if (index < 0) records.push(value);
+  else records[index] = value;
+};
+const dbPath = require.resolve('./src/lib/core/offline/db.ts');
+require.cache[dbPath] = {
+  id: dbPath, filename: dbPath, loaded: true,
+  exports: {
+    initDB: async () => ({
+      get: async (store, key) => (stores[store] || []).find(item => item.userId === key),
+      getAll: async store => stores[store] || [],
+      getAllFromIndex: async (store, index, userId) =>
+        (stores[store] || []).filter(item => item.userId === userId),
+      add: async (store, value) => put(store, value),
+      delete: async (store, key) => {
+        stores[store] = (stores[store] || []).filter(item => item.key !== key && item.id !== key);
+      },
+      transaction: () => ({
+        objectStore: store => ({
+          put: async value => put(store, value),
+          delete: async key => {
+            stores[store] = (stores[store] || []).filter(item => item.key !== key && item.id !== key);
+          },
+          index: () => ({ getAllKeys: async userId =>
+            (stores[store] || []).filter(item => item.userId === userId).map(item => item.key),
+          }),
+        }),
+        done: Promise.resolve(),
+      }),
+    }),
+  },
+};
+const { createOfflineVault } = require('./src/lib/core/offline/offlineVault.ts');
+
+(async () => {
+  await createOfflineVault('u', 'correct horse battery');
+  assert.equal(stores.offlineTopicMaterials[0].encryption.version, 1);
+  assert.notEqual(stores.offlineTopicMaterials[0].content.type, 'application/pdf');
+  assert.equal(stores.offlineTopicQuizzes[0].questions.length, 0);
+  assert.ok(stores.offlineTopicQuizzes[0].encryptedQuestions);
+  assert.equal(stores.offlinePracticeAttempts[0].responses.length, 0);
+  assert.ok(stores.offlinePracticeAttempts[0].encryptedResponses);
+  assert.equal(stores.offlineStudySessions[0].notes, '');
+  assert.ok(stores.offlineStudySessions[0].encryptedPayload);
+  assert.equal(stores.syncQueue[0].body, undefined);
+  assert.ok(stores.syncQueue[0].encryptedBody);
+  assert.deepEqual(stores.syncQueue[0].headers, {});
+  assert.equal(stores.apiGetCache.length, 0);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

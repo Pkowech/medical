@@ -169,18 +169,40 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .ok_or("Model training rejected the dataset")?;
 
+    let evaluation_artifact =
+        rust_analytics::modules::analytics::models::logistic_model::SavedLogisticModel {
+            model_version:
+                rust_analytics::modules::analytics::models::logistic_model::LOGISTIC_MODEL_VERSION
+                    .to_string(),
+            feature_count: FEATURE_COUNT,
+            weights: weights.clone(),
+            bias,
+            feature_means: feature_means.clone(),
+            feature_scales: feature_scales.clone(),
+            feature_names:
+                rust_analytics::modules::analytics::core::feature_extraction::MODEL_FEATURE_NAMES
+                    .iter()
+                    .map(|name| (*name).to_string())
+                    .collect(),
+        };
+    let validation_features = valid
+        .iter()
+        .map(|&index| features[index].clone())
+        .collect::<Vec<_>>();
+    let validation_predictions =
+        rust_analytics::modules::analytics::models::logistic_model::predict_batch_with_artifact(
+            &validation_features,
+            &evaluation_artifact,
+        )
+        .map_err(std::io::Error::other)?;
+
     let mut correct = 0usize;
     let mut log_loss = 0.0f64;
     let mut positives = 0usize;
     let (mut true_positive, mut true_negative, mut false_positive, mut false_negative) =
         (0usize, 0usize, 0usize, 0usize);
-    for &i in &valid {
-        let normalized = normalize_features(&features[i], &feature_means, &feature_scales);
-        let logit = normalized
-            .iter()
-            .zip(&weights)
-            .fold(bias, |sum, (x, w)| sum + x * w);
-        let p = (1.0 / (1.0 + (-logit).exp())).clamp(1e-7, 1.0 - 1e-7);
+    for (&i, prediction) in valid.iter().zip(validation_predictions) {
+        let p = f64::from(prediction).clamp(1e-7, 1.0 - 1e-7);
         let y = labels[i];
         positives += usize::from(y == 1.0);
         let predicted_positive = p >= 0.5;
@@ -191,11 +213,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             (true, false) => false_positive += 1,
             (false, true) => false_negative += 1,
         }
-        log_loss -= if y == 1.0 {
-            f64::from(p.ln())
-        } else {
-            f64::from((1.0 - p).ln())
-        };
+        log_loss -= if y == 1.0 { p.ln() } else { (1.0 - p).ln() };
     }
     let accuracy = correct as f64 / valid.len() as f64;
     let majority = positives.max(valid.len() - positives) as f64 / valid.len() as f64;

@@ -138,6 +138,7 @@ async function flushOutboxFromWorker(db, owner, onSynced) {
   let syncedActivity = false;
   for (const item of dueItems) {
     await renewSyncLease(db, owner);
+    if (item.encryptedBody) continue;
     if (!item.userId) {
       item.status = 'failed';
       item.lastError = 'This saved update has no account owner and was not sent.';
@@ -279,7 +280,7 @@ async function flushOutboxFromWorker(db, owner, onSynced) {
     remainingTransaction.objectStore(SYNC_QUEUE_STORE).getAll()
   );
   await remainingComplete;
-  if (remainingItems.some(item => item.status !== 'failed')) {
+  if (remainingItems.some(item => item.status !== 'failed' && !item.encryptedBody)) {
     throw new Error('Background sync deferred while queued changes await retry.');
   }
   return syncedActivity;

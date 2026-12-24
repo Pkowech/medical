@@ -78,19 +78,21 @@ export function OfflineVaultUnlock() {
         <p className="mt-2 text-sm text-muted-foreground">
           {configured
             ? 'Enter the passphrase you set for this device to read or save private cached data.'
-            : 'Set a passphrase for private data cached on this device. This passphrase is not stored.'}
+            : 'Set a passphrase with at least 12 characters to protect private data cached on this device. The passphrase is not stored.'}
         </p>
         <div className="mt-4 space-y-3">
           <Input
             type="password"
+            maxLength={128}
             autoComplete={configured ? 'current-password' : 'new-password'}
             value={passphrase}
             onChange={event => setPassphrase(event.target.value)}
-            placeholder={configured ? 'Offline passphrase' : 'At least 12 characters'}
+            placeholder="Offline passphrase"
           />
           {!configured && (
             <Input
               type="password"
+              maxLength={128}
               autoComplete="new-password"
               value={confirmPassphrase}
               onChange={event => setConfirmPassphrase(event.target.value)}

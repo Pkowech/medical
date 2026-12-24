@@ -64,10 +64,16 @@ export function OfflineSessionManager() {
       });
     };
     window.addEventListener('online', syncWhenOnline);
+    const unlockAndSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId: string; unlocked: boolean }>).detail;
+      if (detail.userId === userId && detail.unlocked && navigator.onLine) syncWhenOnline();
+    };
+    window.addEventListener('medtrack:offline-vault', unlockAndSync);
     if (navigator.onLine) syncWhenOnline();
     return () => {
       window.removeEventListener('learning:offline-sync-complete', refreshLearningData);
       window.removeEventListener('online', syncWhenOnline);
+      window.removeEventListener('medtrack:offline-vault', unlockAndSync);
     };
   }, [queryClient, status, userId]);
 

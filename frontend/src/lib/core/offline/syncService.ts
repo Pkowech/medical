@@ -1,6 +1,7 @@
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { getSession } from 'next-auth/react';
 import { initDB, SyncQueueItem } from './db';
+import { decryptOfflineValue, encryptOfflineValue, isOfflineVaultUnlocked } from './offlineVault';
 import {
   LAST_SYNC_META_KEY,
   canReachBackend,
@@ -93,6 +94,9 @@ class SyncService {
     if (authenticatedUserId && authenticatedUserId !== ownerId) {
       throw new Error('Offline work cannot be queued for a different signed-in account.');
     }
+    if (!isOfflineVaultUnlocked(ownerId)) {
+      throw new Error('Unlock offline storage before queuing private work.');
+    }
 
     const normalizedUrl = this.normalizeUrl(url);
     if (!isOfflineQueueableRequest(method, normalizedUrl)) {
@@ -104,14 +108,23 @@ class SyncService {
     const now = Date.now();
     const db = await this.getDb();
     const studySessionMatch = normalizedUrl.match(/\/study\/session\/([^/]+)\/end(?:\?|$)/);
+    const encryptedBody =
+      body === undefined ? undefined : await encryptOfflineValue(ownerId, body);
+    const safeHeaders = headers
+      ? Object.fromEntries(
+          Object.entries(headers).filter(([name]) =>
+            ['content-type', 'accept'].includes(name.toLowerCase()),
+          ),
+        )
+      : undefined;
     const item: SyncQueueItem = {
       id: id || studySessionMatch?.[1] || crypto.randomUUID(),
       type: type || (studySessionMatch ? 'study_session_end' : undefined),
       userId: ownerId,
       url: normalizedUrl,
       method,
-      headers,
-      body,
+      headers: safeHeaders,
+      encryptedBody,
       createdAt: now,
       timestamp: now,
       lastUpdated: lastUpdated || now,
@@ -119,19 +132,8 @@ class SyncService {
       status: 'pending',
     };
     await db.put(SYNC_STORE_NAME, item);
-    // Request a background sync
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      void navigator.serviceWorker.ready
-        .then(registration => {
-          const regWithSync = registration as ServiceWorkerRegistration & {
-            sync?: { register: (tag: string) => Promise<void> };
-          };
-          return regWithSync.sync?.register('sync-outbox');
-        })
-        .catch(error => console.error('Background sync registration failed', error));
-    }
 
-    // Auto-trigger sync when the browser reports online; syncOutbox probes reachability.
+    // Private queued bodies require an unlocked client-side key, so sync runs in-page.
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       this.syncOutbox().catch(err => console.error('Auto-sync failed:', err));
     }
@@ -300,6 +302,7 @@ class SyncService {
           // Leave other accounts' work untouched; never replay it with this user's token.
           continue;
         }
+        if (!isOfflineVaultUnlocked(item.userId)) continue;
 
         if (!isOfflineQueueableRequest(item.method, item.url)) {
           await db.put(SYNC_STORE_NAME, {
@@ -369,10 +372,14 @@ class SyncService {
           const timeout = setTimeout(() => controller.abort(), 30_000);
           let response: Response;
           try {
+            const requestBody =
+              item.encryptedBody !== undefined
+                ? await decryptOfflineValue(item.userId, item.encryptedBody)
+                : item.body;
             response = await fetch(item.url, {
               method: item.method,
               headers,
-              body: item.body === undefined ? undefined : JSON.stringify(item.body),
+              body: requestBody === undefined ? undefined : JSON.stringify(requestBody),
               credentials: 'include',
               cache: 'no-store',
               signal: controller.signal,

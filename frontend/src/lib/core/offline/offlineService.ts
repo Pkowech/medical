@@ -41,29 +41,60 @@ class OfflineService {
   }
 
   async saveLocalFileMetadata(metadata: LocalFileMetadata): Promise<void> {
+    const userId = this.getActiveOfflineUserId();
+    if (!userId) throw new Error('Sign in before saving local file metadata.');
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
+    const encryptedPayload = await encryptOfflineValue(userId, metadata);
     const tx = db.transaction('localFileMetadata', 'readwrite');
-    await tx.store.put(metadata);
+    await tx.store.put({
+      id: metadata.id,
+      ownerUserId: userId,
+      filename: '',
+      mimetype: '',
+      size: 0,
+      hash: metadata.hash,
+      encryptedPayload,
+    });
     await tx.done;
   }
 
   async getLocalFileMetadata(hash: string): Promise<LocalFileMetadata | undefined> {
+    const userId = this.getActiveOfflineUserId();
+    if (!userId) return undefined;
+    await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
-    const tx = db.transaction('localFileMetadata', 'readonly');
-    return tx.store.get(hash);
+    const metadata = await db.get('localFileMetadata', hash);
+    if (!metadata || metadata.ownerUserId !== userId) return undefined;
+    if (metadata.encryptedPayload) {
+      return decryptOfflineValue(userId, metadata.encryptedPayload);
+    }
+    return undefined;
   }
 
   async saveOfflineStudySession(session: OfflineStudySession): Promise<void> {
     await this.requireUnlockedOfflineCache(session.userId);
     const db = await this.initialize();
-    await db.put('offlineStudySessions', session);
+    await db.put('offlineStudySessions', {
+      ...session,
+      topicTitle: '',
+      elapsedSeconds: 0,
+      lastActivitySeconds: 0,
+      activities: [],
+      notes: '',
+      encryptedPayload: await encryptOfflineValue(session.userId, session),
+    });
   }
 
   async getOfflineStudySession(userId: string): Promise<OfflineStudySession | undefined> {
     await this.requireUnlockedOfflineCache(userId);
     const db = await this.initialize();
     const sessions = await db.getAllFromIndex('offlineStudySessions', 'by-user', userId);
-    return sessions.sort((left, right) => right.updatedAt - left.updatedAt)[0];
+    const latest = sessions.sort((left, right) => right.updatedAt - left.updatedAt)[0];
+    if (!latest) return undefined;
+    return latest.encryptedPayload
+      ? decryptOfflineValue(userId, latest.encryptedPayload)
+      : latest;
   }
 
   async removeOfflineStudySession(sessionId: string): Promise<void> {
@@ -98,7 +129,7 @@ class OfflineService {
     const bundleId = this.topicBundleId(input.userId, input.topicId);
     const existing = await db.get('offlineTopics', bundleId);
     const now = Date.now();
-    const newMaterials = await Promise.all(
+    const newMaterials: OfflineTopicMaterial[] = await Promise.all(
       input.materials.map(async material => {
         const encrypted = await encryptOfflineBytes(
           input.userId,
@@ -481,6 +512,7 @@ class OfflineService {
       'offlineStudySessions',
       'offlineFileAccess',
       'apiGetCache',
+      'localFileMetadata',
     ] as const;
     const tx = db.transaction([...userStores, 'syncQueue'], 'readwrite');
     for (const storeName of userStores) {

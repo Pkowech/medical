@@ -176,17 +176,18 @@
       <p id="connectivity" class="status" role="status" aria-live="polite">Checking connection…</p>
       <section id="offline-vault" class="panel" hidden aria-labelledby="offline-vault-title">
         <h2 id="offline-vault-title">Unlock offline storage</h2>
-        <p class="muted">Enter the passphrase configured for this account on this device.</p>
+        <p class="muted">Enter the passphrase configured for this account on this device. When setting up offline storage for the first time, use at least 12 characters.</p>
+        <p class="small muted">Your passphrase is not stored. Choose one that is difficult to guess and keep it somewhere safe.</p>
         <div class="row">
           <label>
             <span class="small">Offline passphrase</span>
-            <input id="offline-vault-passphrase" type="password" autocomplete="current-password" minlength="12" />
+            <input id="offline-vault-passphrase" type="password" maxlength="128" autocomplete="current-password" />
           </label>
           <button id="offline-vault-unlock" type="button">Unlock</button>
         </div>
         <label id="offline-vault-confirm-wrap" hidden>
           <span class="small">Confirm passphrase</span>
-          <input id="offline-vault-confirm" type="password" autocomplete="new-password" minlength="12" />
+          <input id="offline-vault-confirm" type="password" maxlength="128" autocomplete="new-password" />
         </label>
         <p id="offline-vault-error" class="status error" hidden role="alert"></p>
       </section>
@@ -289,8 +290,25 @@
         };
         async function openDatabase() {
           return new Promise((resolve, reject) => {
-            const request = indexedDB.open(DB_NAME);
+            const request = indexedDB.open(DB_NAME, 13);
             request.onupgradeneeded = event => {
+              const db = request.result;
+              if (!db.objectStoreNames.contains('apiGetCache')) {
+                const apiCache = db.createObjectStore('apiGetCache', { keyPath: 'key' });
+                apiCache.createIndex('by-user', 'userId');
+              }
+              if (!db.objectStoreNames.contains('offlineVault')) {
+                db.createObjectStore('offlineVault', { keyPath: 'userId' });
+              }
+              if (!db.objectStoreNames.contains('localFileMetadata')) {
+                const metadata = db.createObjectStore('localFileMetadata', { keyPath: 'id' });
+                metadata.createIndex('by-user', 'ownerUserId');
+              } else {
+                const metadata = request.transaction.objectStore('localFileMetadata');
+                if (!metadata.indexNames.contains('by-user')) {
+                  metadata.createIndex('by-user', 'ownerUserId');
+                }
+              }
               if (event.oldVersion === 0) request.transaction.abort();
             };
             request.onsuccess = () => resolve(request.result);
@@ -299,6 +317,42 @@
               else reject(request.error || new Error('Offline database could not be opened.'));
             };
           });
+        }
+
+        async function encryptValue(value) {
+          if (!vaultKey) throw new Error('Unlock offline storage before saving private data.');
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const plaintext = new TextEncoder().encode(JSON.stringify(value));
+          const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vaultKey, plaintext);
+          return { version: 1, iv, ciphertext };
+        }
+
+        async function decryptValue(encrypted) {
+          if (!vaultKey) throw new Error('Unlock offline storage to read private data.');
+          if (encrypted.version !== 1) throw new Error('Unsupported offline cache version.');
+          const plaintext = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: encrypted.iv },
+            vaultKey,
+            encrypted.ciphertext,
+          );
+          return JSON.parse(new TextDecoder().decode(plaintext));
+        }
+
+        async function decryptBytes(encrypted, ciphertext) {
+          if (!vaultKey) throw new Error('Unlock offline storage to read private files.');
+          if (encrypted.version !== 1) throw new Error('Unsupported offline file version.');
+          return crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: encrypted.iv },
+            vaultKey,
+            ciphertext,
+          );
+        }
+
+        async function encryptBytes(value) {
+          if (!vaultKey) throw new Error('Unlock offline storage before saving private files.');
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vaultKey, value);
+          return { version: 1, iv, ciphertext };
         }
 
         async function allForUser(storeName) {
@@ -392,7 +446,13 @@
 
         async function renderAttempts() {
           attemptsView.replaceChildren();
-          const attempts = await allForUser('offlinePracticeAttempts');
+          const savedAttempts = await allForUser('offlinePracticeAttempts');
+          const attempts = await Promise.all(savedAttempts.map(async attempt => ({
+            ...attempt,
+            responses: attempt.encryptedResponses
+              ? await decryptValue(attempt.encryptedResponses)
+              : attempt.responses,
+          })));
           if (!attempts.length) {
             attemptsView.hidden = true;
             return;
@@ -452,7 +512,9 @@
             row.className = 'row';
             const title = document.createElement('span');
             title.textContent = `${material.title} · ${formatSize(material.size)}`;
-            row.append(title, makeButton('Read PDF', () => openPdf(material)));
+            row.append(title, makeButton('Read PDF', () => {
+              void openPdf(material).catch(showError);
+            }));
             pdfList.append(row);
           }
           if (!pdfList.childElementCount) {
@@ -460,7 +522,7 @@
           }
         }
 
-        function openPdf(material) {
+        async function openPdf(material) {
           const reader = document.getElementById('pdf-reader');
           if (database && activeUserId && currentBundle) {
             const materialId = material.materialId;
@@ -499,7 +561,12 @@
             void transactionDone(transaction).catch(showError);
           }
           if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
-          pdfObjectUrl = URL.createObjectURL(material.content);
+          const content = material.encryption
+            ? new Blob([
+                await decryptBytes(material.encryption, await material.content.arrayBuffer()),
+              ], { type: 'application/pdf' })
+            : material.content;
+          pdfObjectUrl = URL.createObjectURL(content);
           const heading = document.createElement('h3');
           heading.textContent = material.title;
           const frame = document.createElement('iframe');
@@ -520,14 +587,25 @@
           const container = document.getElementById('quiz-content');
           container.replaceChildren();
           currentQuiz = await getRecord('offlineTopicQuizzes', scopedId(activeUserId, currentBundle.topicId));
+          if (currentQuiz?.encryptedQuestions) {
+            currentQuiz.questions = await decryptValue(currentQuiz.encryptedQuestions);
+          }
           if (!currentQuiz?.questions?.length) {
             container.append(makeCard('No practice quiz saved', 'No offline practice questions were available when this topic was downloaded.'));
             return;
           }
-          const drafts = (await allForUser('offlinePracticeAttempts'))
+          const savedDrafts = (await allForUser('offlinePracticeAttempts'))
             .filter(attempt => attempt.topicId === currentBundle.topicId && attempt.status === 'draft')
             .sort((left, right) => right.lastUpdated - left.lastUpdated);
-          const draft = drafts[0];
+          const savedDraft = savedDrafts[0];
+          const draft = savedDraft
+            ? {
+                ...savedDraft,
+                responses: savedDraft.encryptedResponses
+                  ? await decryptValue(savedDraft.encryptedResponses)
+                  : savedDraft.responses,
+              }
+            : undefined;
           currentAttemptId = draft?.id || crypto.randomUUID();
           currentAnswers = Object.fromEntries(
             (draft?.responses || []).map(response => [response.questionId, response.selectedAnswers]),
@@ -606,15 +684,18 @@
         async function saveDraft() {
           if (!database || !activeUserId || !currentBundle) return;
           const now = Date.now();
+          const responses = Object.entries(currentAnswers).map(([questionId, selectedAnswers]) => ({
+            questionId,
+            selectedAnswers,
+          }));
+          const encryptedResponses = await encryptValue(responses);
           const transaction = database.transaction('offlinePracticeAttempts', 'readwrite');
           transaction.objectStore('offlinePracticeAttempts').put({
             id: currentAttemptId,
             userId: activeUserId,
             topicId: currentBundle.topicId,
-            responses: Object.entries(currentAnswers).map(([questionId, selectedAnswers]) => ({
-              questionId,
-              selectedAnswers,
-            })),
+            responses: [],
+            encryptedResponses,
             status: 'draft',
             createdAt: now,
             lastUpdated: now,
@@ -625,6 +706,7 @@
         async function queueForSync(attempt) {
           if (!database || !activeUserId) throw new Error('Offline cache is not available.');
           const now = Date.now();
+          const encryptedResponses = await encryptValue(attempt.responses);
           const item = {
             id: attempt.id,
             type: 'offline_practice_submission',
@@ -632,7 +714,10 @@
             url: `/api/backend/quizzes/topic/${encodeURIComponent(attempt.topicId)}/offline-attempts`,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: { attemptId: attempt.id, responses: attempt.responses },
+            encryptedBody: await encryptValue({
+              attemptId: attempt.id,
+              responses: attempt.responses,
+            }),
             createdAt: attempt.createdAt || now,
             timestamp: now,
             lastUpdated: now,
@@ -643,26 +728,30 @@
             ['offlinePracticeAttempts', 'syncQueue'],
             'readwrite',
           );
-          transaction.objectStore('offlinePracticeAttempts').put({ ...attempt, status: 'pending', lastUpdated: now });
+          transaction.objectStore('offlinePracticeAttempts').put({
+            ...attempt,
+            responses: [],
+            encryptedResponses,
+            status: 'pending',
+            lastUpdated: now,
+          });
           transaction.objectStore('syncQueue').put(item);
           await transactionDone(transaction);
-          if ('serviceWorker' in navigator) {
-            void navigator.serviceWorker.ready.then(registration =>
-              registration.sync?.register('sync-outbox'),
-            ).catch(error => console.error('[OfflineFallback] Could not register background sync:', error));
-          }
           if (navigator.onLine) await syncAttempt(item);
           await renderAttempts();
         }
 
         async function syncAttempt(item) {
           try {
+            const requestBody = item.encryptedBody
+              ? await decryptValue(item.encryptedBody)
+              : item.body;
             const response = await fetch(normalizeUrl(item.url), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'same-origin',
               cache: 'no-store',
-              body: JSON.stringify(item.body),
+              body: JSON.stringify(requestBody),
             });
             if (response.ok) {
               const receipt = await response.json();
@@ -751,7 +840,7 @@
             await transactionDone(transaction);
             if (!entry) {
               const confirmation = document.getElementById('offline-vault-confirm').value;
-              if (passphrase.length < 12) throw new Error('Use a passphrase with at least 12 characters.');
+              if (passphrase.length < 12) throw new Error('Use an offline passphrase with at least 12 characters.');
               if (passphrase !== confirmation) throw new Error('The passphrases do not match.');
               const salt = crypto.getRandomValues(new Uint8Array(16));
               const verifierIv = crypto.getRandomValues(new Uint8Array(12));
@@ -774,8 +863,93 @@
                 vaultKey,
                 new TextEncoder().encode('medtrack-offline-vault:v1'),
               );
-              const writeTransaction = database.transaction('offlineVault', 'readwrite');
-              writeTransaction.objectStore('offlineVault').add({
+              const materials = await allForUser('offlineTopicMaterials');
+              const quizzes = await allForUser('offlineTopicQuizzes');
+              const attempts = await allForUser('offlinePracticeAttempts');
+              const sessions = await allForUser('offlineStudySessions');
+              const fileMetadata = await allForUser('localFileMetadata');
+              const allMetadata = await requestValue(
+                database.transaction('localFileMetadata', 'readonly')
+                  .objectStore('localFileMetadata').getAll(),
+              );
+              const queuedItems = (await requestValue(
+                database.transaction('syncQueue', 'readonly').objectStore('syncQueue').getAll(),
+              )).filter(item => item.userId === activeUserId);
+              const encryptedMaterials = await Promise.all(materials.filter(item => !item.encryption).map(async item => {
+                const encrypted = await encryptBytes(await item.content.arrayBuffer());
+                return {
+                  ...item,
+                  content: new Blob([encrypted.ciphertext], { type: 'application/octet-stream' }),
+                  encryption: { version: encrypted.version, iv: encrypted.iv },
+                };
+              }));
+              const encryptedQuizzes = await Promise.all(quizzes.filter(item => !item.encryptedQuestions).map(async item => ({
+                ...item,
+                questions: [],
+                encryptedQuestions: await encryptValue(item.questions),
+              })));
+              const encryptedAttempts = await Promise.all(attempts.filter(item => !item.encryptedResponses).map(async item => ({
+                ...item,
+                responses: [],
+                encryptedResponses: await encryptValue(item.responses),
+              })));
+              const encryptedSessions = await Promise.all(sessions.filter(item => !item.encryptedPayload).map(async item => ({
+                ...item,
+                topicTitle: '',
+                elapsedSeconds: 0,
+                lastActivitySeconds: 0,
+                activities: [],
+                notes: '',
+                encryptedPayload: await encryptValue(item),
+              })));
+              const encryptedFileMetadata = await Promise.all(fileMetadata.filter(item => !item.encryptedPayload).map(async item => ({
+                id: item.id,
+                ownerUserId: activeUserId,
+                filename: '',
+                mimetype: '',
+                size: 0,
+                hash: item.hash,
+                encryptedPayload: await encryptValue(item),
+              })));
+              const encryptedQueue = await Promise.all(queuedItems.filter(item =>
+                (item.body !== undefined || item.data !== undefined) && !item.encryptedBody,
+              ).map(async item => ({
+                ...item,
+                body: undefined,
+                data: undefined,
+                encryptedBody: await encryptValue(item.body ?? item.data),
+                headers: Object.fromEntries(Object.entries(item.headers || {}).filter(([name]) =>
+                  !['authorization', 'cookie'].includes(name.toLowerCase()),
+                )),
+              })));
+              const stores = [
+                'offlineVault',
+                'offlineTopicMaterials',
+                'offlineTopicQuizzes',
+                'offlinePracticeAttempts',
+                'offlineStudySessions',
+                'localFileMetadata',
+                'syncQueue',
+                'apiGetCache',
+                'queryCache',
+              ];
+              const writeTransaction = database.transaction(stores, 'readwrite');
+              const writeStore = name => writeTransaction.objectStore(name);
+              for (const value of encryptedMaterials) writeStore('offlineTopicMaterials').put(value);
+              for (const value of encryptedQuizzes) writeStore('offlineTopicQuizzes').put(value);
+              for (const value of encryptedAttempts) writeStore('offlinePracticeAttempts').put(value);
+              for (const value of encryptedSessions) writeStore('offlineStudySessions').put(value);
+              for (const value of encryptedFileMetadata) writeStore('localFileMetadata').put(value);
+              for (const value of allMetadata.filter(item => !item.ownerUserId)) {
+                writeStore('localFileMetadata').delete(value.id);
+              }
+              for (const value of encryptedQueue) writeStore('syncQueue').put(value);
+              for (const key of await requestValue(writeStore('apiGetCache').index('by-user').getAllKeys(activeUserId))) {
+                writeStore('apiGetCache').delete(key);
+              }
+              writeStore('queryCache').delete(`medtrack-query-cache:v1:${encodeURIComponent(activeUserId)}`);
+              writeStore('queryCache').delete(`medtrack-query-cache:v2:${encodeURIComponent(activeUserId)}`);
+              writeStore('offlineVault').add({
                 userId: activeUserId,
                 version: 1,
                 iterations: 310000,

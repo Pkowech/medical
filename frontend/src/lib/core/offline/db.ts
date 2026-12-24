@@ -28,6 +28,8 @@ export interface LocalFileMetadata {
   mimetype: string;
   size: number;
   hash: string;
+  ownerUserId?: string;
+  encryptedPayload?: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer };
 }
 
 export interface SyncQueueItem {
@@ -38,6 +40,7 @@ export interface SyncQueueItem {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   body?: unknown;
+  encryptedBody?: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer };
   timestamp: number;
   createdAt: number;
   lastUpdated?: number;
@@ -194,6 +197,7 @@ export interface OfflineStudySession {
   }>;
   notes: string;
   updatedAt: number;
+  encryptedPayload?: { version: number; iv: Uint8Array; ciphertext: ArrayBuffer };
 }
 
 interface MedicalEducationDB extends DBSchema {
@@ -210,6 +214,7 @@ interface MedicalEducationDB extends DBSchema {
   localFileMetadata: {
     key: string;
     value: LocalFileMetadata;
+    indexes: { 'by-user': string };
   };
   syncQueue: {
     key: string;
@@ -277,7 +282,7 @@ interface MedicalEducationDB extends DBSchema {
 }
 
 const DB_NAME = 'medical-education-db';
-const DB_VERSION = 12;
+const DB_VERSION = 13;
 let databasePromise: Promise<IDBPDatabase<MedicalEducationDB>> | undefined;
 
 export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
@@ -334,7 +339,13 @@ export function initDB(): Promise<IDBPDatabase<MedicalEducationDB>> {
       }
 
       if (!db.objectStoreNames.contains('localFileMetadata')) {
-        db.createObjectStore('localFileMetadata', { keyPath: 'id' });
+        const metadata = db.createObjectStore('localFileMetadata', { keyPath: 'id' });
+        metadata.createIndex('by-user', 'ownerUserId');
+      } else {
+        const metadata = transaction?.objectStore('localFileMetadata');
+        if (metadata && !metadata.indexNames.contains('by-user')) {
+          metadata.createIndex('by-user', 'ownerUserId');
+        }
       }
 
       if (!db.objectStoreNames.contains('offlineTopics')) {

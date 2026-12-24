@@ -51,6 +51,18 @@ const { QuizManagementService } =
 let updateCalls = 0;
 const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
+  unit: { findUnique: async () => ({ courseId: 'course-1' }) },
+  topic: { findUnique: async () => ({ unit: { courseId: 'course-1' } }) },
+  course: {
+    findUnique: async () => ({
+      createdById: 'instructor-1',
+      institutionId: null,
+      instructors: [],
+    }),
+  },
+  user: {
+    findUnique: async () => ({ institutionId: null, userRoles: [] }),
+  },
   quiz: {
     findUnique: async () => ({
       id: 'quiz-1',
@@ -93,6 +105,18 @@ const { QuizManagementService } =
 
 const service = Object.create(QuizManagementService.prototype);
 service.prisma = {
+  unit: { findUnique: async () => ({ courseId: 'course-1' }) },
+  topic: { findUnique: async () => ({ unit: { courseId: 'course-1' } }) },
+  course: {
+    findUnique: async () => ({
+      createdById: 'instructor-1',
+      institutionId: null,
+      instructors: [],
+    }),
+  },
+  user: {
+    findUnique: async () => ({ institutionId: null, userRoles: [] }),
+  },
   $transaction: async callback => callback({
     $queryRaw: async () => [],
     quiz: {
@@ -106,7 +130,14 @@ service.prisma = {
     },
     quizQuestion: {
       count: async () => 1,
-      findMany: async () => [{ question: { type: 'essay' } }],
+      findMany: async () => [{
+        questionVersionId: 'version-1',
+        questionVersion: {
+          id: 'version-1',
+          type: 'essay',
+          status: 'published',
+        },
+      }],
     },
   }),
 };

@@ -13,6 +13,9 @@ function makeService(attemptCount) {
   const calls = [];
   const service = Object.create(QuizManagementService.prototype);
   service.prisma = {
+    user: {
+      findUnique: async () => ({ userRoles: [] }),
+    },
     quiz: {
       findUnique: async () => ({ id: 'quiz-1', createdBy: 'instructor-1' }),
     },
