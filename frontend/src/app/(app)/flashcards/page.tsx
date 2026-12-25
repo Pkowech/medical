@@ -3,7 +3,7 @@
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { useSession } from 'next-auth/react';
+import { signIn, useSession } from 'next-auth/react';
 import { useSpacedRepetition } from '@/features/assessment/hooks/useSpacedRepetition';
 import {
   flashcardApi,
@@ -32,6 +32,7 @@ export default function FlashcardsPage() {
   const courseId = searchParams.get('courseId') ?? undefined;
   const unitId = searchParams.get('unitId') ?? undefined;
   const topicId = searchParams.get('topicId') ?? undefined;
+  const topicTitle = searchParams.get('topicTitle') ?? undefined;
   const filters = {
     courseId,
     unitId,
@@ -51,6 +52,7 @@ export default function FlashcardsPage() {
       return topicService.getTopicById(courseId, unitId, topicId);
     },
   });
+  const selectedTopicTitle = selectedTopic?.title || topicTitle;
   const {
     stats,
     isLoading,
@@ -130,7 +132,7 @@ export default function FlashcardsPage() {
     if (selectedDeck && unitId) {
       params.set('unitTitle', selectedDeck.unitTitle);
     }
-    if (selectedTopic?.title) params.set('topicTitle', selectedTopic.title);
+    if (selectedTopicTitle) params.set('topicTitle', selectedTopicTitle);
     const query = params.toString();
     router.push(`/flashcards/all${query ? `?${query}` : ''}`);
   };
@@ -150,9 +152,9 @@ export default function FlashcardsPage() {
           <h1 className="text-2xl font-bold text-foreground dark:text-foreground sm:text-3xl">Flashcard Decks</h1>
           <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
             {unitId && unitDecks[0]
-            ? `Scope: ${unitDecks[0].courseTitle} · ${unitDecks[0].unitTitle}${topicId ? ` · ${selectedTopic?.title || 'Selected topic'}` : ''}`
+            ? `Scope: ${unitDecks[0].courseTitle} · ${unitDecks[0].unitTitle}${topicId ? ` · ${selectedTopicTitle || 'Selected topic'}` : ''}`
               : courseId
-              ? `Scope: ${unitDecks[0]?.courseTitle || 'Selected course'}${topicId ? ` · ${selectedTopic?.title || 'Selected topic'}` : ''}`
+              ? `Scope: ${unitDecks[0]?.courseTitle || 'Selected course'}${unitId ? ` · ${unitDecks[0]?.unitTitle || searchParams.get('unitTitle') || 'Selected unit'}` : ''}${topicId ? ` · ${selectedTopicTitle || 'Selected topic'}` : ''}`
                 : 'Master medical concepts with spaced repetition.'}
           </p>
         </div>
@@ -201,7 +203,7 @@ export default function FlashcardsPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Long-interval cards</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Cards with 30+ days between reviews</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center">
@@ -212,12 +214,16 @@ export default function FlashcardsPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Average Ease</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Average time between reviews</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center">
               <Brain className="h-8 w-8 text-blue-500 mr-3" />
-              <div className="text-3xl font-bold">{stats?.avgEaseFactor?.toFixed(1) ?? '—'}</div>
+              <div className="text-3xl font-bold">
+                {typeof stats?.averageInterval === 'number'
+                  ? `${stats.averageInterval.toFixed(1)} days`
+                  : '—'}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -243,7 +249,7 @@ export default function FlashcardsPage() {
             </p>
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                <span>Long interval (30+ days)</span>
+                <span>30+ days between reviews</span>
                 <span>
                   {stats?.totalCards && stats.mastered !== null
                     ? `${Math.round((stats.mastered / stats.totalCards) * 100)}%`
@@ -263,8 +269,22 @@ export default function FlashcardsPage() {
           <CardFooter>
             <Button
               className="min-h-11 w-full"
-              disabled={!user || stats?.due === null || stats?.due === undefined || stats.due === 0}
-              onClick={reviewScopeQuery}
+              disabled={Boolean(
+                user &&
+                  (stats?.due === null ||
+                    stats?.due === undefined ||
+                    stats.due === 0),
+              )}
+              onClick={() => {
+                if (user) {
+                  reviewScopeQuery();
+                  return;
+                }
+                const query = searchParams.toString();
+                void signIn(undefined, {
+                  callbackUrl: `/flashcards${query ? `?${query}` : ''}`,
+                });
+              }}
             >
               {!user
                 ? 'Sign in to review'
@@ -298,7 +318,7 @@ export default function FlashcardsPage() {
               (topicId ? `&topicId=${encodeURIComponent(topicId)}` : '') +
               `&courseTitle=${encodeURIComponent(deck.courseTitle)}` +
               `&unitTitle=${encodeURIComponent(deck.unitTitle)}` +
-              (selectedTopic?.title ? `&topicTitle=${encodeURIComponent(selectedTopic.title)}` : '');
+              (selectedTopicTitle ? `&topicTitle=${encodeURIComponent(selectedTopicTitle)}` : '');
             const unitUrl =
               `/courses/${encodeURIComponent(deck.courseId)}` +
               `/units/${encodeURIComponent(deck.unitId)}` +

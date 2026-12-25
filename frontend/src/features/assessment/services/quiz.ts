@@ -145,7 +145,7 @@ class QuizService {
   async submitAnswer(
     attemptId: string,
     questionId: string,
-    selectedOption: string | string[]
+    selectedOption: string | string[] | null
   ): Promise<{ saved: true }> {
     const response = await apiService.post<{ saved: true }>(
       `${this.baseUrl}/attempts/${attemptId}/answers`,

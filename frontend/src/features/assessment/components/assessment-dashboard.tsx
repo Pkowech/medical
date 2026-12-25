@@ -297,7 +297,7 @@ export function AssessmentDashboard() {
             Where would you like to start?
           </h2>
           <p className="text-sm text-muted-foreground">
-            Prepare for an exam with past papers, diagnosis, and focused revision.
+            Find cross-course assessments here. Unit and topic quizzes are available in their learning content.
           </p>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -305,7 +305,7 @@ export function AssessmentDashboard() {
             <Link href="#available-assessments">
               <span className="inline-flex min-w-0 items-center gap-2 text-left">
                 <BookOpen aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <span>Revise with flashcards</span>
+                <span>Browse assessments</span>
               </span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>

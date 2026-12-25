@@ -211,6 +211,15 @@ service.prisma = {
   assert.deepEqual(attempt.answers, [
     { questionId: 'question-1', selectedOption: ['option-1', 'option-2'] },
   ]);
+  await service.saveQuizAttemptAnswer(
+    'student-1',
+    attempt.id,
+    'question-1',
+    [],
+  );
+  assert.deepEqual(attempt.answers, [
+    { questionId: 'question-1', selectedOption: null },
+  ]);
   await assert.rejects(
     service.saveQuizAttemptAnswer(
       'student-1',

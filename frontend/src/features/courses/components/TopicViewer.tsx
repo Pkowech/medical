@@ -571,6 +571,12 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
     router.push(`/courses/${courseId}/units/${unitId}`);
   };
 
+  const handleOpenTopicFlashcards = () => {
+    const params = new URLSearchParams({ courseId, unitId, topicId });
+    if (topic?.title) params.set('topicTitle', topic.title);
+    router.push(`/flashcards?${params.toString()}`);
+  };
+
   useEffect(() => {
     if (!topic) {
       setHeader(null);
@@ -849,9 +855,9 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
                 type="button"
                 variant="outline"
                 className="min-h-10"
-                onClick={() => router.push(`/flashcards/all?topicId=${encodeURIComponent(topicId)}`)}
+                onClick={handleOpenTopicFlashcards}
               >
-                <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />Review flashcards
+                <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />Topic flashcards
               </Button>
               <Button type="button" variant="ghost" className="min-h-10" onClick={() => router.push('/study-planner/schedule')}>
                 Plan a reading session

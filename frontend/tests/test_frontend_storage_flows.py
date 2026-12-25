@@ -336,6 +336,19 @@ def test_interactive_quiz_hides_per_question_save_notice_and_labels_final_submit
     assert "headers.set('x-idempotency-key', idempotencyKey)" in backend_proxy
 
 
+def test_quiz_answers_autosave_and_expiry_submits_only_persisted_answers():
+    quiz_panel = read_frontend("src/features/courses/components/QuizPanel.tsx")
+
+    assert "void queueAnswerSave(currentQuestion, nextOptions)" in quiz_panel
+    assert "await answerSaveQueueRef.current" in quiz_panel
+    assert "await finalizeRef.current?.({ ...persistedAnswersRef.current })" in quiz_panel
+    assert "Your latest selection was not saved before time expired." in quiz_panel
+    assert "Retry submission" in quiz_panel
+    assert "Saving answer…" in quiz_panel
+    assert "answeredCount} of {questions.length} answers saved" in quiz_panel
+    assert "? (answers[question.id]?.length ? answers[question.id] : null)" in quiz_panel
+
+
 def test_pwa_caches_only_static_assets_and_public_resources():
     config = read_frontend("next.config.js")
     strategies = config.split("const getPWACacheStrategies = () => [", 1)[1].split(

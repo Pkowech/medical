@@ -90,6 +90,7 @@ export const QuizPanel = ({
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSavingAnswer, setIsSavingAnswer] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [quizComplete, setQuizComplete] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -101,8 +102,16 @@ export const QuizPanel = ({
   >({});
   const [isQuestionFeedbackLoading, setIsQuestionFeedbackLoading] = useState(false);
   const [questionFeedbackError, setQuestionFeedbackError] = useState<string | null>(null);
+  const [expiredAnswerWarning, setExpiredAnswerWarning] = useState<string | null>(null);
   const finalizingRef = useRef(false);
+  const answerSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const answerSaveSequenceRef = useRef(new Map<string, number>());
+  const pendingAnswerSavesRef = useRef(0);
+  const persistedAnswersRef = useRef<Record<string, string[]>>({});
+  const expirySubmissionStartedRef = useRef(false);
+  const expirySubmissionInProgressRef = useRef(false);
   const finalizeRef = useRef<((answers?: Record<string, string[]>) => Promise<void>) | null>(null);
+  const submitExpiredRef = useRef<(() => Promise<void>) | null>(null);
   const [finalResult, setFinalResult] = useState<{
     score?: number;
     passed?: boolean;
@@ -163,6 +172,14 @@ export const QuizPanel = ({
     setPaperContext(null);
     setQuestionFeedback({});
     setQuestionFeedbackError(null);
+    setExpiredAnswerWarning(null);
+    answerSaveQueueRef.current = Promise.resolve();
+    answerSaveSequenceRef.current.clear();
+    pendingAnswerSavesRef.current = 0;
+    persistedAnswersRef.current = {};
+    expirySubmissionStartedRef.current = false;
+    expirySubmissionInProgressRef.current = false;
+    setIsSavingAnswer(false);
     try {
       let paperDetails: Awaited<ReturnType<typeof quizService.getExamPaper>> | null = null;
       if (scope === 'assessment' && examPaperId) {
@@ -254,6 +271,7 @@ export const QuizPanel = ({
           new Set(question.options.map(option => option.id)),
         ])
       );
+      const recoveredDraftAnswers: Record<string, string[]> = {};
       const storedDraft = window.localStorage.getItem(draftKey);
       let legacyTopicDraft: Record<string, unknown> | null = null;
       if (storedDraft) {
@@ -275,7 +293,7 @@ export const QuizPanel = ({
                 typeof optionId === 'string' && options.has(optionId)
             );
             if (scope !== 'topic' && validSelections.length) {
-              savedAnswers[questionId] = validSelections;
+              recoveredDraftAnswers[questionId] = validSelections;
             }
           }
         } catch (error) {
@@ -313,6 +331,48 @@ export const QuizPanel = ({
           savedAnswers[question.id] = validSelections;
         }
       }
+      if (!startedAttempt.completedAt) {
+        for (const question of questionsToShow) {
+          if (savedAnswers[question.id]?.length) continue;
+          const selected =
+            scope === 'topic'
+              ? legacyTopicDraft?.[question.id]
+              : recoveredDraftAnswers[question.id];
+          const options = availableOptions.get(question.id);
+          if (!options || !Array.isArray(selected)) continue;
+          const validSelections = selected.filter(
+            (optionId): optionId is string =>
+              typeof optionId === 'string' && options.has(optionId)
+          );
+          if (!validSelections.length) continue;
+          try {
+            await quizService.submitAnswer(
+              startedAttempt.attemptId,
+              question.id,
+              question.type === 'multiple_select'
+                ? validSelections
+                : validSelections[0]
+            );
+            savedAnswers[question.id] = validSelections;
+          } catch (error) {
+            setSubmissionError(
+              getQuizErrorMessage(
+                error,
+                'A saved answer could not be restored to the server.'
+              )
+            );
+            if (
+              startedAttempt.expiresAt &&
+              Date.now() >= new Date(startedAttempt.expiresAt).getTime()
+            ) {
+              setExpiredAnswerWarning(
+                'A local answer was not saved before time expired. Results use your last saved answers.'
+              );
+            }
+          }
+        }
+      }
+      persistedAnswersRef.current = savedAnswers;
       setSubmittedAnswers(savedAnswers);
       const firstUnansweredIndex = questionsToShow.findIndex(
         question => !savedAnswers[question.id]?.length
@@ -379,6 +439,111 @@ export const QuizPanel = ({
     void fetchQuestions();
   }, [fetchQuestions]);
 
+  const queueAnswerSave = (
+    question: Question,
+    answerOptions: string[]
+  ): Promise<void> => {
+    if (!attemptId) {
+      return Promise.reject(new Error('The quiz attempt has not started yet.'));
+    }
+    const sequence =
+      (answerSaveSequenceRef.current.get(question.id) ?? 0) + 1;
+    answerSaveSequenceRef.current.set(question.id, sequence);
+    const selectedOption =
+      question.type === 'multiple_select'
+        ? answerOptions
+        : answerOptions[0] ?? null;
+
+    pendingAnswerSavesRef.current += 1;
+    setIsSavingAnswer(true);
+    setSubmissionError(null);
+
+    const save = answerSaveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        await quizService.submitAnswer(attemptId, question.id, selectedOption);
+        if (answerSaveSequenceRef.current.get(question.id) !== sequence) {
+          return;
+        }
+
+        const persistedAnswers = { ...persistedAnswersRef.current };
+        if (answerOptions.length) {
+          persistedAnswers[question.id] = [...answerOptions];
+        } else {
+          delete persistedAnswers[question.id];
+        }
+        persistedAnswersRef.current = persistedAnswers;
+        setSubmittedAnswers(persistedAnswers);
+        if (questions[currentQuestionIndex]?.id === question.id) {
+          setIsSubmitted(answerOptions.length > 0);
+        }
+        if (answerOptions.length > 0) {
+          const selectedTexts = answerOptions
+            .map(optionId =>
+              question.options.find(option => option.id === optionId)?.text
+            )
+            .filter((text): text is string => Boolean(text));
+          try {
+            trackAction(
+              XAPI_VERBS.ATTEMPTED,
+              {
+                id: `${URLS.BASE}/quizzes/${lessonId || 'general'}/question/${question.id}`,
+                definition: {
+                  name: { 'en-US': question.text },
+                  type: 'http://adlnet.gov/expapi/activities/question',
+                },
+              },
+              { response: selectedTexts.join(', ') }
+            );
+          } catch (error) {
+            console.warn('The answer was saved, but its learning record could not be sent:', error);
+          }
+        }
+        try {
+          window.localStorage.setItem(
+            scope === 'topic'
+              ? `topic-quiz-draft:${userId}:${lessonId}`
+              : `quiz-attempt-draft:${attemptId}`,
+            JSON.stringify({
+              ...persistedAnswers,
+              [question.id]: answerOptions,
+            })
+          );
+        } catch (error) {
+          console.warn('The saved quiz answer could not be cached locally:', error);
+        }
+      });
+    answerSaveQueueRef.current = save.then(
+      () => undefined,
+      () => undefined
+    );
+
+    void save.catch(error => {
+      if (answerSaveSequenceRef.current.get(question.id) === sequence) {
+        setSubmissionError(
+          getQuizErrorMessage(error, 'Answer could not be saved. Try again.')
+        );
+      }
+    });
+    void save.then(
+      () => {
+        pendingAnswerSavesRef.current = Math.max(
+          0,
+          pendingAnswerSavesRef.current - 1
+        );
+        if (pendingAnswerSavesRef.current === 0) setIsSavingAnswer(false);
+      },
+      () => {
+        pendingAnswerSavesRef.current = Math.max(
+          0,
+          pendingAnswerSavesRef.current - 1
+        );
+        if (pendingAnswerSavesRef.current === 0) setIsSavingAnswer(false);
+      }
+    );
+    return save;
+  };
+
   const handleOptionSelect = (optionId: string) => {
     if (timeRemainingSeconds === 0) return;
     const currentQuestion = questions[currentQuestionIndex];
@@ -391,19 +556,20 @@ export const QuizPanel = ({
         : [optionId];
     setSelectedOptions(nextOptions);
     setIsSubmitted(false);
-    if (attemptId) {
-      try {
-        window.localStorage.setItem(
-          `quiz-attempt-draft:${attemptId}`,
-          JSON.stringify({
-            ...submittedAnswers,
-            [currentQuestion.id]: nextOptions,
-          })
-        );
-      } catch (error) {
-        console.warn('The local quiz draft could not be saved:', error);
-      }
+    try {
+      window.localStorage.setItem(
+        scope === 'topic'
+          ? `topic-quiz-draft:${userId}:${lessonId}`
+          : `quiz-attempt-draft:${attemptId}`,
+        JSON.stringify({
+          ...persistedAnswersRef.current,
+          [currentQuestion.id]: nextOptions,
+        })
+      );
+    } catch (error) {
+      console.warn('The local quiz draft could not be saved:', error);
     }
+    void queueAnswerSave(currentQuestion, nextOptions).catch(() => undefined);
   };
 
   const handleSubmit = async (): Promise<Record<string, string[]> | null> => {
@@ -415,49 +581,21 @@ export const QuizPanel = ({
     }
 
     const currentQuestion = questions[currentQuestionIndex];
-    const answer =
-      currentQuestion.type === 'multiple_select' ? selectedOptions : selectedOptions[0];
-    const selectedTexts = selectedOptions
-      .map(optionId => currentQuestion.options.find(option => option.id === optionId)?.text)
-      .filter((text): text is string => Boolean(text));
     setIsSubmitting(true);
     setSubmissionError(null);
 
     try {
-      if (!attemptId) {
-        throw new Error('The quiz attempt has not started yet.');
+      await answerSaveQueueRef.current;
+      const savedOptions =
+        persistedAnswersRef.current[currentQuestion.id] ?? [];
+      if (
+        savedOptions.length !== selectedOptions.length ||
+        savedOptions.some((optionId, index) => optionId !== selectedOptions[index])
+      ) {
+        await queueAnswerSave(currentQuestion, selectedOptions);
       }
-      await quizService.submitAnswer(attemptId, currentQuestion.id, answer);
       setIsSubmitted(true);
-      setSubmittedAnswers(previous => ({
-        ...previous,
-        [currentQuestion.id]: selectedOptions,
-      }));
-      const updatedAnswers = {
-        ...submittedAnswers,
-        [currentQuestion.id]: selectedOptions,
-      };
-      if (scope === 'topic') {
-        window.localStorage.setItem(
-          `topic-quiz-draft:${userId}:${lessonId}`,
-          JSON.stringify(updatedAnswers)
-        );
-      }
-
-      trackAction(
-        XAPI_VERBS.ATTEMPTED,
-        {
-          id: `${URLS.BASE}/quizzes/${lessonId || 'general'}/question/${currentQuestion.id}`,
-          definition: {
-            name: { 'en-US': currentQuestion.text },
-            type: 'http://adlnet.gov/expapi/activities/question',
-          },
-        },
-        {
-          response: selectedTexts.join(', '),
-        }
-      );
-      return updatedAnswers;
+      return { ...persistedAnswersRef.current };
     } catch (error) {
       setSubmissionError(getQuizErrorMessage(error, 'Answer could not be submitted.'));
       return null;
@@ -466,7 +604,7 @@ export const QuizPanel = ({
     }
   };
 
-  const finalizeQuiz = async (answers = submittedAnswers) => {
+  const finalizeQuiz = async (answers = persistedAnswersRef.current) => {
     if (finalizingRef.current || isSubmitting || quizComplete) return;
     finalizingRef.current = true;
     setIsSubmitting(true);
@@ -514,7 +652,7 @@ export const QuizPanel = ({
             questionId: question.id,
             selectedOption:
               question.type === 'multiple_select'
-                ? (answers[question.id] ?? [])
+                ? (answers[question.id]?.length ? answers[question.id] : null)
                 : (answers[question.id]?.[0] ?? null),
           }))
         );
@@ -629,6 +767,39 @@ export const QuizPanel = ({
   };
   finalizeRef.current = finalizeQuiz;
 
+  const submitExpiredQuiz = async () => {
+    if (
+      expirySubmissionInProgressRef.current ||
+      isSubmitting ||
+      quizComplete
+    ) {
+      return;
+    }
+    expirySubmissionInProgressRef.current = true;
+    try {
+      await answerSaveQueueRef.current;
+      const currentQuestion = questions[currentQuestionIndex];
+      const lastSavedOptions = currentQuestion
+        ? persistedAnswersRef.current[currentQuestion.id] ?? []
+        : [];
+      if (
+        currentQuestion &&
+        (selectedOptions.length !== lastSavedOptions.length ||
+          selectedOptions.some(
+            (optionId, index) => optionId !== lastSavedOptions[index]
+          ))
+      ) {
+        setExpiredAnswerWarning(
+          'Your latest selection was not saved before time expired. Results use your last saved answers.'
+        );
+      }
+      await finalizeRef.current?.({ ...persistedAnswersRef.current });
+    } finally {
+      expirySubmissionInProgressRef.current = false;
+    }
+  };
+  submitExpiredRef.current = submitExpiredQuiz;
+
   const handleNext = async () => {
     if (!questions.length || isSubmitting) {
       if (!questions.length) setSubmissionError('No quiz questions are available yet.');
@@ -672,6 +843,10 @@ export const QuizPanel = ({
     setSubmissionError(null);
   };
 
+  const answeredCount = questions.filter(
+    question => (submittedAnswers[question.id]?.length ?? 0) > 0
+  ).length;
+
   useEffect(() => {
     if (!expiresAt) {
       setTimeRemainingSeconds(null);
@@ -686,10 +861,18 @@ export const QuizPanel = ({
   }, [expiresAt]);
 
   useEffect(() => {
-    if (timeRemainingSeconds === 0 && !quizComplete && !isLoading && !isSubmitting) {
-      void finalizeRef.current?.();
+    if (
+      timeRemainingSeconds === 0 &&
+      !expirySubmissionStartedRef.current &&
+      !quizComplete &&
+      !isLoading &&
+      !isSubmitting &&
+      !isSavingAnswer
+    ) {
+      expirySubmissionStartedRef.current = true;
+      void submitExpiredRef.current?.();
     }
-  }, [timeRemainingSeconds, quizComplete, isLoading, isSubmitting]);
+  }, [timeRemainingSeconds, quizComplete, isLoading, isSubmitting, isSavingAnswer]);
 
   if (isLoading) {
     return (
@@ -798,6 +981,12 @@ export const QuizPanel = ({
         {showResults && scope === 'topic' && finalResult?.readinessPending && (
           <p role="status" className="mb-4 text-sm text-muted-foreground">
             Your quiz result is saved. The separate readiness estimate is still updating; your score remains authoritative.
+          </p>
+        )}
+
+        {expiredAnswerWarning && (
+          <p role="status" className="mb-4 text-sm text-amber-700 dark:text-amber-300">
+            {expiredAnswerWarning}
           </p>
         )}
 
@@ -982,6 +1171,18 @@ export const QuizPanel = ({
         )}
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{answeredCount} of {questions.length} answers saved</span>
+        {isSavingAnswer && (
+          <span role="status" aria-live="polite">Saving answer…</span>
+        )}
+        {timeRemainingSeconds === 0 && !submissionError && (
+          <span role="status" aria-live="polite">
+            Time expired. Submitting saved answers…
+          </span>
+        )}
+      </div>
+
       {paperContext && (
         <p className="mb-4 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
           {paperContext.title} · {paperContext.year}
@@ -1052,7 +1253,7 @@ export const QuizPanel = ({
             <button
               type="button"
               onClick={handlePrevious}
-              disabled={isSubmitting || timeRemainingSeconds === 0}
+              disabled={isSubmitting || isSavingAnswer || timeRemainingSeconds === 0}
               className="min-h-12 shrink-0 rounded-xl border border-border px-3 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-14 sm:px-6 sm:py-4 sm:text-base"
             >
               Previous
@@ -1060,11 +1261,29 @@ export const QuizPanel = ({
           )}
           <button
             type="button"
-            onClick={handleNext}
-            disabled={(!isSubmitted && !selectedOptions.length) || isSubmitting || timeRemainingSeconds === 0}
+            onClick={() => {
+              if (timeRemainingSeconds === 0) {
+                void submitExpiredRef.current?.();
+              } else {
+                void handleNext();
+              }
+            }}
+            disabled={
+              isSubmitting ||
+              isSavingAnswer ||
+              (timeRemainingSeconds === 0
+                ? !submissionError
+                : !isSubmitted && !selectedOptions.length)
+            }
             className="min-h-12 min-w-0 flex-1 rounded-xl bg-slate-900 py-3 font-bold text-white shadow-lg transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99] motion-reduce:transition-none dark:bg-blue-600 sm:min-h-14 sm:py-4"
           >
-            {isSubmitting
+            {timeRemainingSeconds === 0
+              ? submissionError
+                ? 'Retry submission'
+                : 'Submitting quiz…'
+              : isSavingAnswer
+                ? 'Saving answer…'
+                : isSubmitting
               ? isSubmitted || currentQuestionIndex === questions.length - 1
                 ? 'Submitting quiz...'
                 : 'Saving answer...'

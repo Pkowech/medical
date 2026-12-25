@@ -1167,7 +1167,7 @@ def test_legacy_progress_aggregation_applies_course_filter_to_flashcards():
         / "services"
         / "progressService.ts"
     ).read_text(encoding="utf-8")
-    assert "flashcardApi.getCardStats(userId, {" in source
+    assert "flashcardApi.getCardStats({" in source
     assert "courseId: filters.courseId" in source
 
 

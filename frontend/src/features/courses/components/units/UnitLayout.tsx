@@ -709,6 +709,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
   const unitResources = allResources.filter(resource =>
     resource.topicId == null && !topicMaterialIds.has(String(resource.id)),
   );
+  const unitCourseId = courseId || unitData.courseId;
+  const unitFlashcardsQuery = new URLSearchParams({
+    unitId: String(unitData.id),
+    ...(unitCourseId ? { courseId: String(unitCourseId) } : {}),
+    ...(unitData.courseName ? { courseTitle: unitData.courseName } : {}),
+    ...(unitData.title ? { unitTitle: unitData.title } : {}),
+  }).toString();
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
@@ -819,6 +826,18 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
                       </>
                     )}
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        asChild
+                        className="min-h-10"
+                      >
+                        <Link href={`/flashcards?${unitFlashcardsQuery}`}>
+                          <BookOpen aria-hidden="true" className="mr-2 h-4 w-4" />
+                          Unit flashcards
+                        </Link>
+                      </Button>
                       {unitResources.length > 0 && (
                         <details className="group relative">
                           <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

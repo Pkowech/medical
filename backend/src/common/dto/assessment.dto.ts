@@ -382,11 +382,14 @@ export class SaveQuizAttemptAnswerDto {
   questionId!: string;
 
   @ApiProperty({
+    required: false,
+    nullable: true,
     oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
   })
-  @IsNotEmpty()
+  @IsOptional()
   @IsString({ each: true })
-  selectedOption!: string | string[];
+  @IsNotEmpty({ each: true })
+  selectedOption!: string | string[] | null;
 }
 
 export class QuizAnswerDto {

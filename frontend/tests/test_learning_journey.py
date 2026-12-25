@@ -97,34 +97,47 @@ def test_real_quiz_questions_are_loaded_from_unit_or_topic_endpoint_without_answ
     quiz_service = read_frontend("src/features/assessment/services/quiz.ts")
     quiz_panel = read_frontend("src/features/courses/components/QuizPanel.tsx")
     backend_quiz = read_backend("src/modules/education/assessment/services/quiz.service.ts")
+    backend_attempt = read_backend(
+        "src/modules/education/assessment/services/quiz-attempt.service.ts"
+    )
+    backend_topic_quiz = read_backend(
+        "src/modules/education/assessment/services/topic-quiz.service.ts"
+    )
 
     question_loader = quiz_service.split("async getQuestionsForLesson", 1)[1].split(
         "async submitAnswer", 1
     )[0]
     assert "${this.baseUrl}/${scope}/${lessonId}" in question_loader
     assert "getDemoRapidReviewQuestions" not in question_loader
-    assert "result.correct" in quiz_panel
+    assert "startedAttempt.questions ??" in quiz_panel
+    assert "loadQuestionFeedback" in quiz_panel
     assert "option.isCorrect" not in quiz_panel
     assert "question_text: question.text" in read_frontend(
         "src/shared/hooks/useQuiz.ts"
     )
-    assert "option.id" in read_frontend("src/app/(app)/quiz/[unitId]/page.tsx")
-
-    for method_name in ("getQuestionsByUnit", "getQuestionsByTopic"):
-        query = backend_quiz.split(f"async {method_name}", 1)[1].split(
-            "@ApiOperation", 1
-        )[0]
-        assert "select: { id: true, text: true, order: true }" in query
-        assert "isCorrect" not in query
+    assert "<QuizPanel" in read_frontend(
+        "src/app/(app)/quiz/unit/[unitId]/page.tsx"
+    )
 
     unit_loader = backend_quiz.split("async getQuestionsByUnit", 1)[1].split(
         "@ApiOperation", 1
     )[0]
     assert "this.prisma.quiz.findFirst" in unit_loader
-    assert "where: { unitId, topicId: null, isPublished: true }" in unit_loader
-    assert "quiz.questions.map(({ question }) => question)" in unit_loader
-    assert "this.prisma.question.findMany" in unit_loader
-    assert "where: { unitId }" in unit_loader
+    assert "questionVersion: true" in unit_loader
+    assert "this.toPublicQuestionVersion(question, questionVersion)" in unit_loader
+    assert "versions: { some: { status: 'published' } }" in unit_loader
+    assert "select: { id: true, text: true, order: true }" in unit_loader
+    topic_loader = backend_topic_quiz.split("async getQuestionsByTopic", 1)[1].split(
+        "@ApiOperation", 1
+    )[0]
+    assert "questionVersion: { is: { status: 'published' } }" in topic_loader
+    assert "parseQuestionVersionOptions" in topic_loader
+
+    attempt_projection = backend_attempt.split("private toQuizAttemptStart", 1)[1].split(
+        "async saveQuizAttemptAnswer", 1
+    )[0]
+    assert "options: question.options.map(({ id, text, order }) => ({" in attempt_projection
+    assert "isCorrect" not in attempt_projection
 
 
 def test_quiz_panel_shows_messages_from_structured_api_errors():

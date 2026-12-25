@@ -44,6 +44,25 @@ def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     assert "params.set('unitTitle'" in decks
     assert "params.set('topicTitle'" in decks
     assert "topicId ? `&topicId=${encodeURIComponent(topicId)}`" in decks
+    assert "void signIn(undefined" in decks
+    assert "Average time between reviews" in decks
+
+
+def test_flashcards_launch_from_unit_and_topic_contexts():
+    decks = read_frontend("src/app/(app)/flashcards/page.tsx")
+    unit = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    topic = read_frontend("src/features/courses/components/TopicViewer.tsx")
+    assessment_dashboard = read_frontend(
+        "src/features/assessment/components/assessment-dashboard.tsx"
+    )
+    assert "Unit flashcards" in unit
+    assert "unitId: String(unitData.id)" in unit
+    assert "new URLSearchParams({ courseId, unitId, topicId })" in topic
+    assert "router.push(`/flashcards?${params.toString()}`)" in topic
+    assert "selectedTopic?.title || topicTitle" in decks
+    assert "Browse assessments" in assessment_dashboard
+    assert "Revise with flashcards" not in assessment_dashboard
+    assert "Unit and topic quizzes are available in their learning content." in assessment_dashboard
 
 
 def test_flashcard_shortcuts_ignore_controls_and_settings_are_collapsible():
@@ -51,13 +70,30 @@ def test_flashcard_shortcuts_ignore_controls_and_settings_are_collapsible():
         "src/features/learning-management/study/components/SpacedRepetitionReview.tsx"
     )
     api = read_frontend("src/features/assessment/services/flashcardApi.ts")
-    assert "event.target.closest(" in review
-    assert "input, textarea, select, button, summary" in review
+    assert "target?.closest(" in review
+    assert "input, textarea, select, summary, a" in review
+    assert "target?.closest('button') && !isRevealButton" in review
+    assert "data-flashcard-reveal" in review
+    assert 'aria-controls="flashcard-answer"' in review
+    assert "settingsLoaded" in review
+    assert "Retry loading settings" in review
     assert "event.defaultPrevented" in review
     assert "<details>" in review
+    assert "Again · 1" in review
+    assert "Hard · 2" in review
+    assert "Good · 3" in review
+    assert "Easy · 4" in review
+    assert "Due now" in review
+    assert 'aria-expanded={showAnswer}' in review
     assert "Promise<DueFlashcardPage>" in api
     assert "params.set('limit'" in api
     assert "useAuthStore" not in read_frontend("src/app/(app)/flashcards/page.tsx")
+
+
+def test_flashcard_study_page_has_sign_in_action_and_consistent_shortcut_help():
+    study = read_frontend("src/app/(app)/flashcards/[id]/page.tsx")
+    assert "void signIn(undefined" in study
+    assert "Space or Enter to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy" in study
 
 
 def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():

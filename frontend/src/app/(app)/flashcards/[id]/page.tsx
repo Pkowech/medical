@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { signIn } from 'next-auth/react';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
 import { SpacedRepetitionReview } from '@/features/learning-management/study/components/SpacedRepetitionReview';
 import { Button } from '@/shared/components/ui/button';
@@ -48,13 +49,20 @@ export default function FlashcardStudyPage() {
           />
         ) : (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">Please log in to review flashcards.</p>
+            <p className="mb-4 text-muted-foreground">Sign in to review your flashcards.</p>
+            <Button
+              type="button"
+              className="min-h-11"
+              onClick={() => void signIn(undefined, { callbackUrl: window.location.href })}
+            >
+              Sign in
+            </Button>
           </div>
         )}
       </div>
 
       <div className="mt-8 text-center text-sm text-muted-foreground">
-        <p>Keyboard: Space to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy.</p>
+        <p>Keyboard: Space or Enter to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy.</p>
       </div>
     </div>
   );

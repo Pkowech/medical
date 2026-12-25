@@ -516,7 +516,7 @@ export class QuizAttemptService {
     userId: string,
     attemptId: string,
     questionId: string,
-    selectedOption: string | string[],
+    selectedOption: string | string[] | null,
   ): Promise<{ saved: true }> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
@@ -555,11 +555,13 @@ export class QuizAttemptService {
           'The question is not part of this quiz attempt',
         );
       }
-      const selectedOptionIds = Array.isArray(selectedOption)
-        ? selectedOption
-        : [selectedOption];
+      const selectedOptionIds =
+        selectedOption === null
+          ? []
+          : Array.isArray(selectedOption)
+            ? selectedOption
+            : [selectedOption];
       if (
-        selectedOptionIds.length === 0 ||
         selectedOptionIds.some((id) => typeof id !== 'string' || !id) ||
         new Set(selectedOptionIds).size !== selectedOptionIds.length
       ) {
@@ -573,34 +575,42 @@ export class QuizAttemptService {
         ({ questionId: snapshotQuestionId }) =>
           snapshotQuestionId === questionId,
       )?.question.options;
-      const options = versionOptions
-        ? versionOptions.filter(({ id }) => selectedOptionIds.includes(id))
-        : Array.isArray(selectedOption)
-        ? await tx.option.findMany({
-            where: {
-              id: { in: selectedOptionIds },
-              questionId,
-            },
-            select: { id: true },
-          })
-        : await tx.option
-            .findFirst({
-              where: {
-                id: selectedOptionIds[0],
-                questionId,
-              },
-              select: { id: true },
-            })
-            .then((option) => (option ? [option] : []));
+      const options =
+        selectedOptionIds.length === 0
+          ? []
+          : versionOptions
+            ? versionOptions.filter(({ id }) =>
+                selectedOptionIds.includes(id),
+              )
+            : Array.isArray(selectedOption)
+              ? await tx.option.findMany({
+                  where: {
+                    id: { in: selectedOptionIds },
+                    questionId,
+                  },
+                  select: { id: true },
+                })
+              : await tx.option
+                  .findFirst({
+                    where: {
+                      id: selectedOptionIds[0],
+                      questionId,
+                    },
+                    select: { id: true },
+                  })
+                  .then((option) => (option ? [option] : []));
       if (options.length !== selectedOptionIds.length) {
         throw new BadRequestException(
           'A selected option is not part of this question',
         );
       }
 
-      answerToUpdate.selectedOption = Array.isArray(selectedOption)
-        ? selectedOption
-        : selectedOptionIds[0];
+      answerToUpdate.selectedOption =
+        selectedOptionIds.length === 0
+          ? null
+          : Array.isArray(selectedOption)
+            ? selectedOption
+            : selectedOptionIds[0];
       await tx.quizAttempt.update({
         where: { id: attemptId },
         data: { answers: answers as Prisma.InputJsonValue },
