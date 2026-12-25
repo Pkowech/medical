@@ -17,6 +17,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
+import { OfflineVaultUnlock } from '@/core/app/components/offline/OfflineVaultUnlock';
 import { offlineService } from '@/lib/core/offline/offlineService';
 import { syncService } from '@/lib/core/offline/syncService';
 import type { OfflinePracticeAttempt, OfflineTopicBundle } from '@/lib/core/offline/db';
@@ -121,6 +122,24 @@ export default function OfflineDownloadsPage() {
     return () => {
       active = false;
     };
+  }, [userId, refresh]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const onVaultChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId: string; unlocked: boolean }>).detail;
+      if (detail.userId !== userId || !detail.unlocked) return;
+      setIsLoading(true);
+      setError(undefined);
+      void refresh(userId)
+        .catch(loadError => {
+          console.error('[OfflineCache] Failed to load offline downloads after unlock:', loadError);
+          setError('Offline downloads could not be read from this device.');
+        })
+        .finally(() => setIsLoading(false));
+    };
+    window.addEventListener('medtrack:offline-vault', onVaultChange);
+    return () => window.removeEventListener('medtrack:offline-vault', onVaultChange);
   }, [userId, refresh]);
 
   useEffect(() => {
@@ -252,16 +271,19 @@ export default function OfflineDownloadsPage() {
             are rechecked when you reconnect.
           </p>
         </div>
-        {isOnline ? (
-          <Button asChild className="w-full sm:w-auto" variant="default">
-            <Link href="/knowledge-vault">Browse online library</Link>
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" className="w-full sm:w-auto" disabled>
-            <WifiOff className="mr-2 h-4 w-4" />
-            Offline
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <OfflineVaultUnlock />
+          {isOnline ? (
+            <Button asChild className="w-full sm:w-auto" variant="default">
+              <Link href="/knowledge-vault">Browse online library</Link>
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" className="w-full sm:w-auto" disabled>
+              <WifiOff className="mr-2 h-4 w-4" />
+              Offline
+            </Button>
+          )}
+        </div>
       </header>
 
       <div
