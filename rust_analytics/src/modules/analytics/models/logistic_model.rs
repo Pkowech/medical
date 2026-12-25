@@ -31,7 +31,7 @@ type CachedModel<T> = (SystemTime, u64, String, T);
 static MODEL_CACHE: Lazy<Mutex<LruCache<PathBuf, CachedModel<SavedLogisticModel>>>> =
     Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(256).unwrap())));
 
-/// Train logistic regression with Burn's CPU tensor backend.
+/// Train logistic regression with Burn's CPU tensor backend and autodiff.
 ///
 /// Inputs have shape `(samples, features)` and labels are binary values.
 pub fn train_linear_model(
@@ -59,37 +59,54 @@ pub fn train_linear_model(
     let n_features = inputs[0].len();
     use burn::tensor::{Device, Tensor, TensorData};
 
-    let device = Device::flex();
+    let device = Device::flex().autodiff();
     let feature_values = inputs.into_iter().flatten().collect::<Vec<_>>();
     let features = Tensor::<2>::from_data(
         TensorData::new(feature_values, [n_samples, n_features]),
         &device,
     );
     let labels = Tensor::<2>::from_data(TensorData::new(labels, [n_samples, 1]), &device);
-    let mut weights = Tensor::<2>::zeros([n_features, 1], &device);
-    let mut bias = Tensor::<2>::zeros([1, 1], &device);
+    let ones = Tensor::<2>::ones([n_samples, 1], &device);
+    let mut weights = Tensor::<2>::zeros([n_features, 1], &device).require_grad();
+    let mut bias = Tensor::<2>::zeros([1, 1], &device).require_grad();
 
     for _ in 0..epochs {
         let probabilities = burn::tensor::activation::sigmoid(
             features.clone().matmul(weights.clone()) + bias.clone(),
         );
-        let errors = probabilities - labels.clone();
-        let scale = lr / n_samples as f32;
-        weights = weights
-            - features
-                .clone()
-                .transpose()
-                .matmul(errors.clone())
-                .mul_scalar(scale);
-        bias = bias - errors.sum_dim(0).mul_scalar(scale);
+        let loss = (labels.clone() * probabilities.clone().log()
+            + (ones.clone() - labels.clone()) * (ones.clone() - probabilities).log())
+        .mean()
+        .neg();
+        let gradients = loss.backward();
+        let weight_gradient = weights
+            .grad(&gradients)?
+            .into_data()
+            .try_to_vec::<f32>()
+            .ok()?;
+        let bias_gradient = bias
+            .grad(&gradients)?
+            .into_data()
+            .try_to_vec::<f32>()
+            .ok()?;
+        let mut weight_values = weights.into_data().try_to_vec::<f32>().ok()?;
+        let mut bias_values = bias.into_data().try_to_vec::<f32>().ok()?;
+        for (weight, gradient) in weight_values.iter_mut().zip(weight_gradient) {
+            *weight -= lr * gradient;
+        }
+        bias_values[0] -= lr * bias_gradient[0];
+        if weight_values.iter().any(|weight| !weight.is_finite()) || !bias_values[0].is_finite() {
+            return None;
+        }
+        weights = Tensor::<2>::from_data(TensorData::new(weight_values, [n_features, 1]), &device)
+            .require_grad();
+        bias = Tensor::<2>::from_data(TensorData::new(bias_values, [1, 1]), &device).require_grad();
     }
 
-    let weight_values = weights.into_data().try_to_vec::<f32>().ok()?;
-    let bias_value = bias.into_data().try_to_vec::<f32>().ok()?[0];
-    if weight_values.iter().any(|weight| !weight.is_finite()) || !bias_value.is_finite() {
-        return None;
-    }
-    Some((weight_values, bias_value))
+    Some((
+        weights.into_data().try_to_vec::<f32>().ok()?,
+        bias.into_data().try_to_vec::<f32>().ok()?[0],
+    ))
 }
 
 /// Save a versioned logistic-regression artifact as JSON.

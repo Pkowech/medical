@@ -23,8 +23,6 @@ export function useSpacedRepetition(
   const sessionRef = useRef<{
     id: string;
     scope: string;
-    shownCardIds: Set<string>;
-    cardsReviewed: number;
     completed: boolean;
   } | null>(null);
   const sessionStarting = useRef<Promise<string> | null>(null);
@@ -43,13 +41,11 @@ export function useSpacedRepetition(
     }
     if (sessionStarting.current) return sessionStarting.current;
     const starting = flashcardApi
-      .startReviewSession(userId, { courseId, unitId, topicId })
+      .startReviewSession({ courseId, unitId, topicId })
       .then(({ id }) => {
         sessionRef.current = {
           id,
           scope: scopeKey,
-          shownCardIds: new Set(),
-          cardsReviewed: 0,
           completed: false,
         };
         setSessionCompleted(false);
@@ -66,10 +62,7 @@ export function useSpacedRepetition(
     const session = sessionRef.current;
     if (!session || session.completed) return true;
     try {
-      await flashcardApi.completeReviewSession(session.id, {
-        cardsShown: session.shownCardIds.size,
-        cardsReviewed: session.cardsReviewed,
-      });
+      await flashcardApi.completeReviewSession(session.id);
       session.completed = true;
       setSessionCompleted(true);
       return true;
@@ -86,10 +79,7 @@ export function useSpacedRepetition(
   useEffect(() => {
     const session = sessionRef.current;
     if (session && session.scope !== scopeKey && !session.completed) {
-      void flashcardApi.completeReviewSession(session.id, {
-        cardsShown: session.shownCardIds.size,
-        cardsReviewed: session.cardsReviewed,
-      }).catch((err: unknown) => {
+      void flashcardApi.completeReviewSession(session.id).catch((err: unknown) => {
         setError(
           err instanceof Error
             ? err
@@ -117,12 +107,17 @@ export function useSpacedRepetition(
     setError(null);
     try {
       await ensureReviewSession();
-      const [cards, cardStats] = await Promise.all([
-        flashcardApi.getDueCards(userId, { courseId, unitId, topicId }),
-        flashcardApi.getCardStats(userId, { courseId, unitId, topicId }),
+      const [page, cardStats] = await Promise.all([
+        flashcardApi.getDueCards({
+          courseId,
+          unitId,
+          topicId,
+          limit: 50,
+        }),
+        flashcardApi.getCardStats({ courseId, unitId, topicId }),
       ]);
-      setDueCards(cards);
-      setCurrentCard(cards[0] ?? null);
+      setDueCards(page.items);
+      setCurrentCard(page.items[0] ?? null);
       setStats(cardStats);
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Failed to load review cards'));
@@ -134,12 +129,6 @@ export function useSpacedRepetition(
   useEffect(() => {
     void loadDueCards();
   }, [loadDueCards]);
-
-  useEffect(() => {
-    if (currentCard && sessionRef.current?.scope === scopeKey) {
-      sessionRef.current.shownCardIds.add(currentCard.id);
-    }
-  }, [currentCard, scopeKey]);
 
   useEffect(() => {
     if (!isLoading && !error && userId && !currentCard) {
@@ -169,9 +158,6 @@ export function useSpacedRepetition(
         quality,
         pendingReview.current.idempotencyKey,
       );
-      if (sessionRef.current?.scope === scopeKey) {
-        sessionRef.current.cardsReviewed += 1;
-      }
       await loadDueCards();
       pendingReview.current = null;
       return true;
@@ -192,7 +178,7 @@ export function useSpacedRepetition(
 
     setError(null);
     try {
-      await flashcardApi.createFlashcard(userId, { questionId });
+      await flashcardApi.createFlashcard({ questionId });
       await loadDueCards();
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Failed to create review card'));

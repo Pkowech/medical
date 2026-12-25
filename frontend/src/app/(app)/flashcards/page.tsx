@@ -3,9 +3,12 @@
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { useAuthStore } from '@/features/auth/store/useAuthStore';
+import { useSession } from 'next-auth/react';
 import { useSpacedRepetition } from '@/features/assessment/hooks/useSpacedRepetition';
-import { flashcardApi } from '@/features/assessment/services/flashcardApi';
+import {
+  flashcardApi,
+  type FlashcardDeckStats,
+} from '@/features/assessment/services/flashcardApi';
 import { courseService } from '@/features/courses/services/courseService';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
@@ -24,7 +27,8 @@ interface UnitDeck {
 export default function FlashcardsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useAuthStore();
+  const { data: session } = useSession();
+  const user = session?.user;
   const courseId = searchParams.get('courseId') ?? undefined;
   const unitId = searchParams.get('unitId') ?? undefined;
   const topicId = searchParams.get('topicId') ?? undefined;
@@ -88,16 +92,32 @@ export default function FlashcardsPage() {
         });
       }
 
-      const decks = await Promise.all(
-        Array.from(enrolledUnits.values()).map(async unit => ({
-          ...unit,
-          stats: await flashcardApi.getCardStats(user.id, {
-            courseId: unit.courseId,
-            unitId: unit.unitId,
+      const enrolledDecks = Array.from(enrolledUnits.values());
+      const statsBatches: FlashcardDeckStats[][] = [];
+      for (let offset = 0; offset < enrolledDecks.length; offset += 100) {
+        statsBatches.push(
+          await flashcardApi.getDeckStats(
+            enrolledDecks
+              .slice(offset, offset + 100)
+              .map(({ courseId, unitId }) => ({ courseId, unitId })),
             topicId,
-          }),
-        })),
+          ),
+        );
+      }
+      const statsByScope = new Map(
+        statsBatches
+          .flat()
+          .map(deck => [`${deck.courseId}:${deck.unitId}`, deck.stats]),
       );
+      const decks = enrolledDecks.map(unit => {
+        const stats = statsByScope.get(`${unit.courseId}:${unit.unitId}`);
+        if (!stats) {
+          throw new Error(
+            `Flashcard statistics were not returned for unit ${unit.unitId}.`,
+          );
+        }
+        return { ...unit, stats };
+      });
       return topicId ? decks.filter(deck => deck.stats.totalCards > 0) : decks;
     },
   });

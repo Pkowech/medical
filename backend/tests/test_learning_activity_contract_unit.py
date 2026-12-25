@@ -185,9 +185,12 @@ const { FlashcardSchedulingService } =
   require('./src/modules/education/assessment/services/flashcard-scheduling.service.ts');
 const service = Object.create(FlashcardSchedulingService.prototype);
 let capturedWhere;
+let capturedQuery;
 service.prisma = {
   userFlashcardProgress: {
-    findMany: async ({ where }) => {
+    findMany: async query => {
+      capturedQuery = query;
+      const { where } = query;
       capturedWhere = where;
       return [];
     },
@@ -200,6 +203,11 @@ service.prisma = {
     unitId: 'unit-1',
     topicId: 'topic-1',
   });
+  assert.equal(capturedQuery.take, 51);
+  assert.deepEqual(capturedQuery.orderBy, [
+    { nextReview: 'asc' },
+    { id: 'asc' },
+  ]);
   const scope = capturedWhere.flashcard.question.is.AND;
   assert.deepEqual(scope[0], { topicIds: { has: 'topic-1' } });
   assert.deepEqual(scope[1].OR, [
@@ -219,6 +227,239 @@ service.prisma = {
       },
     },
   ]);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_due_flashcard_pages_use_a_stable_cursor_and_bound_results():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { FlashcardSchedulingService } =
+  require('./src/modules/education/assessment/services/flashcard-scheduling.service.ts');
+const service = Object.create(FlashcardSchedulingService.prototype);
+const rows = Array.from({ length: 3 }, (_, index) => ({
+  id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+  nextReview: new Date(`2026-01-0${index + 1}T00:00:00.000Z`),
+  flashcard: { id: `card-${index + 1}` },
+}));
+const queries = [];
+service.prisma = {
+  userFlashcardProgress: {
+    findMany: async query => {
+      queries.push(query);
+      const after = query.where.OR?.[1];
+      const eligible = after
+        ? rows.filter(row =>
+            row.nextReview > after.nextReview ||
+            (row.nextReview.getTime() === after.nextReview.getTime() &&
+              row.id > after.id),
+          )
+        : rows;
+      return eligible.slice(0, query.take);
+    },
+  },
+};
+
+(async () => {
+  const firstPage = await service.getDueCards('learner-1', { limit: 2 });
+  assert.equal(firstPage.items.length, 2);
+  assert.ok(firstPage.nextCursor);
+  assert.equal(queries[0].take, 3);
+  assert.deepEqual(queries[0].orderBy, [
+    { nextReview: 'asc' },
+    { id: 'asc' },
+  ]);
+  const nextPage = await service.getDueCards('learner-1', {
+    limit: 2,
+    cursor: firstPage.nextCursor,
+  });
+  assert.equal(nextPage.items.length, 1);
+  assert.equal(nextPage.nextCursor, null);
+  assert.equal(queries[1].where.OR[0].nextReview.gt.toISOString(),
+    rows[1].nextReview.toISOString());
+  assert.equal(queries[1].where.OR[1].id.gt, rows[1].id);
+  await assert.rejects(
+    service.getDueCards('learner-1', { limit: 101 }),
+    /page size must be between/i,
+  );
+  await assert.rejects(
+    service.getDueCards('learner-1', { cursor: 'invalid' }),
+    /cursor is invalid/i,
+  );
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_flashcard_sync_retries_reuse_standalone_cards_and_progress():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { FlashcardSyncService } =
+  require('./src/modules/education/assessment/services/flashcard-sync.service.ts');
+const service = Object.create(FlashcardSyncService.prototype);
+const flashcards = new Map();
+const progress = new Map();
+let transactions = 0;
+let invalidations = 0;
+const tx = {
+  flashcard: {
+    findUnique: async ({ where }) => flashcards.get(where.contentHash) ?? null,
+    findFirst: async () => null,
+    upsert: async ({ where, create }) => {
+      let card = flashcards.get(where.contentHash);
+      if (!card) {
+        card = { id: `flashcard-${flashcards.size + 1}`, ...create };
+        flashcards.set(where.contentHash, card);
+      }
+      return card;
+    },
+  },
+  userFlashcardProgress: {
+    findUnique: async ({ where }) =>
+      progress.get(`${where.userId_flashcardId.userId}:${where.userId_flashcardId.flashcardId}`) ?? null,
+    update: async ({ where, data }) => {
+      const state = Array.from(progress.values()).find(
+        item => item.id === where.id,
+      );
+      Object.assign(state, data);
+      return state;
+    },
+    upsert: async ({ where, create }) => {
+      const key = `${where.userId_flashcardId.userId}:${where.userId_flashcardId.flashcardId}`;
+      let state = progress.get(key);
+      if (!state) {
+        state = { id: `progress-${progress.size + 1}`, ...create };
+        progress.set(key, state);
+      }
+      return state;
+    },
+  },
+};
+service.prisma = {
+  $transaction: async callback => {
+    transactions++;
+    return callback(tx);
+  },
+};
+service.redisService = { del: async () => { invalidations++; } };
+
+(async () => {
+  const input = {
+    front: '  Clinical finding  ',
+    back: 'Diagnosis',
+    tags: ['cardiology', 'clinical'],
+  };
+  const first = await service.syncCards('learner-1', [input, input]);
+  const retry = await service.syncCards('learner-1', [{
+    ...input,
+    tags: [...input.tags].reverse(),
+  }]);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].id, retry[0].id);
+  assert.equal(flashcards.size, 1);
+  assert.equal(progress.size, 1);
+  assert.equal(Array.from(progress.values())[0].interval, 0);
+  assert.equal(Array.from(progress.values())[0].correctStreak, 0);
+  assert.equal(transactions, 2);
+  assert.equal(invalidations, 2);
+  await assert.rejects(
+    service.syncCards('learner-1', [{ front: 'Only a front' }]),
+    /requires a question ID or non-empty front and back/i,
+  );
+  assert.equal(transactions, 2);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_flashcard_sync_dto_rejects_oversized_and_client_scheduling_fields():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { plainToInstance } = require('class-transformer');
+const { validate } = require('class-validator');
+const { SyncFlashcardsDto } =
+  require('./src/common/dto/flashcard.dto.ts');
+
+(async () => {
+  const oversized = plainToInstance(SyncFlashcardsDto, {
+    cards: Array.from({ length: 101 }, () => ({
+      front: 'Question',
+      back: 'Answer',
+    })),
+  });
+  const oversizedErrors = await validate(oversized);
+  assert.ok(
+    oversizedErrors.some(error =>
+      Object.keys(error.constraints ?? {}).includes('arrayMaxSize'),
+    ),
+  );
+
+  const clientScheduling = plainToInstance(SyncFlashcardsDto, {
+    cards: [{
+      front: 'Question',
+      back: 'Answer',
+      easeFactor: 0.5,
+      interval: -1,
+    }],
+  });
+  const errors = await validate(clientScheduling, {
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  const fields = errors
+    .flatMap(error => error.children ?? [])
+    .flatMap(error => error.children ?? [])
+    .map(error => error.property);
+  assert.ok(fields.includes('easeFactor'));
+  assert.ok(fields.includes('interval'));
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_flashcard_session_counters_are_not_accepted_from_the_client():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { FlashcardsService } =
+  require('./src/modules/education/assessment/services/flashcards.service.ts');
+const service = Object.create(FlashcardsService.prototype);
+let updateData;
+service.prisma = {
+  flashcardReviewSession: {
+    findFirst: async () => ({ id: 'session-1', status: 'active' }),
+    updateMany: async ({ data }) => {
+      updateData = data;
+      return { count: 1 };
+    },
+  },
+};
+
+(async () => {
+  const result = await service.completeReviewSession(
+    'learner-1',
+    'session-1',
+    { cardsShown: 500000, cardsReviewed: 500000 },
+  );
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(Object.keys(updateData).sort(), ['completedAt', 'status']);
+  assert.equal(updateData.status, 'completed');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

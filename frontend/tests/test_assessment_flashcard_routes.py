@@ -37,10 +37,27 @@ def test_assessment_history_keeps_topic_and_path_context_for_returns_and_retakes
 def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     decks = read_frontend("src/app/(app)/flashcards/page.tsx")
     assert "key={`${deck.courseId}:${deck.unitId}`}" in decks
+    assert "flashcardApi.getDeckStats(" in decks
+    assert "offset < enrolledDecks.length; offset += 100" in decks
+    assert ".slice(offset, offset + 100)" in decks
     assert "params.set('courseTitle'" in decks
     assert "params.set('unitTitle'" in decks
     assert "params.set('topicTitle'" in decks
     assert "topicId ? `&topicId=${encodeURIComponent(topicId)}`" in decks
+
+
+def test_flashcard_shortcuts_ignore_controls_and_settings_are_collapsible():
+    review = read_frontend(
+        "src/features/learning-management/study/components/SpacedRepetitionReview.tsx"
+    )
+    api = read_frontend("src/features/assessment/services/flashcardApi.ts")
+    assert "event.target.closest(" in review
+    assert "input, textarea, select, button, summary" in review
+    assert "event.defaultPrevented" in review
+    assert "<details>" in review
+    assert "Promise<DueFlashcardPage>" in api
+    assert "params.set('limit'" in api
+    assert "useAuthStore" not in read_frontend("src/app/(app)/flashcards/page.tsx")
 
 
 def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():

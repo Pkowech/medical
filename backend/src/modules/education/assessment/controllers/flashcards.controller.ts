@@ -21,8 +21,23 @@ import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '#common/decorators/current-user.decorator';
 import { Role } from '#modules/auth/constants/role.constants';
 import { getUserPrimaryRole } from '#common/utils/role.util';
-import { CreateFlashcardDto } from '#common/dto';
+import { CreateFlashcardDto, SyncFlashcardsDto } from '#common/dto';
 import { FlashcardSchedulingSettingsDto } from '../dto/flashcard-scheduling-settings.dto';
+import { ApiOperation, ApiResponse, type SchemaObject } from '@nestjs/swagger';
+import {
+  FlashcardDeckStatsQueryDto,
+  FlashcardDueQueryDto,
+  StartFlashcardReviewSessionDto,
+} from '../dto/flashcard-query.dto';
+
+const DUE_FLASHCARD_PAGE_SCHEMA: SchemaObject = {
+  type: 'object',
+  required: ['items', 'nextCursor'],
+  properties: {
+    items: { type: 'array', items: { type: 'object' } },
+    nextCursor: { type: 'string', nullable: true },
+  },
+};
 
 @Controller('flashcards')
 @UseGuards(JwtAuthGuard)
@@ -34,6 +49,7 @@ export class FlashcardsController {
   ) {}
 
   @Post('create')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   async createFlashcard(
     @Body() dto: CreateFlashcardDto,
     @CurrentUser() currentUser: User,
@@ -42,8 +58,9 @@ export class FlashcardsController {
   }
 
   @Post('sessions')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
   async startReviewSession(
-    @Body() body: { mode?: string; courseId?: string; unitId?: string; topicId?: string },
+    @Body() body: StartFlashcardReviewSessionDto,
     @CurrentUser() currentUser: User,
   ) {
     return this.flashcardsService.startReviewSession(currentUser.id, body);
@@ -69,40 +86,44 @@ export class FlashcardsController {
   @Post('sessions/:sessionId/complete')
   async completeReviewSession(
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
-    @Body() body: { cardsShown?: number; cardsReviewed?: number },
     @CurrentUser() currentUser: User,
   ) {
-    return this.flashcardsService.completeReviewSession(currentUser.id, sessionId, body);
+    return this.flashcardsService.completeReviewSession(
+      currentUser.id,
+      sessionId,
+    );
   }
 
   @Get('due/me')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  @ApiOperation({ summary: 'Get a page of due flashcards for the current user' })
+  @ApiResponse({
+    status: 200,
+    description: 'Cursor-paginated due flashcard page',
+    schema: DUE_FLASHCARD_PAGE_SCHEMA,
+  })
   async getMyDueCards(
-    @Query('courseId') courseId: string | undefined,
-    @Query('unitId') unitId: string | undefined,
-    @Query('topicId') topicId: string | undefined,
+    @Query() query: FlashcardDueQueryDto,
     @CurrentUser() currentUser: User,
   ) {
-    return this.schedulingService.getDueCards(currentUser.id, {
-      courseId,
-      unitId,
-      topicId,
-    });
+    return this.schedulingService.getDueCards(currentUser.id, query);
   }
 
   @Get('due/:userId')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  @ApiOperation({ summary: 'Get a page of due flashcards for a user' })
+  @ApiResponse({
+    status: 200,
+    description: 'Cursor-paginated due flashcard page',
+    schema: DUE_FLASHCARD_PAGE_SCHEMA,
+  })
   async getDueCards(
     @Param('userId', ParseUUIDPipe) userId: string,
-    @Query('courseId') courseId: string | undefined,
-    @Query('unitId') unitId: string | undefined,
-    @Query('topicId') topicId: string | undefined,
+    @Query() query: FlashcardDueQueryDto,
     @CurrentUser() currentUser: User,
   ) {
     this.assertCanAccessUser(currentUser, userId);
-    return this.schedulingService.getDueCards(userId, {
-      courseId,
-      unitId,
-      topicId,
-    });
+    return this.schedulingService.getDueCards(userId, query);
   }
 
   @Get('schedule/:userId')
@@ -165,6 +186,19 @@ export class FlashcardsController {
     });
   }
 
+  @Post('overview/me/decks')
+  @UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+  async getMyDeckStats(
+    @Body() body: FlashcardDeckStatsQueryDto,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.schedulingService.getDeckStats(
+      currentUser.id,
+      body.scopes,
+      body.topicId,
+    );
+  }
+
   @Get('overview/:userId')
   async getCardStats(
     @Param('userId') userId: string,
@@ -191,13 +225,20 @@ export class FlashcardsController {
   }
 
   @Post('sync/:userId')
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  )
   async syncCards(
-    @Param('userId') userId: string,
-    @Body('cards') cards: any[],
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SyncFlashcardsDto,
     @CurrentUser() currentUser: User,
   ) {
     this.assertCanAccessUser(currentUser, userId);
-    return this.syncService.syncCards(userId, cards);
+    return this.syncService.syncCards(userId, body.cards);
   }
 
   private assertCanAccessUser(

@@ -1221,8 +1221,36 @@ const { FlashcardSchedulingService } =
 const service = Object.create(FlashcardSchedulingService.prototype);
 const future = new Date(Date.now() + 60_000);
 const past = new Date(Date.now() - 60_000);
+let aggregateWhere;
+const countWheres = [];
 const stats = async cards => {
-  service.prisma = { userFlashcardProgress: { findMany: async () => cards } };
+  service.prisma = {
+    userFlashcardProgress: {
+      aggregate: async ({ where }) => {
+        aggregateWhere = where;
+        return {
+          _count: { _all: cards.length },
+          _avg: {
+            easeFactor: cards.length
+              ? cards.reduce((sum, card) => sum + card.easeFactor, 0) / cards.length
+              : null,
+            interval: cards.length
+              ? cards.reduce((sum, card) => sum + card.interval, 0) / cards.length
+              : null,
+          },
+        };
+      },
+      count: async ({ where }) => {
+        countWheres.push(where);
+        return cards.filter(card =>
+          where.nextReview
+            ? card.nextReview <= where.nextReview.lte
+            : card.correctStreak >= where.correctStreak.gte &&
+              card.interval >= where.interval.gte,
+        ).length;
+      },
+    },
+  };
   return service.getCardStats('learner-1');
 };
 const card = (easeFactor, interval, correctStreak, nextReview) => ({
@@ -1259,6 +1287,78 @@ const card = (easeFactor, interval, correctStreak, nextReview) => ({
     card(2.5, 2, 1, past),
   ]);
   assert.equal(allDue.dueToday, 2);
+  assert.equal(aggregateWhere.userId, 'learner-1');
+  assert.ok(countWheres[countWheres.length - 2].nextReview.lte instanceof Date);
+  assert.equal(countWheres[countWheres.length - 1].correctStreak.gte, 2);
+  assert.equal(countWheres[countWheres.length - 1].interval.gte, 30);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+"""
+    )
+
+
+def test_flashcard_deck_statistics_batch_scopes_in_one_database_query():
+    run_typescript(
+        r"""
+const assert = require('node:assert/strict');
+const { FlashcardSchedulingService } =
+  require('./src/modules/education/assessment/services/flashcard-scheduling.service.ts');
+const service = Object.create(FlashcardSchedulingService.prototype);
+let queryCount = 0;
+service.prisma = {
+  $queryRaw: async () => {
+    queryCount++;
+    return [{
+      unitId: 'unit-1',
+      totalCards: 3,
+      dueToday: 1,
+      mastered: 1,
+      avgEaseFactor: 2.4,
+      averageInterval: 12,
+    }];
+  },
+};
+
+(async () => {
+  const result = await service.getDeckStats('learner-1', [
+    { courseId: 'course-1', unitId: 'unit-1' },
+    { courseId: 'course-1', unitId: 'unit-2' },
+  ], 'topic-1');
+  assert.equal(queryCount, 1);
+  assert.deepEqual(result, [
+    {
+      courseId: 'course-1',
+      unitId: 'unit-1',
+      stats: {
+        totalCards: 3,
+        dueToday: 1,
+        mastered: 1,
+        notMastered: 2,
+        avgEaseFactor: 2.4,
+        total: 3,
+        due: 1,
+        upcoming: 2,
+        averageInterval: 12,
+      },
+    },
+    {
+      courseId: 'course-1',
+      unitId: 'unit-2',
+      stats: {
+        totalCards: 0,
+        dueToday: 0,
+        mastered: 0,
+        notMastered: 0,
+        avgEaseFactor: null,
+        total: 0,
+        due: 0,
+        upcoming: 0,
+        averageInterval: null,
+      },
+    },
+  ]);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

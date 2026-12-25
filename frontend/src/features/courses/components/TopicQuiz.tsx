@@ -549,7 +549,6 @@ export const TopicQuiz: React.FC<TopicQuizProps> = ({
               )}
 
               <QuestionFeedbackReview
-                userId={userId}
                 items={questions.flatMap(question => {
                   const questionFeedbackItem = questionFeedback[question.id];
                   return questionFeedbackItem

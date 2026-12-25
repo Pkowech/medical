@@ -18,6 +18,7 @@ import {
 } from '@prisma/client';
 import { QuestionNotFoundException } from '../../../../common/exceptions/not-found.exception';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { findOrCreateStandaloneFlashcard } from './standalone-flashcard.util';
 import {
   createEmptyCard,
   fsrs,
@@ -139,55 +140,36 @@ export class FlashcardsService {
         unitId: input.unitId,
         topicId: input.topicId,
       },
+      select: { id: true, status: true },
     });
   }
 
   async completeReviewSession(
     userId: string,
     sessionId: string,
-    input: { cardsShown?: number; cardsReviewed?: number },
   ) {
-    if (
-      (input.cardsShown !== undefined &&
-        (!Number.isInteger(input.cardsShown) || input.cardsShown < 0)) ||
-      (input.cardsReviewed !== undefined &&
-        (!Number.isInteger(input.cardsReviewed) || input.cardsReviewed < 0))
-    ) {
-      throw new BadRequestException(
-        'Review session card counts must be non-negative integers',
-      );
-    }
     const session = await this.prisma.flashcardReviewSession.findFirst({
       where: { id: sessionId, userId },
+      select: { id: true, status: true },
     });
     if (!session) throw new NotFoundException('Flashcard review session not found');
     if (session.status === 'completed') return session;
-    const cardsShown = input.cardsShown ?? session.cardsShown;
-    const cardsReviewed = input.cardsReviewed ?? session.cardsReviewed;
-    if (cardsReviewed > cardsShown) {
-      throw new BadRequestException(
-        'Reviewed card count cannot exceed the number of cards shown',
-      );
-    }
     const completed = await this.prisma.flashcardReviewSession.updateMany({
       where: { id: session.id, userId, status: 'active' },
       data: {
         status: 'completed',
         completedAt: new Date(),
-        cardsShown,
-        cardsReviewed,
       },
     });
     if (completed.count !== 1) {
       const current = await this.prisma.flashcardReviewSession.findFirst({
         where: { id: session.id, userId },
+        select: { id: true, status: true },
       });
       if (current?.status === 'completed') return current;
       throw new ConflictException('Review session changed before completion');
     }
-    return this.prisma.flashcardReviewSession.findUniqueOrThrow({
-      where: { id: session.id },
-    });
+    return { id: session.id, status: 'completed' as const };
   }
 
   async getReviewSettings(userId: string): Promise<ReviewSettings> {
@@ -251,66 +233,65 @@ export class FlashcardsService {
     userId: string,
     dto: CreateFlashcardDto,
   ): Promise<Flashcard> {
-    // Find or create the base Flashcard (content only)
-    let flashcard: Flashcard | null;
-    if (dto.questionId) {
-      const question = await this.prisma.question.findUnique({
-        where: { id: dto.questionId },
-      });
-      if (!question) {
-        throw new QuestionNotFoundException(dto.questionId);
+    return this.prisma.$transaction(async (tx) => {
+      let flashcard: Flashcard;
+      if (dto.questionId) {
+        const question = await tx.question.findUnique({
+          where: { id: dto.questionId },
+        });
+        if (!question) {
+          throw new QuestionNotFoundException(dto.questionId);
+        }
+        flashcard = await tx.flashcard.upsert({
+          where: { questionId: dto.questionId },
+          update: {},
+          create: {
+            questionId: dto.questionId,
+            front: dto.front ?? question.text ?? '',
+            back: dto.back ?? question.explanation ?? '',
+            difficulty: question.difficulty,
+            tags: question.tags,
+            hints: [],
+          },
+        });
+      } else {
+        const front = dto.front ?? dto.question ?? dto.content ?? '';
+        const back = dto.back ?? dto.answer ?? '';
+        if (!front.trim() || !back.trim()) {
+          throw new BadRequestException(
+            'Standalone flashcards require non-empty front and back content',
+          );
+        }
+        flashcard = await findOrCreateStandaloneFlashcard(tx, {
+          front: front.trim(),
+          back: back.trim(),
+          difficulty: dto.difficulty ?? QuestionDifficulty.medium,
+          tags: dto.tags ?? [],
+          hints: dto.hints ?? [],
+        });
       }
-      flashcard = await this.prisma.flashcard.upsert({
-        where: { questionId: dto.questionId },
+
+      await tx.userFlashcardProgress.upsert({
+        where: {
+          userId_flashcardId: {
+            userId,
+            flashcardId: flashcard.id,
+          },
+        },
         update: {},
         create: {
-          questionId: dto.questionId,
-          front: dto.front ?? question.text ?? '',
-          back: dto.back ?? question.explanation ?? '',
-          difficulty: question.difficulty,
-          tags: question.tags,
-          hints: [],
-        },
-      });
-    } else {
-      // If no questionId, create a standalone flashcard
-      flashcard = await this.prisma.flashcard.create({
-        data: {
-          front: dto.front ?? dto.question ?? dto.content ?? '',
-          back: dto.back ?? dto.answer ?? '',
-          difficulty: dto.difficulty
-            ? (dto.difficulty as QuestionDifficulty)
-            : QuestionDifficulty.medium,
-          tags: dto.tags || [],
-          hints: dto.hints || [],
-        },
-      });
-    }
-
-    // Now, create or update UserFlashcardProgress for this user and flashcard
-    await this.prisma.userFlashcardProgress.upsert({
-      where: {
-        userId_flashcardId: {
           userId,
           flashcardId: flashcard.id,
+          easeFactor: 2.5,
+          interval: 0,
+          nextReview: new Date(),
+          correctStreak: 0,
+          lastReview: null,
+          repetitions: 0,
         },
-      },
-      update: {}, // No updates on upsert if it exists, just ensure it's there
-      create: {
-        userId,
-        flashcardId: flashcard.id,
-        easeFactor: 2.5,
-        interval: 0,
-        nextReview: new Date(),
-        correctStreak: 0,
-        lastReview: null,
-        repetitions: 0,
-      },
+      });
+      return flashcard;
     });
-
-    // The method returns Flashcard, so we return the created/found flashcard
-    // The user-specific progress is handled by userFlashcardProgress
-    return flashcard;
   }
 
   @ApiOperation({ summary: 'Update a flashcard after review' })

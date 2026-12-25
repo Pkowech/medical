@@ -44,7 +44,7 @@ export function useProgress() {
       if (!user?.id) {
         throw new Error('User not authenticated');
       }
-      return await progressService.getEnrichedProgressData(user.id);
+      return await progressService.getEnrichedProgressData();
     },
     enabled: !!user?.id,
     staleTime: 5 * 60 * 1000,

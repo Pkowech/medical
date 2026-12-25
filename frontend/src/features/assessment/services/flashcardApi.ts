@@ -57,11 +57,20 @@ export interface CardStats {
   averageInterval: number | null;
 }
 
+export interface DueFlashcardPage {
+  items: UserFlashcardProgress[];
+  nextCursor: string | null;
+}
+
+export interface FlashcardDeckStats {
+  courseId: string;
+  unitId: string;
+  stats: CardStats;
+}
+
 export interface FlashcardReviewSession {
   id: string;
   status: 'active' | 'completed';
-  cardsShown: number;
-  cardsReviewed: number;
 }
 
 export interface FlashcardSchedulingSettings {
@@ -90,10 +99,8 @@ class FlashcardApiService {
   }
 
   async startReviewSession(
-    userId: string,
     filters: { courseId?: string; unitId?: string; topicId?: string } = {}
   ): Promise<FlashcardReviewSession> {
-    void userId;
     const response = await api.post('/flashcards/sessions', {
       mode: 'due',
       ...filters,
@@ -101,19 +108,12 @@ class FlashcardApiService {
     return response.data as FlashcardReviewSession;
   }
 
-  async completeReviewSession(
-    sessionId: string,
-    counts: { cardsShown: number; cardsReviewed: number }
-  ): Promise<FlashcardReviewSession> {
-    const response = await api.post(
-      `/flashcards/sessions/${sessionId}/complete`,
-      counts
-    );
+  async completeReviewSession(sessionId: string): Promise<FlashcardReviewSession> {
+    const response = await api.post(`/flashcards/sessions/${sessionId}/complete`);
     return response.data as FlashcardReviewSession;
   }
 
   async createFlashcard(
-    userId: string,
     dto: {
       front?: string;
       back?: string;
@@ -122,25 +122,30 @@ class FlashcardApiService {
       tags?: string[];
     }
   ): Promise<Flashcard> {
-    const response = await api.post('/flashcards/create', {
-      userId,
-      ...dto,
-    });
+    const response = await api.post('/flashcards/create', dto);
     return response.data as Flashcard;
   }
 
   async getDueCards(
-    userId: string,
-    filters: { courseId?: string; unitId?: string; topicId?: string } = {}
-  ): Promise<UserFlashcardProgress[]> {
+    filters: {
+      courseId?: string;
+      unitId?: string;
+      topicId?: string;
+      limit?: number;
+      cursor?: string;
+    } = {}
+  ): Promise<DueFlashcardPage> {
     const params = new URLSearchParams();
     if (filters.courseId) params.set('courseId', filters.courseId);
     if (filters.unitId) params.set('unitId', filters.unitId);
     if (filters.topicId) params.set('topicId', filters.topicId);
+    params.set('limit', String(filters.limit ?? 50));
+    if (filters.cursor) params.set('cursor', filters.cursor);
     const query = params.toString();
-    void userId;
-    const response = await api.get(`/flashcards/due/me${query ? `?${query}` : ''}`);
-    return response.data as UserFlashcardProgress[];
+    const response = await api.get<DueFlashcardPage>(
+      `/flashcards/due/me${query ? `?${query}` : ''}`
+    );
+    return response.data;
   }
 
   async getScheduledReviews(
@@ -176,7 +181,6 @@ class FlashcardApiService {
   }
 
   async getCardStats(
-    userId: string,
     filters: { courseId?: string; unitId?: string; topicId?: string } = {}
   ): Promise<CardStats> {
     const params = new URLSearchParams();
@@ -186,6 +190,17 @@ class FlashcardApiService {
     const query = params.toString();
     const response = await api.get(`/flashcards/overview/me${query ? `?${query}` : ''}`);
     return response.data as CardStats;
+  }
+
+  async getDeckStats(
+    scopes: Array<{ courseId: string; unitId: string }>,
+    topicId?: string,
+  ): Promise<FlashcardDeckStats[]> {
+    const response = await api.post<FlashcardDeckStats[]>(
+      '/flashcards/overview/me/decks',
+      { scopes, ...(topicId ? { topicId } : {}) },
+    );
+    return response.data;
   }
 
   async getHighRiskTopics(userId: string): Promise<HighRiskTopic[]> {

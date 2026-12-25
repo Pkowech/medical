@@ -899,7 +899,6 @@ export const QuizPanel = ({
 
         {showResults && (
           <QuestionFeedbackReview
-            userId={userId}
             items={questions.flatMap(question => {
               const feedback = questionFeedback[question.id];
               return feedback

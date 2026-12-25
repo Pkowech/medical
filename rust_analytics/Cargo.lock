@@ -725,6 +725,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "burn-autodiff"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a60d3db71557485596b984b7e627328f85ef596c82c3f3a2c900b687b26e5e24"
+dependencies = [
+ "burn-backend",
+ "burn-std",
+ "derive-new",
+ "hashbrown 0.16.1",
+ "num-traits",
+ "portable-atomic",
+ "spin 0.12.3",
+]
+
+[[package]]
 name = "burn-backend"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -795,6 +810,7 @@ version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64d255d7609901f7aaf2138b394a6fe8dd8c7b526d1ed2736ba2c643944028fa"
 dependencies = [
+ "burn-autodiff",
  "burn-backend",
  "burn-backend-extension",
  "burn-flex",
@@ -878,6 +894,7 @@ version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3afcc7d0f8654ccf9529c9e93f21383b8828d4c784c0429966d2026698f72451"
 dependencies = [
+ "burn-autodiff",
  "burn-core",
  "burn-flex",
  "burn-std",

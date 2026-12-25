@@ -1,41 +1,84 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {} from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import { QuestionDifficulty } from '@prisma/client';
 
 export class CreateFlashcardDto {
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
   userId?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
   materialId?: string;
 
   // canonical fields used by spaced-repetition APIs
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   question?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   content?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   answer?: string;
 
   // compatibility fields used by the flashcards service
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
   questionId?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   front?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   back?: string;
 
   @ApiPropertyOptional()
-  difficulty?: string;
+  @IsOptional()
+  @IsIn(Object.values(QuestionDifficulty))
+  difficulty?: QuestionDifficulty;
 
   @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
   tags?: string[];
 
   @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
   hints?: string[];
 }
 
@@ -164,47 +207,52 @@ export class FlashcardSearchDto {
 
 export class SyncFlashcardDto {
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
   questionId?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   front?: string;
 
   @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
   back?: string;
 
   @ApiPropertyOptional()
-  difficulty?: string;
+  @IsOptional()
+  @IsIn(Object.values(QuestionDifficulty))
+  difficulty?: QuestionDifficulty;
 
   @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
   tags?: string[];
 
   @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
   hints?: string[];
 
-  @ApiPropertyOptional()
-  @Type(() => Date)
-  updatedAt?: Date; // From Flashcard
+}
 
-  // UserFlashcardProgress fields
-  @ApiPropertyOptional()
-  easeFactor?: number;
-
-  @ApiPropertyOptional()
-  interval?: number;
-
-  @ApiPropertyOptional()
-  @Type(() => Date)
-  nextReview?: Date;
-
-  @ApiPropertyOptional()
-  correctStreak?: number;
-
-  @ApiPropertyOptional()
-  @Type(() => Date)
-  lastReview?: Date;
-
-  @ApiPropertyOptional()
-  repetitions?: number;
+export class SyncFlashcardsDto {
+  @ApiProperty({ type: [SyncFlashcardDto], maxItems: 100 })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SyncFlashcardDto)
+  cards!: SyncFlashcardDto[];
 }
 
 export class AdaptiveQuizResultDto {

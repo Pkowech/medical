@@ -190,14 +190,13 @@ def test_rust_analytics_polars_batch_returns_user_summary():
         assert len(response.user_summaries) == 1
         summary = response.user_summaries[0]
         assert summary.user_id == user_id
-        # CI's migrated schema contains this fixture user ID but no activity
-        # rows, so the Polars left joins must preserve the user and zero-fill
-        # every aggregate when each source query returns no rows.
-        assert summary.average_quiz_score == 0
-        assert summary.total_study_minutes == 0
-        assert summary.progress_records == 0
-        assert summary.quiz_records == 0
-        assert summary.study_days == 0
+        # The migrated-schema fixtures exercise each database source and the
+        # Polars joins, including preaggregated study rows and per-quiz scores.
+        assert summary.average_quiz_score == 81.5
+        assert summary.total_study_minutes == 25
+        assert summary.progress_records == 1
+        assert summary.quiz_records == 1
+        assert summary.study_days == 1
     finally:
         channel.close()
 

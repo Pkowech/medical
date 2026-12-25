@@ -192,15 +192,13 @@ const progressService = {
   },
 
   async getMyFlashcardStats(
-    userId: string,
     filters: { courseId?: string } = {},
   ): Promise<FlashcardStats> {
-    const response = await flashcardApi.getCardStats(userId, filters);
+    const response = await flashcardApi.getCardStats(filters);
     return mapFlashcardStats({ status: 'fulfilled', value: response });
   },
 
   async getAllProgressData(
-    userId: string,
     filters: ProgressDashboardFilters = { rangeDays: 365 },
     options: ProgressDashboardDataOptions = {},
   ): Promise<ProgressData> {
@@ -219,7 +217,7 @@ const progressService = {
           : Promise.resolve([]),
         includeFlashcards
           ? Promise.allSettled([
-              flashcardApi.getCardStats(userId, {
+              flashcardApi.getCardStats({
                 ...(filters.courseId ? { courseId: filters.courseId } : {}),
               }),
             ])
@@ -699,9 +697,9 @@ const progressService = {
   /**
    * Fetches the complete enriched progress data for a user
    */
-  async getEnrichedProgressData(userId: string): Promise<ProgressData> {
+  async getEnrichedProgressData(): Promise<ProgressData> {
     // Basic aggregated data which already calls the dashboard endpoint
-    const progressData = await this.getAllProgressData(userId);
+    const progressData = await this.getAllProgressData();
 
     const enriched: ProgressData = {
       ...progressData,

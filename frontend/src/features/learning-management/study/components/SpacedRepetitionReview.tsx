@@ -108,7 +108,18 @@ export function SpacedRepetitionReview({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest(
+            'input, textarea, select, button, summary, a, [contenteditable="true"], [role="textbox"]',
+          ))
+      ) {
+        return;
+      }
       if (!showAnswer && (event.code === 'Space' || event.key === 'Enter')) {
         event.preventDefault();
         setShowAnswer(true);
@@ -217,7 +228,9 @@ export function SpacedRepetitionReview({
       </div>
 
       <Card
-        className="flex min-h-[260px] min-w-0 flex-col items-center justify-center p-4 text-center shadow-inner cursor-pointer hover:bg-background transition-colors dark:hover:bg-card/50 sm:min-h-[300px] sm:p-8"
+        className={`flex min-h-[260px] min-w-0 flex-col items-center justify-center p-4 text-center shadow-inner transition-colors sm:min-h-[300px] sm:p-8 ${
+          showAnswer ? '' : 'cursor-pointer hover:bg-background dark:hover:bg-card/50'
+        }`}
         role={showAnswer ? undefined : 'button'}
         tabIndex={showAnswer ? -1 : 0}
         aria-expanded={showAnswer}
@@ -307,60 +320,70 @@ export function SpacedRepetitionReview({
 
   function renderSchedulingSettings() {
     return (
-      <Card className="space-y-3 p-4">
-        <div>
-          <h3 className="font-medium">Review scheduling</h3>
-          <p className="text-sm text-muted-foreground">
-            Choose an algorithm and the time zone used for due dates.
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
-          <label className="space-y-1 text-sm">
-            <span>Algorithm</span>
-            <select
-              className="h-11 w-full rounded-md border bg-background px-3"
-              value={schedulingSettings.algorithm}
-              onChange={(event) =>
-                setSchedulingSettings((settings) => ({
-                  ...settings,
-                  algorithm: event.target.value as 'sm2' | 'fsrs',
-                }))
-              }
-            >
-              <option value="sm2">SM-2</option>
-              <option value="fsrs">FSRS</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-sm">
-            <span>Time zone (IANA)</span>
-            <input
-              className="h-11 w-full rounded-md border bg-background px-3"
-              value={schedulingSettings.timeZone}
-              maxLength={100}
-              onChange={(event) =>
-                setSchedulingSettings((settings) => ({
-                  ...settings,
-                  timeZone: event.target.value,
-                }))
-              }
-              placeholder="Africa/Nairobi"
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            disabled={isSavingSettings || !schedulingSettings.timeZone.trim()}
-            onClick={() => void saveSchedulingSettings()}
-          >
-            {isSavingSettings ? 'Saving…' : 'Save settings'}
-          </Button>
-        </div>
-        {settingsError && (
-          <p role="alert" className="text-sm text-destructive">
-            {settingsError}
-          </p>
-        )}
+      <Card className="p-4">
+        <details>
+          <summary className="min-h-11 cursor-pointer font-medium">
+            Review scheduling
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {schedulingSettings.algorithm.toUpperCase()} · {schedulingSettings.timeZone}
+            </span>
+          </summary>
+          <div className="mt-3 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Choose an algorithm and the time zone used for due dates.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Switching algorithms changes future intervals; review history remains, but model-specific scheduling memory does not.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+              <label className="space-y-1 text-sm">
+                <span>Algorithm</span>
+                <select
+                  className="h-11 w-full rounded-md border bg-background px-3"
+                  value={schedulingSettings.algorithm}
+                  onChange={(event) =>
+                    setSchedulingSettings((settings) => ({
+                      ...settings,
+                      algorithm: event.target.value as 'sm2' | 'fsrs',
+                    }))
+                  }
+                >
+                  <option value="sm2">SM-2</option>
+                  <option value="fsrs">FSRS</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-sm">
+                <span>Time zone (IANA)</span>
+                <input
+                  className="h-11 w-full rounded-md border bg-background px-3"
+                  value={schedulingSettings.timeZone}
+                  maxLength={100}
+                  onChange={(event) =>
+                    setSchedulingSettings((settings) => ({
+                      ...settings,
+                      timeZone: event.target.value,
+                    }))
+                  }
+                  placeholder="Africa/Nairobi"
+                />
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={isSavingSettings || !schedulingSettings.timeZone.trim()}
+                onClick={() => void saveSchedulingSettings()}
+              >
+                {isSavingSettings ? 'Saving…' : 'Save settings'}
+              </Button>
+            </div>
+            {settingsError && (
+              <p role="alert" className="text-sm text-destructive">
+                {settingsError}
+              </p>
+            )}
+          </div>
+        </details>
       </Card>
     );
   }

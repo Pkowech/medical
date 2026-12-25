@@ -462,6 +462,7 @@ model UserResponse {
 model Flashcard {
   id           String                  @id @default(uuid())
   questionId   String?                 @unique @map("question_id")
+  contentHash  String?                 @unique @map("content_hash")
   front        String
   back         String
   hints        String[]
@@ -511,6 +512,7 @@ model UserFlashcardProgress {
   @@index([userId])
   @@index([flashcardId])
   @@index([nextReview])
+  @@index([userId, nextReview, id])
   @@map("user_flashcard_progress")
 }
 

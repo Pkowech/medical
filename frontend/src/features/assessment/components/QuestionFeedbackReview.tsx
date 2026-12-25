@@ -20,7 +20,6 @@ export interface QuestionFeedbackReviewItem {
 
 interface QuestionFeedbackReviewProps {
   items: QuestionFeedbackReviewItem[];
-  userId: string;
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -28,7 +27,6 @@ interface QuestionFeedbackReviewProps {
 
 export function QuestionFeedbackReview({
   items,
-  userId,
   isLoading,
   error,
   onRetry,
@@ -41,7 +39,7 @@ export function QuestionFeedbackReview({
     setSavingQuestionId(questionId);
     setSaveError(null);
     try {
-      await flashcardApi.createFlashcard(userId, { questionId });
+      await flashcardApi.createFlashcard({ questionId });
       setSavedQuestionIds(previous => new Set(previous).add(questionId));
     } catch (error) {
       setSaveError(

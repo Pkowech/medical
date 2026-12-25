@@ -132,6 +132,8 @@ export * from './weekly-digest.dto';
 export * from './assessment-progress.dto';
 export {
   CreateFlashcardDto,
+  SyncFlashcardDto,
+  SyncFlashcardsDto,
   FlashcardItemDto,
   RecordFlashcardResponseDto,
   FlashcardReviewDto,

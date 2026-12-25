@@ -24,7 +24,7 @@ export function useProgressDashboard({
     queryKey: ['progress-dashboard', userId, rangeDays, courseId],
     queryFn: () => {
       if (!userId) throw new Error('Authenticated learner is unavailable.');
-      return progressService.getAllProgressData(userId, {
+      return progressService.getAllProgressData({
         rangeDays,
         courseId: courseId || undefined,
       }, {
@@ -51,7 +51,7 @@ export function useProgressDashboard({
     queryKey: ['progress-dashboard-flashcards', userId, courseId],
     queryFn: () => {
       if (!userId) throw new Error('Authenticated learner is unavailable.');
-      return progressService.getMyFlashcardStats(userId, {
+      return progressService.getMyFlashcardStats({
         ...(courseId ? { courseId } : {}),
       });
     },
