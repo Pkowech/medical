@@ -3,7 +3,7 @@
 import React, { useRef, useEffect } from 'react';
 import type { User as SharedUser } from '@/shared/types/authInterface';
 import Link from 'next/link';
-import { Settings, LogOut } from 'lucide-react';
+import { Settings, LogOut, UserRound } from 'lucide-react';
 import { healthcareProfileLabel } from '@/shared/utils/healthcareProfile';
 
 interface UserMenuProps {
@@ -13,6 +13,7 @@ interface UserMenuProps {
     setIsOpen: (isOpen: boolean) => void;
     direction?: 'up' | 'down';
     className?: string;
+    roleSwitchItems?: { href: string; label: string }[];
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({
@@ -22,6 +23,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     setIsOpen,
     direction = 'down',
     className = '',
+    roleSwitchItems = [],
 }) => {
     const menuRef = useRef<HTMLDivElement>(null);
     const [isLoggingOut, setIsLoggingOut] = React.useState(false);
@@ -65,6 +67,15 @@ export const UserMenu: React.FC<UserMenuProps> = ({
 
             <div className="py-1">
                 <Link
+                    href="/profile"
+                    className="flex items-center px-4 py-2 text-sm text-muted-foreground dark:text-muted-foreground hover:bg-background dark:hover:bg-secondary transition-colors"
+                    onClick={() => setIsOpen(false)}
+                    role="menuitem"
+                >
+                    <UserRound className="mr-3 h-4 w-4 text-muted-foreground" />
+                    Profile
+                </Link>
+                <Link
                     href="/settings"
                     className="flex items-center px-4 py-2 text-sm text-muted-foreground dark:text-muted-foreground hover:bg-background dark:hover:bg-secondary transition-colors"
                     onClick={() => setIsOpen(false)}
@@ -74,6 +85,25 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                     Settings
                 </Link>
             </div>
+
+            {roleSwitchItems.length > 0 && (
+                <div className="border-t border-border dark:border-border py-1">
+                    <p className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Switch layout
+                    </p>
+                    {roleSwitchItems.map(item => (
+                        <Link
+                            key={item.href}
+                            href={item.href}
+                            className="flex items-center px-4 py-2 text-sm text-muted-foreground dark:text-muted-foreground hover:bg-background dark:hover:bg-secondary transition-colors"
+                            onClick={() => setIsOpen(false)}
+                            role="menuitem"
+                        >
+                            {item.label}
+                        </Link>
+                    ))}
+                </div>
+            )}
 
             <div className="border-t border-border dark:border-border py-1">
                 <button

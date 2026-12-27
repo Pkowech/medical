@@ -1,9 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { UserRound } from 'lucide-react';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import type { User } from '@/shared/types/authInterface';
 import type { NavigationItem } from '@/shared/types/navigationInterface';
 import { mobilePrimaryNavigation } from './mobileNavigationConfig';
+import { UserMenu } from './UserMenu';
 
 const adminPrimaryNavigation = [
   { href: '/admin', label: 'Home' },
@@ -23,10 +28,15 @@ function findNavigationItem(items: NavigationItem[], href: string): NavigationIt
 
 interface MobileTabBarProps {
   navigationItems: NavigationItem[];
+  user: User | null;
 }
 
-export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
+const roleLayoutHrefs = ['/dashboard', '/instructor', '/moderator', '/admin'];
+
+export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
   const pathname = usePathname();
+  const { logout } = useAuth();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const isAdminNavigation = navigationItems.some(item => item.href === '/admin');
   const availableTabs = isAdminNavigation
     ? adminPrimaryNavigation.flatMap(tab => {
@@ -37,6 +47,18 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
         const item = navigationItems.find(candidate => candidate.href === tab.href);
         return item ? [{ ...tab, item }] : [];
       });
+  const currentLayoutHref = roleLayoutHrefs.find(
+    href => pathname === href || pathname.startsWith(`${href}/`),
+  );
+  const roleSwitchItems = isAdminNavigation
+    ? roleLayoutHrefs
+      .filter(href => href !== currentLayoutHref)
+      .flatMap(href => {
+        const item = findNavigationItem(navigationItems, href);
+        return item?.href ? [{ href: item.href, label: item.label }] : [];
+      })
+    : [];
+  const showAccountTab = isAdminNavigation && Boolean(user);
 
   if (!availableTabs.length) return null;
 
@@ -47,7 +69,7 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
     >
       <div
         className="mx-auto grid h-[4.25rem] max-w-lg rounded-full border border-border/80 bg-card/90 px-2 shadow-[0_8px_28px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:bg-card/90"
-        style={{ gridTemplateColumns: `repeat(${availableTabs.length}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${availableTabs.length + Number(showAccountTab)}, minmax(0, 1fr))` }}
       >
         {availableTabs.map(({ href, label, item }) => {
           const isPrimaryRouteActive = isAdminNavigation
@@ -92,6 +114,34 @@ export function MobileTabBar({ navigationItems }: MobileTabBarProps) {
             </Link>
           );
         })}
+        {showAccountTab && user && (
+          <div className="relative flex min-w-0 items-center justify-center">
+            <button
+              type="button"
+              aria-label="Account"
+              aria-expanded={accountMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setAccountMenuOpen(open => !open)}
+              className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                accountMenuOpen
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+              }`}
+            >
+              <UserRound aria-hidden="true" className="h-[18px] w-[18px]" />
+              <span>Account</span>
+            </button>
+            <UserMenu
+              user={user}
+              logout={logout}
+              isOpen={accountMenuOpen}
+              setIsOpen={setAccountMenuOpen}
+              direction="up"
+              roleSwitchItems={roleSwitchItems}
+              className="right-0"
+            />
+          </div>
+        )}
       </div>
     </nav>
   );

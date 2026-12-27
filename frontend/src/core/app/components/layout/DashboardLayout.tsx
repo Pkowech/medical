@@ -154,7 +154,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
             </div>
             {!isQuizSessionPage && !isImmersive && (
-                <MobileTabBar navigationItems={navigationItems} />
+                <MobileTabBar navigationItems={navigationItems} user={user} />
             )}
         </>
         </NavigationItemsProvider>
