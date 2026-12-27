@@ -75,12 +75,37 @@ assert.throws(
 
 (async () => {
   let probed = '';
-  const ok = await canReachBackend(async (url) => {
-    probed = String(url);
-    return { ok: true, status: 204 };
-  }, 'http://localhost:3000');
-  assert.equal(ok, true);
-  assert.match(probed, /\/api\/connectivity$/);
+  let timeoutMs = 0;
+  let abortProbe;
+  const originalSetTimeout = global.setTimeout;
+  const originalClearTimeout = global.clearTimeout;
+  global.setTimeout = (callback, delay) => {
+    timeoutMs = delay;
+    abortProbe = callback;
+    return 1;
+  };
+  global.clearTimeout = () => {};
+  try {
+    const ok = await canReachBackend(async (url) => {
+      probed = String(url);
+      return { ok: true, status: 204 };
+    }, 'http://localhost:3000');
+    assert.equal(ok, true);
+    assert.match(probed, /\/api\/connectivity$/);
+    assert.equal(timeoutMs, 50000);
+
+    let signalAborted = false;
+    const unavailable = await canReachBackend(async (_url, options) => {
+      abortProbe();
+      signalAborted = options.signal.aborted;
+      throw new Error('Probe timed out');
+    }, 'http://localhost:3000');
+    assert.equal(unavailable, false);
+    assert.equal(signalAborted, true);
+  } finally {
+    global.setTimeout = originalSetTimeout;
+    global.clearTimeout = originalClearTimeout;
+  }
 })();
 """
     )

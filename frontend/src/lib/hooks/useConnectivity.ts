@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { syncService } from '@/lib/core/offline/syncService';
 import { initializeOfflineQueue } from '@/features/learning-management/services/offlineProgressSync';
 
-const CONNECTIVITY_STATUS_POLL_INTERVAL_MS = 30_000;
+const CONNECTIVITY_STATUS_POLL_INTERVAL_MS = 60_000;
 
 export function useConnectivity() {
   const [isBrowserOnline, setIsBrowserOnline] = useState(

@@ -4,6 +4,9 @@ import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const BACKEND_TIMEOUT_MS = 50_000;
 
 const hopByHopHeaders = new Set([
   'connection',
@@ -78,7 +81,7 @@ async function forward(request: NextRequest, path: string[]) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const timeout = setTimeout(() => controller.abort(), BACKEND_TIMEOUT_MS);
 
   try {
     const response = await fetch(targetUrl, {

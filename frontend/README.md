@@ -72,12 +72,12 @@ Create a `.env.local` file:
 
 ```bash
 BACKEND_URL=http://localhost:3002
-AUTH_BACKEND_TIMEOUT_MS=30000
+AUTH_BACKEND_TIMEOUT_MS=50000
 NEXT_PUBLIC_ANALYTICS_URL=http://localhost:5000
 NEXT_PUBLIC_CLAUDE_API_KEY=your_claude_api_key
 ```
 
-`AUTH_BACKEND_TIMEOUT_MS` defaults to 30000 and must be between 1000 and 30000. This allows a sleeping backend time to wake before login is reported as unconfirmed; aborting the frontend request does not cancel work already running in the backend.
+`AUTH_BACKEND_TIMEOUT_MS` defaults to 50000 and must be between 1000 and 50000. This allows a sleeping backend time to wake before login is reported as unconfirmed; aborting the frontend request does not cancel work already running in the backend.
 
 The browser sends API requests to the same-origin `/api/backend` proxy. For Vercel, set the server-only backend URL to `https://medtrackhubackend.onrender.com` and redeploy. Do not expose this value as a `NEXT_PUBLIC_*` variable. Configure these NextAuth variables for the Production environment as well:
 

@@ -12,7 +12,7 @@ const MATERIAL_READ_PATH = /^\/progress\/materials\/[^/]+\/read$/;
 const INITIAL_RETRY_DELAY_MS = 5_000;
 const MAX_RETRY_DELAY_MS = 60 * 60 * 1_000;
 const MAX_EXPONENTIAL_DELAY_MS = 5 * 60 * 1_000;
-const CONNECTIVITY_TIMEOUT_MS = 4_000;
+const CONNECTIVITY_TIMEOUT_MS = 50_000;
 const LAST_SYNC_META_KEY = 'lastSuccess';
 
 function pathnameFromUrl(url) {

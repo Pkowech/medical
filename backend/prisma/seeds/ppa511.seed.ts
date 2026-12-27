@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import { createHash } from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
 import {
   AcademicContentStatus,
   CourseDifficulty,
@@ -12,6 +15,7 @@ import {
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
+  PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { createSeedPrisma } from './seed-db';
@@ -1480,6 +1484,246 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (process.argv.includes('--upload-files')) {
+    const flagIndex = process.argv.indexOf('--upload-files');
+    const sourceDirectoryArg = process.argv[flagIndex + 1];
+    if (!sourceDirectoryArg || sourceDirectoryArg.startsWith('--')) {
+      throw new Error(
+        'Pass a local directory containing the eight approved PPA-511 PDFs.',
+      );
+    }
+
+    const sourceDirectory = path.resolve(sourceDirectoryArg);
+    const bucket = requiredEnv('R2_BUCKET_NAME');
+    const client = new S3Client({
+      region: 'auto',
+      endpoint: requiredEnv('R2_ENDPOINT'),
+      credentials: {
+        accessKeyId: requiredEnv('R2_ACCESS_KEY_ID'),
+        secretAccessKey: requiredEnv('R2_SECRET_ACCESS_KEY'),
+      },
+    });
+    const { pool, prisma } = createSeedPrisma();
+
+    try {
+      const [instructor, course] = await Promise.all([
+        prisma.user.findUnique({
+          where: { email: INSTRUCTOR_EMAIL },
+          select: { id: true },
+        }),
+        prisma.course.findUnique({
+          where: { id: COURSE_ID },
+          select: { id: true, createdById: true, status: true, tags: true },
+        }),
+      ]);
+      if (
+        !instructor ||
+        !course ||
+        course.createdById !== instructor.id ||
+        course.status !== CourseStatus.under_review ||
+        !course.tags.includes('ppa511-test-seed')
+      ) {
+        throw new Error(
+          'Refusing to upload files unless the expected PPA-511 test course is under review.',
+        );
+      }
+
+      const materials = await prisma.material.findMany({
+        where: { courseId: course.id, id: { in: MATERIALS.map(({ id }) => id) } },
+        select: {
+          id: true,
+          fileId: true,
+          status: true,
+          metadata: true,
+          file: {
+            select: { id: true, key: true, hash: true, size: true },
+          },
+        },
+      });
+      if (materials.length !== MATERIALS.length) {
+        throw new Error(
+          `Expected ${MATERIALS.length} PPA-511 material records, found ${materials.length}.`,
+        );
+      }
+
+      let uploadedObjectCount = 0;
+      let reusedObjectCount = 0;
+      let newFileRecordCount = 0;
+      for (const materialSpec of MATERIALS) {
+        const material = materials.find(({ id }) => id === materialSpec.id);
+        if (!material || material.status !== AcademicContentStatus.draft) {
+          throw new Error(
+            `Refusing to upload a missing or non-draft material: ${materialSpec.id}.`,
+          );
+        }
+        const currentMetadata =
+          material.metadata &&
+          typeof material.metadata === 'object' &&
+          !Array.isArray(material.metadata)
+            ? (material.metadata as Prisma.InputJsonObject)
+            : {};
+        if (
+          currentMetadata.unitCode !== COURSE_CODE ||
+          currentMetadata.driveFileId !== materialSpec.driveFileId ||
+          currentMetadata.driveFileName !== materialSpec.filename
+        ) {
+          throw new Error(
+            `Material ${materialSpec.id} no longer matches its approved Drive source.`,
+          );
+        }
+
+        const sourcePath = path.join(sourceDirectory, materialSpec.filename);
+        const fileInfo = await fs.stat(sourcePath);
+        if (!fileInfo.isFile() || fileInfo.size <= 0 || fileInfo.size > 50 * 1024 * 1024) {
+          throw new Error(
+            `Invalid PDF file or size for ${materialSpec.filename}.`,
+          );
+        }
+        const content = await fs.readFile(sourcePath);
+        if (content.subarray(0, 5).toString('ascii') !== '%PDF-') {
+          throw new Error(
+            `The source file is not a valid PDF: ${materialSpec.filename}.`,
+          );
+        }
+        const hash = createHash('sha256').update(content).digest('hex');
+
+        if (material.file && material.file.hash !== hash) {
+          throw new Error(
+            `Material ${materialSpec.id} already points to a different file.`,
+          );
+        }
+        const hashMatches = material.file
+          ? [material.file]
+          : await prisma.file.findMany({
+              where: { hash },
+              select: { id: true, key: true, hash: true, size: true },
+            });
+        const existingFile = hashMatches.find(
+          ({ key, size }) =>
+            Boolean(key) &&
+            !key!.startsWith('local:') &&
+            size === content.length,
+        );
+        const safeFilename = materialSpec.filename.replace(
+          /[^\w\s.-]/g,
+          '',
+        );
+        const key =
+          existingFile?.key ?? `materials/${hash}-${safeFilename}`;
+
+        let objectPresent = false;
+        try {
+          const head = await client.send(
+            new HeadObjectCommand({ Bucket: bucket, Key: key }),
+          );
+          if (head.Metadata?.sha256 && head.Metadata.sha256 !== hash) {
+            throw new Error(
+              `Stored object ${key} has a different SHA-256 digest.`,
+            );
+          }
+          if (head.ContentLength === content.length) {
+            objectPresent =
+              Boolean(existingFile) || head.Metadata?.sha256 === hash;
+          } else if (existingFile) {
+            throw new Error(
+              `Stored object ${key} does not match the registered file size.`,
+            );
+          }
+        } catch (error) {
+          const isNotFound =
+            error instanceof Error &&
+            (error.name === 'NotFound' ||
+              error.name === 'NoSuchKey' ||
+              (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+                ?.httpStatusCode === 404);
+          if (!isNotFound) throw error;
+        }
+
+        if (!objectPresent) {
+          await client.send(
+            new PutObjectCommand({
+              Bucket: bucket,
+              Key: key,
+              Body: content,
+              ContentLength: content.length,
+              ContentType: 'application/pdf',
+              Metadata: {
+                sha256: hash,
+                'original-filename': materialSpec.filename,
+                'upload-date': new Date().toISOString(),
+                'user-id': instructor.id,
+                source: 'ppa511-approved-drive-folder',
+              },
+            }),
+          );
+          uploadedObjectCount += 1;
+        } else {
+          reusedObjectCount += 1;
+        }
+
+        const fileRecord =
+          existingFile ??
+          (await prisma.file.create({
+            data: {
+              filename: materialSpec.filename,
+              mimetype: 'application/pdf',
+              size: content.length,
+              hash,
+              key,
+              uploadedById: instructor.id,
+            },
+            select: { id: true },
+          }));
+        if (!existingFile) newFileRecordCount += 1;
+
+        await prisma.material.update({
+          where: { id: material.id },
+          data: {
+            fileId: fileRecord.id,
+            metadata: {
+              ...currentMetadata,
+              driveFileId: null,
+              driveFileName: null,
+              driveMimeType: null,
+              driveWebViewLink: null,
+              drivePreviewFileId: null,
+              sourceDriveFileId: materialSpec.driveFileId,
+              sourceDriveFileName: materialSpec.filename,
+              sourceDriveMimeType: 'application/pdf',
+              sourceDriveWebViewLink: driveViewerUrl(
+                materialSpec.driveFileId,
+              ),
+              sourceProvider: 'r2',
+              deliveryMode: 'app-pdf',
+            } satisfies Prisma.InputJsonObject,
+          },
+        });
+      }
+
+      console.log(
+        JSON.stringify(
+          {
+            courseCode: COURSE_CODE,
+            attachedMaterialCount: MATERIALS.length,
+            uploadedObjectCount,
+            reusedObjectCount,
+            newFileRecordCount,
+            excludedMaterial: 'PPA511 CAT 1.pdf',
+            materialsRemainDraft: true,
+            courseRemainsUnderReview: true,
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      client.destroy();
+      await prisma.$disconnect();
+      await pool.end();
+    }
+    return;
+  }
+
   if (process.argv.includes('--check')) {
     const topicQuestionCounts = TOPICS.map((topic) => ({
       topic: topic.slug,
@@ -2138,6 +2382,52 @@ async function main(): Promise<void> {
     }
 
     for (const material of MATERIALS) {
+      const existingMaterial = await prisma.material.findUnique({
+        where: { id: material.id },
+        select: { fileId: true, metadata: true },
+      });
+      const existingMetadata =
+        existingMaterial?.metadata &&
+        typeof existingMaterial.metadata === 'object' &&
+        !Array.isArray(existingMaterial.metadata)
+          ? (existingMaterial.metadata as Prisma.InputJsonObject)
+          : {};
+      const isStoredInR2 =
+        Boolean(existingMaterial?.fileId) &&
+        existingMetadata.sourceProvider === 'r2' &&
+        existingMetadata.deliveryMode === 'app-pdf';
+      const materialMetadata = {
+        unitCode: COURSE_CODE,
+        testData: true,
+        removeBeforeProduction: true,
+        reviewState: 'pending-instructor-review',
+        referenceMaterials: [
+          'Denyer SP, Hodges NA, Gorman SP, Gilmore BF. Hugo and Russell’s Pharmaceutical Microbiology, 8th ed., chapters 17, 21, 22, and 23.',
+          'Aulton ME, Taylor KMG. Aulton’s Pharmaceutics: The Design and Manufacture of Medicines, 5th ed.',
+        ],
+        driveFileId: isStoredInR2 ? null : material.driveFileId,
+        driveFileName: isStoredInR2 ? null : material.filename,
+        driveMimeType: isStoredInR2 ? null : 'application/pdf',
+        driveWebViewLink: isStoredInR2
+          ? null
+          : driveViewerUrl(material.driveFileId),
+        ...(isStoredInR2
+          ? {
+              drivePreviewFileId: null,
+              sourceDriveFileId: material.driveFileId,
+              sourceDriveFileName: material.filename,
+              sourceDriveMimeType: 'application/pdf',
+              sourceDriveWebViewLink: driveViewerUrl(
+                material.driveFileId,
+              ),
+              sourceProvider: 'r2',
+              deliveryMode: 'app-pdf',
+            }
+          : {
+              sourceProvider: 'google-drive',
+              deliveryMode: 'drive-embed',
+            }),
+      };
       await prisma.material.upsert({
         where: { id: material.id },
         update: {
@@ -2145,8 +2435,6 @@ async function main(): Promise<void> {
           description: material.description,
           type: MaterialType.pdf,
           status: AcademicContentStatus.draft,
-          fileId: null,
-          previewFileId: null,
           sourceCitation: material.sourceCitation,
           courseId: course.id,
           unitId: unit.id,
@@ -2155,22 +2443,7 @@ async function main(): Promise<void> {
               ? (topicIds.get(material.topicOrder) ?? null)
               : null,
           userId: instructor.id,
-          metadata: {
-            unitCode: COURSE_CODE,
-            testData: true,
-            removeBeforeProduction: true,
-            reviewState: 'pending-instructor-review',
-            referenceMaterials: [
-              'Denyer SP, Hodges NA, Gorman SP, Gilmore BF. Hugo and Russell’s Pharmaceutical Microbiology, 8th ed., chapters 17, 21, 22, and 23.',
-              'Aulton ME, Taylor KMG. Aulton’s Pharmaceutics: The Design and Manufacture of Medicines, 5th ed.',
-            ],
-            driveFileId: material.driveFileId,
-            driveFileName: material.filename,
-            driveMimeType: 'application/pdf',
-            driveWebViewLink: driveViewerUrl(material.driveFileId),
-            sourceProvider: 'google-drive',
-            deliveryMode: 'drive-embed',
-          },
+          metadata: materialMetadata,
         },
         create: {
           id: material.id,
@@ -2188,22 +2461,7 @@ async function main(): Promise<void> {
               ? (topicIds.get(material.topicOrder) ?? null)
               : null,
           userId: instructor.id,
-          metadata: {
-            unitCode: COURSE_CODE,
-            testData: true,
-            removeBeforeProduction: true,
-            reviewState: 'pending-instructor-review',
-            referenceMaterials: [
-              'Denyer SP, Hodges NA, Gorman SP, Gilmore BF. Hugo and Russell’s Pharmaceutical Microbiology, 8th ed., chapters 17, 21, 22, and 23.',
-              'Aulton ME, Taylor KMG. Aulton’s Pharmaceutics: The Design and Manufacture of Medicines, 5th ed.',
-            ],
-            driveFileId: material.driveFileId,
-            driveFileName: material.filename,
-            driveMimeType: 'application/pdf',
-            driveWebViewLink: driveViewerUrl(material.driveFileId),
-            sourceProvider: 'google-drive',
-            deliveryMode: 'drive-embed',
-          },
+          metadata: materialMetadata,
         },
       });
     }
@@ -2325,13 +2583,17 @@ async function main(): Promise<void> {
         questionIds.push(questionRecord.id);
       }
 
-      await prisma.quizQuestion.createMany({
-        data: await Promise.all(questionIds.map(async (questionId, order) => ({
+      const quizQuestionData: Prisma.QuizQuestionCreateManyInput[] = [];
+      for (const [order, questionId] of questionIds.entries()) {
+        quizQuestionData.push({
           quizId: quizRecord.id,
           questionId,
           questionVersionId: await ensureQuestionVersionId(prisma, questionId),
           order: order + 1,
-        }))),
+        });
+      }
+      await prisma.quizQuestion.createMany({
+        data: quizQuestionData,
         skipDuplicates: true,
       });
     }

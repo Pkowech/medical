@@ -48,6 +48,8 @@
     "backfill:learning-activities": "tsx scripts/backfill-learning-activities.ts",
     "catalogue:import": "tsx scripts/import-catalogue.ts",
     "seed": "tsx prisma/seeds/seed_roles.ts && tsx prisma/seeds/seed.ts && tsx prisma/seeds/courses.seed.ts",
+    "seed:pharmacy": "tsx prisma/seeds/pharmacy-curriculum.seed.ts --apply",
+    "seed:pharmacy:preflight": "tsx prisma/seeds/pharmacy-curriculum.seed.ts",
     "seed:ppa511": "tsx prisma/seeds/ppa511.seed.ts",
     "seed:ppa511:preflight": "tsx prisma/seeds/ppa511.seed.ts --preflight",
     "seed:ppa511:verify": "tsx prisma/seeds/ppa511.seed.ts --verify",

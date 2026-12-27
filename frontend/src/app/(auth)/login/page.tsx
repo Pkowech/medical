@@ -97,7 +97,7 @@ function LoginContent() {
     };
 
     void checkBackend();
-    const intervalId = window.setInterval(() => void checkBackend(), 30_000);
+    const intervalId = window.setInterval(() => void checkBackend(), 60_000);
     return () => {
       disposed = true;
       window.clearInterval(intervalId);

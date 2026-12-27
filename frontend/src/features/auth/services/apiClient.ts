@@ -69,7 +69,7 @@ class ApiService {
   private constructor() {
     this.api = axios.create({
       baseURL: '/api/backend',
-      timeout: 30000,
+      timeout: 50000,
       withCredentials: true,
     });
     this.setupInterceptors();
@@ -121,7 +121,7 @@ class ApiService {
     if (axios.isAxiosError(error)) {
       if (!error.response) {
         // Network error
-        if (error.code === 'ECONNABORTED' || error.message === 'timeout of 30000ms exceeded') {
+        if (error.code === 'ECONNABORTED' || error.message === 'timeout of 50000ms exceeded') {
           return 'timeout';
         }
         return 'network';

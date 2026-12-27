@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-const PROBE_TIMEOUT_MS = 3_000;
+const PROBE_TIMEOUT_MS = 50_000;
 
 function getBackendHealthUrl(): string | undefined {
   const configuredUrl =
@@ -23,7 +24,7 @@ function getBackendHealthUrl(): string | undefined {
   }
 }
 
-/** Checks backend reachability through a short, uncached health request. */
+/** Allows a sleeping backend time to wake during an uncached health request. */
 export async function GET() {
   const healthUrl = getBackendHealthUrl();
   if (!healthUrl) return unavailable();

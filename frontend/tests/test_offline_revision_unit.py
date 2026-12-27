@@ -120,10 +120,14 @@ def test_offline_passphrase_vault_is_wired_to_private_caches():
     query_cache = read_frontend("src/lib/core/queryCachePersistence.ts")
     api_cache = read_frontend("src/lib/core/apiGetCache.ts")
     offline_fallback = read_frontend("public/offline.html")
+    offline_page = read_frontend("src/app/(app)/offline/page.tsx")
+    providers = read_frontend("src/app/providers.tsx")
 
     assert "PBKDF2_ITERATIONS = 310_000" in vault
     assert "AES-GCM" in vault
-    assert "<OfflineVaultUnlock />" in read_frontend("src/app/providers.tsx")
+    assert "<OfflineVaultUnlock />" not in providers
+    assert "<OfflineVaultUnlock />" in offline_page
+    assert "setOpen(!entry || !isOfflineVaultUnlocked(userId))" not in unlock
     assert "Unlock offline storage" in unlock
     assert "encryptOfflineValue" in query_cache
     assert "decryptOfflineValue" in api_cache

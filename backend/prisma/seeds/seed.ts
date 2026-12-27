@@ -55,44 +55,47 @@ async function seedJamesBarchokUser(
     specialization: 'General Medicine',
   };
 
-  const jamesBarchokUser = await prisma.$transaction(async (tx) => {
-    const [userByEmail, userByUsername] = await Promise.all([
-      tx.user.findUnique({ where: { email: userEmail } }),
-      tx.user.findUnique({ where: { username } }),
-    ]);
+  const jamesBarchokUser = await prisma.$transaction(
+    async (tx) => {
+      const [userByEmail, userByUsername] = await Promise.all([
+        tx.user.findUnique({ where: { email: userEmail } }),
+        tx.user.findUnique({ where: { username } }),
+      ]);
 
-    if (
-      userByEmail &&
-      userByUsername &&
-      userByEmail.id !== userByUsername.id
-    ) {
-      throw new Error(
-        `Cannot seed James Barchok: email ${userEmail} and username ${username} belong to different users`,
-      );
-    }
+      if (
+        userByEmail &&
+        userByUsername &&
+        userByEmail.id !== userByUsername.id
+      ) {
+        throw new Error(
+          `Cannot seed James Barchok: email ${userEmail} and username ${username} belong to different users`,
+        );
+      }
 
-    const existingUser = userByEmail ?? userByUsername;
-    const user = existingUser
-      ? await tx.user.update({
-          where: { id: existingUser.id },
-          data: userData,
-        })
-      : await tx.user.create({ data: userData });
+      const existingUser = userByEmail ?? userByUsername;
+      const user = existingUser
+        ? await tx.user.update({
+            where: { id: existingUser.id },
+            data: userData,
+          })
+        : await tx.user.create({ data: userData });
 
-    await tx.userRole.upsert({
-      where: { userId_roleId: { userId: user.id, roleId: studentRoleId } },
-      update: {},
-      create: { userId: user.id, roleId: studentRoleId },
-    });
+      await tx.userRole.upsert({
+        where: { userId_roleId: { userId: user.id, roleId: studentRoleId } },
+        update: {},
+        create: { userId: user.id, roleId: studentRoleId },
+      });
 
-    await tx.userSecuritySettings.upsert({
-      where: { userId: user.id },
-      update: { isEmailVerified: true },
-      create: { userId: user.id, isEmailVerified: true },
-    });
+      await tx.userSecuritySettings.upsert({
+        where: { userId: user.id },
+        update: { isEmailVerified: true },
+        create: { userId: user.id, isEmailVerified: true },
+      });
 
-    return user;
-  });
+      return user;
+    },
+    { maxWait: 10_000, timeout: 30_000 },
+  );
 
   // The specific dashboard data for James Barchok will now be handled by seedDashboardDataForUser
   // Remove existing specific seeding for James Barchok if it overlaps with the generic dashboard data

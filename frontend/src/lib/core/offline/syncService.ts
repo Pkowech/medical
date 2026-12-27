@@ -369,7 +369,7 @@ class SyncService {
           });
 
           const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 30_000);
+          const timeout = setTimeout(() => controller.abort(), 50_000);
           let response: Response;
           try {
             const requestBody =

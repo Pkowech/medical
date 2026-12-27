@@ -378,14 +378,14 @@ export const authOptions: NextAuthOptions = {
 
         const timeoutValue = process.env.AUTH_BACKEND_TIMEOUT_MS;
         const timeoutMs =
-          timeoutValue === undefined ? 30000 : Number(timeoutValue);
+          timeoutValue === undefined ? 50000 : Number(timeoutValue);
         if (
           !Number.isInteger(timeoutMs) ||
           timeoutMs < 1000 ||
-          timeoutMs > 30000
+          timeoutMs > 50000
         ) {
           throw new Error(
-            'AUTH_BACKEND_TIMEOUT_MS must be an integer between 1000 and 30000.',
+            'AUTH_BACKEND_TIMEOUT_MS must be an integer between 1000 and 50000.',
           );
         }
         const controller = new AbortController();
