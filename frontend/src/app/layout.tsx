@@ -4,7 +4,6 @@ import type { Metadata, Viewport } from 'next';
 import { Providers } from './providers';
 import { ToastProvider } from './ToastProvider';
 import LayoutContent from '@/core/app/components/layout/LayoutContent';
-import { ConnectivityIndicator } from '@/components/ui/ConnectivityIndicator';
 import { ServiceWorkerRegister } from './ServiceWorkerRegister';
 
 interface RootLayoutProps {
@@ -55,7 +54,6 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <Providers>
           <ToastProvider />
           <ServiceWorkerRegister />
-          <ConnectivityIndicator />
           <LayoutContent>{children}</LayoutContent>
         </Providers>
       </body>

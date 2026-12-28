@@ -16,6 +16,7 @@ import { usePathname } from 'next/navigation';
 import { NavigationItem } from '@/shared/types/navigationInterface';
 import { User } from '@/shared/types/authInterface';
 import { usePageHeader } from '@/core/providers/HeaderContext';
+import { ConnectivityIndicator } from '@/components/ui/ConnectivityIndicator';
 
 interface DashboardLayoutProps {
     children: ReactNode;
@@ -88,6 +89,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     return (
         <NavigationItemsProvider items={navigationItems}>
         <>
+            {user && <ConnectivityIndicator />}
             <div className="flex h-screen h-dvh overflow-hidden bg-background">
                 {!isQuizSessionPage && !isImmersive && (
                     <div className={cn('hidden lg:block', isMaterialViewPage && 'lg:hidden')}>
