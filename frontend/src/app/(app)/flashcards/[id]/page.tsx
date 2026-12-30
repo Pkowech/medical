@@ -29,7 +29,12 @@ export default function FlashcardStudyPage() {
   return (
     <div className="container mx-auto w-full max-w-2xl min-w-0 px-4 py-6 sm:py-8">
       <div className="mb-6 flex min-w-0 items-center gap-2 sm:gap-4">
-        <Button variant="ghost" onClick={returnToDecks} className="min-h-11 shrink-0 px-2 sm:px-4">
+        <Button
+          variant="ghost"
+          onClick={returnToDecks}
+          aria-label={sourceReturnLink?.label ?? 'Back to Decks'}
+          className="min-h-11 shrink-0 px-2 sm:px-4"
+        >
           <ChevronLeft className="h-4 w-4 mr-2" />
           <span className="hidden sm:inline">{sourceReturnLink?.label ?? 'Back to Decks'}</span>
           <span className="sm:hidden">{sourceReturnLink ? 'Back' : 'Decks'}</span>
