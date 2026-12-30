@@ -44,12 +44,17 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
         const item = findNavigationItem(navigationItems, tab.href);
         return item ? [{ ...tab, item }] : [];
       })
-    : mobilePrimaryNavigation.flatMap(tab => {
-        const item = navigationItems.find(candidate => candidate.href === tab.href);
-        return item ? [{ ...tab, item }] : [];
-      });
+    : mobilePrimaryNavigation
+        .filter(tab => tab.href !== '/profile')
+        .flatMap(tab => {
+          const item = navigationItems.find(candidate => candidate.href === tab.href);
+          return item ? [{ ...tab, item }] : [];
+        });
   const roleSwitchItems = getRoleSwitchItems(allRoles, pathname);
   const showAccountTab = Boolean(user);
+  const isAccountRoute = ['/profile', '/settings', '/gamification', '/rewards'].some(
+    route => pathname === route || pathname.startsWith(`${route}/`)
+  );
 
   if (!availableTabs.length) return null;
 
@@ -78,12 +83,7 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
               (href === '/courses' && pathname.startsWith('/learning-paths')) ||
               (href === '/study-planner' &&
                 (pathname.startsWith('/knowledge-vault') || pathname.startsWith('/assessment')));
-          const isProfileRoute =
-            href === '/profile' &&
-            (pathname === '/settings' ||
-              pathname.startsWith('/gamification') ||
-              pathname.startsWith('/rewards'));
-          const isActive = isPrimaryRouteActive || isProfileRoute;
+          const isActive = isPrimaryRouteActive;
           const Icon = item.icon;
 
           return (
@@ -115,7 +115,7 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
               aria-haspopup="menu"
               onClick={() => setAccountMenuOpen(open => !open)}
               className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
-                accountMenuOpen
+                accountMenuOpen || isAccountRoute
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
               }`}

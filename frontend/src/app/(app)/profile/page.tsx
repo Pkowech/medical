@@ -1,35 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
 import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
-import {
-  User,
-  Edit,
-  Award,
-  Clock,
-  Settings,
-  BookOpen,
-  TrendingUp,
-  Target,
-  LogOut,
-  Loader2,
-} from 'lucide-react';
-import useRequireAuth from '@/features/auth/hooks/useRequireAuth'; // Keep this for session management
-import { useAuth } from '@/features/auth/hooks/useAuth';
+import { User, Edit, Award, Clock, BookOpen, TrendingUp, Target, Loader2 } from 'lucide-react';
+import useRequireAuth from '@/features/auth/hooks/useRequireAuth';
 import { useCachedUserProfile } from '@/features/profile/hooks/useCachedUserProfile';
 import { useRouter } from 'next/navigation';
 import { ProfileCompletenessBar } from '@/features/profile/components/ProfileCompletenessBar';
 import type { LocalUserProfile } from '@/shared/types/profileInterface';
 import { healthcareFieldLabel } from '@/shared/utils/healthcareProfile';
-import { useToast } from '@/shared/components/ui/use-toast';
 
 export default function ProfilePage() {
   const { isLoading, session } = useRequireAuth();
-  const { logout } = useAuth();
-  const { toast } = useToast();
-  const [isSigningOut, setIsSigningOut] = useState(false);
   const {
     data: userProfile,
     isError: profileRefreshFailed,
@@ -64,21 +47,6 @@ export default function ProfilePage() {
         ? 'Learning statistics are temporarily unavailable.'
         : null;
   const router = useRouter();
-
-  const handleSignOut = async () => {
-    if (isSigningOut) return;
-    setIsSigningOut(true);
-    try {
-      await logout();
-    } catch {
-      setIsSigningOut(false);
-      toast({
-        variant: 'destructive',
-        title: 'Sign out failed',
-        description: 'You could not be signed out. Please try again.',
-      });
-    }
-  };
 
   if (isLoading) {
     return (
@@ -133,24 +101,10 @@ export default function ProfilePage() {
               )}
             </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div>
             <Button onClick={() => router.push('/profile/edit')} className="w-full sm:w-auto">
               <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
               Edit profile
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleSignOut}
-              disabled={isSigningOut}
-              className="w-full border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
-            >
-              {isSigningOut ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-              )}
-              {isSigningOut ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
         </div>
@@ -358,79 +312,6 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
         </div>
-
-        <section className="mt-10">
-          <div className="mb-5">
-            <h2 className="text-xl font-bold text-foreground">Account management</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Manage your profile, preferences, and account security.
-            </p>
-          </div>
-          <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Card className="border-border bg-card shadow-sm transition-colors hover:border-primary/40">
-              <CardHeader>
-                <CardTitle className="flex items-center text-foreground">
-                  <Settings className="mr-2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  Settings
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-5 min-h-10 text-sm text-muted-foreground">
-                  Update your preferences, notifications, and privacy settings.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => router.push('/settings')}
-                >
-                  Open settings
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm transition-colors hover:border-primary/40">
-              <CardHeader>
-                <CardTitle className="flex items-center text-foreground">
-                  <Award className="mr-2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  Achievements
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-5 min-h-10 text-sm text-muted-foreground">
-                  Review your badges, milestones, and learning progress.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => router.push('/gamification')}
-                >
-                  View achievements
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm transition-colors hover:border-primary/40">
-              <CardHeader>
-                <CardTitle className="flex items-center text-foreground">
-                  <Clock className="mr-2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  Current session
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-5 min-h-10 text-sm text-muted-foreground">
-                  Review this device’s sign-in details or sign out securely.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => router.push('/profile/sessions')}
-                >
-                  Review session
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
       </div>
     </div>
   );
