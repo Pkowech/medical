@@ -12,10 +12,15 @@ const roleWorkspaces: { href: string; label: string; roles: Role[] }[] = [
 ];
 
 export function getRoleSwitchItems(roles: Role[], pathname: string) {
-  return roleWorkspaces.filter(
-    workspace =>
-      roles.some(role => workspace.roles.includes(role)) &&
-      pathname !== workspace.href &&
-      !pathname.startsWith(`${workspace.href}/`)
+  const activeWorkspace = roleWorkspaces.find(
+    workspace => pathname === workspace.href || pathname.startsWith(`${workspace.href}/`)
   );
+  const availableWorkspaces = roleWorkspaces.filter(workspace =>
+    roles.some(role => workspace.roles.includes(role))
+  );
+
+  if (availableWorkspaces.length < 2) return [];
+  return activeWorkspace
+    ? availableWorkspaces.filter(workspace => workspace.href !== activeWorkspace.href)
+    : availableWorkspaces;
 }
