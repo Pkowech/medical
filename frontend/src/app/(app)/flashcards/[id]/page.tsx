@@ -2,8 +2,7 @@
 
 import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { signIn } from 'next-auth/react';
-import { useAuthStore } from '@/features/auth/store/useAuthStore';
+import { signIn, useSession } from 'next-auth/react';
 import { SpacedRepetitionReview } from '@/features/learning-management/study/components/SpacedRepetitionReview';
 import { Button } from '@/shared/components/ui/button';
 import { ChevronLeft } from 'lucide-react';
@@ -11,7 +10,8 @@ import { ChevronLeft } from 'lucide-react';
 export default function FlashcardStudyPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useAuthStore();
+  const { data: session } = useSession();
+  const user = session?.user;
   const scopeLabel = [
     searchParams.get('courseTitle') || (searchParams.has('courseId') ? 'Selected course' : null),
     searchParams.get('unitTitle') || (searchParams.has('unitId') ? 'Selected unit' : null),

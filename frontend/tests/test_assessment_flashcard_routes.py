@@ -111,6 +111,9 @@ def test_flashcard_shortcuts_ignore_controls_and_settings_are_collapsible():
 def test_flashcard_study_page_has_sign_in_action_and_consistent_shortcut_help():
     study = read_frontend("src/app/(app)/flashcards/[id]/page.tsx")
     assert "void signIn(undefined" in study
+    assert "useSession" in study
+    assert "useAuthStore" not in study
+    assert "router.push(`/flashcards${query ? `?${query}` : ''}`)" in study
     assert "Space or Enter to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy" in study
 
 
