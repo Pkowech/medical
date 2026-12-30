@@ -19,6 +19,28 @@ interface SpacedRepetitionReviewProps {
   topicId?: string;
 }
 
+function isValidTimeZone(timeZone: string): boolean {
+  if (!timeZone.trim()) return false;
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone }).format();
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
+
+function formatReviewDate(value: string | Date, timeZone: string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  if (!isValidTimeZone(timeZone)) return 'Invalid time zone';
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(date);
+}
+
 export function SpacedRepetitionReview({
   questionId: _questionId,
   question: propQuestion,
@@ -55,6 +77,8 @@ export function SpacedRepetitionReview({
   const [settingsLoadAttempt, setSettingsLoadAttempt] = useState(0);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timeZoneIsValid = settingsLoaded && isValidTimeZone(schedulingSettings.timeZone);
 
   useEffect(() => {
     if (!userId) {
@@ -91,7 +115,7 @@ export function SpacedRepetitionReview({
   }, [settingsLoadAttempt, userId]);
 
   const saveSchedulingSettings = useCallback(async () => {
-    if (!settingsLoaded) return;
+    if (!settingsLoaded || !isValidTimeZone(schedulingSettings.timeZone)) return;
     setIsSavingSettings(true);
     setSettingsError(null);
     try {
@@ -221,10 +245,12 @@ export function SpacedRepetitionReview({
           </p>
         </div>
         <div className="text-right">
-          <div className="text-sm font-medium text-muted-foreground">Due date</div>
+          <div className="text-sm font-medium text-muted-foreground">
+            Next review · {schedulingSettings.timeZone}
+          </div>
           <div className="flex items-center space-x-1 text-sm text-muted-foreground">
             <Clock className="h-4 w-4" />
-            <span>{new Date(currentCard.nextReview).toLocaleDateString()}</span>
+            <span>{formatReviewDate(currentCard.nextReview, schedulingSettings.timeZone)}</span>
           </div>
         </div>
         <Button
@@ -263,6 +289,12 @@ export function SpacedRepetitionReview({
                   {displayAnswer}
                 </p>
               </div>
+
+              {isSubmitting && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Saving your review…
+                </p>
+              )}
 
               <div className="grid w-full grid-cols-2 justify-center gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 <Button
@@ -360,22 +392,48 @@ export function SpacedRepetitionReview({
                   <option value="fsrs">FSRS</option>
                 </select>
               </label>
-              <label className="space-y-1 text-sm">
-                <span>Time zone (IANA)</span>
-                <input
-                  className="h-11 w-full rounded-md border bg-background px-3"
-                  value={settingsLoaded ? schedulingSettings.timeZone : ''}
-                  maxLength={100}
-                  disabled={!settingsLoaded || isSavingSettings}
-                  onChange={(event) =>
-                    setSchedulingSettings((settings) => ({
-                      ...settings,
-                      timeZone: event.target.value,
-                    }))
-                  }
-                  placeholder="Africa/Nairobi"
-                />
-              </label>
+              <div className="space-y-1 text-sm">
+                <label className="block space-y-1" htmlFor="flashcard-time-zone">
+                  <span className="block">Time zone (IANA)</span>
+                  <input
+                    id="flashcard-time-zone"
+                    className="h-11 w-full rounded-md border bg-background px-3"
+                    value={settingsLoaded ? schedulingSettings.timeZone : ''}
+                    maxLength={100}
+                    disabled={!settingsLoaded || isSavingSettings}
+                    aria-invalid={settingsLoaded && !timeZoneIsValid}
+                    aria-describedby="flashcard-time-zone-help"
+                    onChange={(event) =>
+                      setSchedulingSettings((settings) => ({
+                        ...settings,
+                        timeZone: event.target.value,
+                      }))
+                    }
+                    placeholder="Africa/Nairobi"
+                  />
+                </label>
+                <p id="flashcard-time-zone-help" className="text-xs text-muted-foreground">
+                  {settingsLoaded && !timeZoneIsValid
+                    ? 'Enter a valid IANA time zone, such as Africa/Nairobi or UTC.'
+                    : 'Used to display and schedule review dates.'}
+                </p>
+                {deviceTimeZone && deviceTimeZone !== schedulingSettings.timeZone && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-11 px-2"
+                    disabled={!settingsLoaded || isSavingSettings}
+                    onClick={() =>
+                      setSchedulingSettings((settings) => ({
+                        ...settings,
+                        timeZone: deviceTimeZone,
+                      }))
+                    }
+                  >
+                    Use device time zone ({deviceTimeZone})
+                  </Button>
+                )}
+              </div>
               <Button
                 type="button"
                 variant="outline"
@@ -384,7 +442,7 @@ export function SpacedRepetitionReview({
                   !settingsLoaded ||
                   isLoadingSettings ||
                   isSavingSettings ||
-                  !schedulingSettings.timeZone.trim()
+                  !timeZoneIsValid
                 }
                 onClick={() => void saveSchedulingSettings()}
               >

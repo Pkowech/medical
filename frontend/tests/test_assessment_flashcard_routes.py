@@ -84,6 +84,13 @@ def test_flashcard_shortcuts_ignore_controls_and_settings_are_collapsible():
     assert "Good · 3" in review
     assert "Easy · 4" in review
     assert "Due now" in review
+    assert "Next review · {schedulingSettings.timeZone}" in review
+    assert "timeZone," in review
+    assert "formatReviewDate(currentCard.nextReview, schedulingSettings.timeZone)" in review
+    assert "new Intl.DateTimeFormat(undefined, { timeZone })" in review
+    assert "Use device time zone" in review
+    assert "Enter a valid IANA time zone" in review
+    assert "Saving your review…" in review
     assert 'aria-expanded={showAnswer}' in review
     assert "Promise<DueFlashcardPage>" in api
     assert "params.set('limit'" in api
