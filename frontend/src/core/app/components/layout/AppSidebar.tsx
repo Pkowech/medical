@@ -93,7 +93,7 @@ export function Sidebar({
   const accountRoleLabel = isAdminNavigation ? 'Administrator' : profileLabel;
   const roleSwitchItems = getRoleSwitchItems(allRoles, pathname);
   const visibleNavigationItems = isDesktop
-    ? navigationItems
+    ? navigationItems.filter(item => item.href !== '/profile')
     : navigationItems.flatMap(item =>
         item.href === '/profile' || mobilePrimaryNavigation.some(tab => tab.href === item.href)
           ? (item.children ?? [])
@@ -554,7 +554,7 @@ export function Sidebar({
               setIsOpen={setSidebarUserMenuOpen}
               direction="up"
               roleSwitchItems={roleSwitchItems}
-              className={cn(isDesktop && sidebarCollapsed && 'left-0 right-auto')}
+              className={cn(isDesktop && 'left-0 right-auto')}
             />
             {isDesktop && sidebarCollapsed && (
               <button

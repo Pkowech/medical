@@ -59,7 +59,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
       ref={menuRef}
       className={`absolute ${
         direction === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
-      } right-0 z-[70] max-h-[calc(100dvh-1rem)] w-64 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card py-2 shadow-2xl ${className}`}
+      } right-0 z-[70] max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card py-2 shadow-2xl ${className}`}
       role="menu"
     >
       <div className="px-5 py-4 border-b border-border dark:border-border bg-background/50 dark:bg-card/20 rounded-t-2xl">
