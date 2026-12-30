@@ -310,7 +310,7 @@ export function AssessmentDashboard() {
             </Link>
           </Button>
           <Button asChild variant="outline" className="min-h-11 w-full min-w-0 justify-between whitespace-normal">
-            <Link href="/flashcards">
+            <Link href={`/flashcards?returnTo=${encodeURIComponent('/assessment')}`}>
               <span className="inline-flex min-w-0 items-center gap-2 text-left">
                 <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span>Open flashcards</span>

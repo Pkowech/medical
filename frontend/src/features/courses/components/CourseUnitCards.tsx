@@ -146,6 +146,11 @@ export function CourseUnitCards({
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {units.map((unit, unitIndex) => {
             const id = String(unit.id);
+            const flashcardsParams = new URLSearchParams({
+              courseId: String(course.id),
+              unitId: id,
+              returnTo: `/courses/${encodeURIComponent(String(course.id))}`,
+            });
             const topics = unit.topics ?? [];
             const unitMaterials = materials.filter(
               material => getResourceUnitId(material) === id,
@@ -259,9 +264,7 @@ export function CourseUnitCards({
                     </Button>
                     {activeUnitIds.has(id) || completedUnitIds.has(id) ? (
                       <Button type="button" variant="ghost" size="sm" asChild>
-                        <Link
-                          href={`/flashcards?courseId=${encodeURIComponent(String(course.id))}&unitId=${encodeURIComponent(id)}`}
-                        >
+                        <Link href={`/flashcards?${flashcardsParams.toString()}`}>
                           Flashcards
                         </Link>
                       </Button>

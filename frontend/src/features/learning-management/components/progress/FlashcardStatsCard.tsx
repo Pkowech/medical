@@ -18,6 +18,10 @@ export default function FlashcardStatsCard({
   courseScoped: boolean;
   courseId?: string;
 }) {
+  const flashcardsParams = new URLSearchParams();
+  if (courseId) flashcardsParams.set('courseId', courseId);
+  flashcardsParams.set('returnTo', '/progress');
+
   return (
     <Card>
       <CardHeader>
@@ -59,7 +63,7 @@ export default function FlashcardStatsCard({
             </dl>
             {typeof stats.due === 'number' && stats.due > 0 && (
               <Link
-                href={courseId ? `/flashcards?courseId=${encodeURIComponent(courseId)}` : '/flashcards'}
+                href={`/flashcards?${flashcardsParams.toString()}`}
                 className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Review {stats.due} due card{stats.due === 1 ? '' : 's'}

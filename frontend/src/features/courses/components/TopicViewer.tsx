@@ -574,6 +574,7 @@ export const TopicViewer: React.FC<TopicViewerProps> = ({ courseId, unitId, topi
   const handleOpenTopicFlashcards = () => {
     const params = new URLSearchParams({ courseId, unitId, topicId });
     if (topic?.title) params.set('topicTitle', topic.title);
+    params.set('returnTo', `${window.location.pathname}${window.location.search}`);
     router.push(`/flashcards?${params.toString()}`);
   };
 

@@ -721,6 +721,7 @@ export default function ScheduleComponent() {
                       if (selectedEvent.courseId) params.set('courseId', selectedEvent.courseId);
                       if (selectedEvent.unitId) params.set('unitId', selectedEvent.unitId);
                       if (selectedEvent.topicId) params.set('topicId', selectedEvent.topicId);
+                      params.set('returnTo', '/study-planner/schedule');
                       const query = params.toString();
                       router.push(`/flashcards/all${query ? `?${query}` : ''}`);
                     }}

@@ -105,7 +105,9 @@ def test_course_unit_cards_start_units_inline_and_link_unit_flashcards():
     assert "await courseService.ensureCourseEnrollment(String(course.id));" in overview
     assert "await courseService.activateUnit(unitId);" in overview
     assert "Start unit" in course_units
-    assert "`/flashcards?courseId=${encodeURIComponent(String(course.id))}&unitId=${encodeURIComponent(id)}`" in course_units
+    assert "const flashcardsParams = new URLSearchParams({" in course_units
+    assert "returnTo: `/courses/${encodeURIComponent(String(course.id))}`" in course_units
+    assert "href={`/flashcards?${flashcardsParams.toString()}`}" in course_units
     assert "async ensureCourseEnrollment(courseId: string): Promise<void>" in course_service
 
 

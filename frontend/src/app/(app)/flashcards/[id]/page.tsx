@@ -6,20 +6,24 @@ import { signIn, useSession } from 'next-auth/react';
 import { SpacedRepetitionReview } from '@/features/learning-management/study/components/SpacedRepetitionReview';
 import { Button } from '@/shared/components/ui/button';
 import { ChevronLeft } from 'lucide-react';
+import { getFlashcardReturnLink } from '@/features/assessment/utils/flashcard-navigation';
 
 export default function FlashcardStudyPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session, status: sessionStatus } = useSession();
   const user = session?.user;
+  const sourceReturnLink = getFlashcardReturnLink(searchParams.get('returnTo'));
   const scopeLabel = [
     searchParams.get('courseTitle') || (searchParams.has('courseId') ? 'Selected course' : null),
     searchParams.get('unitTitle') || (searchParams.has('unitId') ? 'Selected unit' : null),
     searchParams.get('topicTitle') || (searchParams.has('topicId') ? 'Selected topic' : null),
   ].filter((label): label is string => Boolean(label));
+  const fallbackParams = new URLSearchParams(searchParams.toString());
+  fallbackParams.delete('returnTo');
+  const fallbackDeckUrl = `/flashcards${fallbackParams.toString() ? `?${fallbackParams.toString()}` : ''}`;
   const returnToDecks = () => {
-    const query = searchParams.toString();
-    router.push(`/flashcards${query ? `?${query}` : ''}`);
+    router.push(sourceReturnLink?.href ?? fallbackDeckUrl);
   };
 
   return (
@@ -27,8 +31,8 @@ export default function FlashcardStudyPage() {
       <div className="mb-6 flex min-w-0 items-center gap-2 sm:gap-4">
         <Button variant="ghost" onClick={returnToDecks} className="min-h-11 shrink-0 px-2 sm:px-4">
           <ChevronLeft className="h-4 w-4 mr-2" />
-          <span className="hidden sm:inline">Back to Decks</span>
-          <span className="sm:hidden">Decks</span>
+          <span className="hidden sm:inline">{sourceReturnLink?.label ?? 'Back to Decks'}</span>
+          <span className="sm:hidden">{sourceReturnLink ? 'Back' : 'Decks'}</span>
         </Button>
         <div className="min-w-0">
           <h1 className="text-xl font-bold sm:text-2xl">Review Session</h1>

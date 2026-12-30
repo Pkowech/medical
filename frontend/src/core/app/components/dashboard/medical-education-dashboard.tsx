@@ -652,7 +652,9 @@ const MedicalEducationDashboard = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      router.push((data.flashcards?.due || 0) > 0 ? '/flashcards/all' : '/flashcards')
+                      router.push(
+                        `${(data.flashcards?.due || 0) > 0 ? '/flashcards/all' : '/flashcards'}?returnTo=${encodeURIComponent('/dashboard')}`,
+                      )
                     }
                     className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:w-auto"
                   >

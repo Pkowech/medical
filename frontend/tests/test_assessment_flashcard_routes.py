@@ -115,8 +115,39 @@ def test_flashcard_study_page_has_sign_in_action_and_consistent_shortcut_help():
     assert "useSession" in study
     assert "useAuthStore" not in study
     assert "sessionStatus === 'loading'" in study
-    assert "router.push(`/flashcards${query ? `?${query}` : ''}`)" in study
+    assert "router.push(sourceReturnLink?.href ?? fallbackDeckUrl)" in study
     assert "Space or Enter to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy" in study
+
+
+def test_flashcard_workspace_returns_to_its_launching_page():
+    navigation = read_frontend("src/features/assessment/utils/flashcard-navigation.ts")
+    decks = read_frontend("src/app/(app)/flashcards/page.tsx")
+    study = read_frontend("src/app/(app)/flashcards/[id]/page.tsx")
+    topic = read_frontend("src/features/courses/components/TopicViewer.tsx")
+    unit = read_frontend("src/features/courses/components/units/UnitLayout.tsx")
+    course_units = read_frontend("src/features/courses/components/CourseUnitCards.tsx")
+    dashboard = read_frontend(
+        "src/core/app/components/dashboard/medical-education-dashboard.tsx"
+    )
+    assessment = read_frontend("src/features/assessment/components/assessment-dashboard.tsx")
+    schedule = read_frontend(
+        "src/features/learning-management/components/schedule/schedule-component.tsx"
+    )
+    progress = read_frontend(
+        "src/features/learning-management/components/progress/FlashcardStatsCard.tsx"
+    )
+    assert "getFlashcardReturnLink(searchParams.get('returnTo'))" in decks
+    assert "getFlashcardReturnLink(searchParams.get('returnTo'))" in study
+    assert "encodeURIComponent(sourceReturnLink.href)" in decks
+    assert "params.set('returnTo', `${window.location.pathname}${window.location.search}`)" in topic
+    assert "returnTo: unitReturnTo" in unit
+    assert "returnTo: `/courses/${encodeURIComponent(String(course.id))}`" in course_units
+    assert "encodeURIComponent('/dashboard')" in dashboard
+    assert "encodeURIComponent('/assessment')" in assessment
+    assert "params.set('returnTo', '/study-planner/schedule')" in schedule
+    assert "flashcardsParams.set('returnTo', '/progress')" in progress
+    assert "value.startsWith('//')" in navigation
+    assert "url.origin !== FLASHCARD_RETURN_ORIGIN" in navigation
 
 
 def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():

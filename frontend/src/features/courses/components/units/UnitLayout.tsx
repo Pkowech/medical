@@ -710,11 +710,13 @@ export const UnitLayout = ({ unitId: propUnitId, courseId }: UnitLayoutProps) =>
     resource.topicId == null && !topicMaterialIds.has(String(resource.id)),
   );
   const unitCourseId = courseId || unitData.courseId;
+  const unitReturnTo = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
   const unitFlashcardsQuery = new URLSearchParams({
     unitId: String(unitData.id),
     ...(unitCourseId ? { courseId: String(unitCourseId) } : {}),
     ...(unitData.courseName ? { courseTitle: unitData.courseName } : {}),
     ...(unitData.title ? { unitTitle: unitData.title } : {}),
+    returnTo: unitReturnTo,
   }).toString();
 
   // ── Render ─────────────────────────────────────────────────────────────

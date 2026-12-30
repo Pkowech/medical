@@ -12,9 +12,10 @@ import {
 import { courseService } from '@/features/courses/services/courseService';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/shared/components/ui/card';
 import { Button } from '@/shared/components/ui/button';
-import { Brain, Clock, CheckCircle2, RefreshCw, BookOpen } from 'lucide-react';
+import { Brain, Clock, CheckCircle2, RefreshCw, BookOpen, ChevronLeft } from 'lucide-react';
 import { Progress } from '@/shared/components/ui/progress';
 import { topicService } from '@/features/courses/services/topicService';
+import { getFlashcardReturnLink } from '@/features/assessment/utils/flashcard-navigation';
 
 interface UnitDeck {
   unitId: string;
@@ -29,6 +30,7 @@ export default function FlashcardsPage() {
   const searchParams = useSearchParams();
   const { data: session, status: sessionStatus } = useSession();
   const user = session?.user;
+  const sourceReturnLink = getFlashcardReturnLink(searchParams.get('returnTo'));
   const courseId = searchParams.get('courseId') ?? undefined;
   const unitId = searchParams.get('unitId') ?? undefined;
   const topicId = searchParams.get('topicId') ?? undefined;
@@ -151,6 +153,16 @@ export default function FlashcardsPage() {
     <div className="container mx-auto min-w-0 px-3 py-6 sm:px-4 sm:py-8">
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
+          {sourceReturnLink && (
+            <Button
+              variant="ghost"
+              className="mb-2 min-h-11 px-2"
+              onClick={() => router.push(sourceReturnLink.href)}
+            >
+              <ChevronLeft className="mr-2 h-4 w-4" />
+              {sourceReturnLink.label}
+            </Button>
+          )}
           <h1 className="text-2xl font-bold text-foreground dark:text-foreground sm:text-3xl">Flashcard Decks</h1>
           <p className="mt-1 text-sm text-muted-foreground dark:text-muted-foreground">
             {unitId && unitDecks[0]
@@ -320,7 +332,10 @@ export default function FlashcardsPage() {
               (topicId ? `&topicId=${encodeURIComponent(topicId)}` : '') +
               `&courseTitle=${encodeURIComponent(deck.courseTitle)}` +
               `&unitTitle=${encodeURIComponent(deck.unitTitle)}` +
-              (selectedTopicTitle ? `&topicTitle=${encodeURIComponent(selectedTopicTitle)}` : '');
+              (selectedTopicTitle ? `&topicTitle=${encodeURIComponent(selectedTopicTitle)}` : '') +
+              (sourceReturnLink
+                ? `&returnTo=${encodeURIComponent(sourceReturnLink.href)}`
+                : '');
             const unitUrl =
               `/courses/${encodeURIComponent(deck.courseId)}` +
               `/units/${encodeURIComponent(deck.unitId)}` +
