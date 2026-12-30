@@ -45,6 +45,7 @@ def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     assert "params.set('topicTitle'" in decks
     assert "topicId ? `&topicId=${encodeURIComponent(topicId)}`" in decks
     assert "void signIn(undefined" in decks
+    assert "sessionStatus === 'loading' || isLoading" in decks
     assert "Average time between reviews" in decks
 
 
@@ -113,6 +114,7 @@ def test_flashcard_study_page_has_sign_in_action_and_consistent_shortcut_help():
     assert "void signIn(undefined" in study
     assert "useSession" in study
     assert "useAuthStore" not in study
+    assert "sessionStatus === 'loading'" in study
     assert "router.push(`/flashcards${query ? `?${query}` : ''}`)" in study
     assert "Space or Enter to reveal; 1 Again, 2 Hard, 3 Good, 4 Easy" in study
 

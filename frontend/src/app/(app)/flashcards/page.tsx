@@ -27,7 +27,7 @@ interface UnitDeck {
 export default function FlashcardsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const user = session?.user;
   const courseId = searchParams.get('courseId') ?? undefined;
   const unitId = searchParams.get('unitId') ?? undefined;
@@ -139,7 +139,7 @@ export default function FlashcardsPage() {
     router.push(`/flashcards/all${query ? `?${query}` : ''}`);
   };
 
-  if (isLoading) {
+  if (sessionStatus === 'loading' || isLoading) {
     return (
       <div className="container mx-auto px-4 py-8 flex justify-center items-center min-h-[50vh]">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500" />

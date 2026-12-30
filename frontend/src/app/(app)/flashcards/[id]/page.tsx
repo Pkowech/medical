@@ -10,7 +10,7 @@ import { ChevronLeft } from 'lucide-react';
 export default function FlashcardStudyPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const user = session?.user;
   const scopeLabel = [
     searchParams.get('courseTitle') || (searchParams.has('courseId') ? 'Selected course' : null),
@@ -41,7 +41,12 @@ export default function FlashcardStudyPage() {
       </div>
 
       <div className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-lg dark:bg-card sm:p-6">
-        {user?.id ? (
+        {sessionStatus === 'loading' ? (
+          <div className="flex justify-center py-12" role="status">
+            <span className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" aria-hidden="true" />
+            <span className="sr-only">Loading flashcards…</span>
+          </div>
+        ) : user?.id ? (
           <SpacedRepetitionReview 
             courseId={searchParams.get('courseId') ?? undefined}
             unitId={searchParams.get('unitId') ?? undefined}
