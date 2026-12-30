@@ -104,3 +104,20 @@ export class JwtAuthGuard extends AuthGuard('jwt') implements CanActivate {
     return user;
   }
 }
+
+@Injectable()
+export class OptionalJwtAuthGuard extends JwtAuthGuard {
+  constructor(
+    reflector: Reflector,
+    jwtService: JwtService,
+    tokenBlacklistService: TokenBlacklistService,
+  ) {
+    super(reflector, jwtService, tokenBlacklistService);
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    if (!request.headers.authorization) return true;
+    return super.canActivate(context);
+  }
+}

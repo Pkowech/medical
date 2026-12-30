@@ -3,7 +3,16 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { UserRound } from 'lucide-react';
+import {
+  BookOpen,
+  ClipboardList,
+  GraduationCap,
+  LayoutDashboard,
+  Library,
+  ShieldCheck,
+  TrendingUp,
+  UserRound,
+} from 'lucide-react';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { usePermissions } from '@/features/auth/hooks/usePermissions';
 import type { User } from '@/shared/types/authInterface';
@@ -19,6 +28,26 @@ const adminPrimaryNavigation = [
   { href: '/admin/analytics', label: 'Insights' },
   { href: '/admin/settings', label: 'Settings' },
 ] as const;
+
+const instructorPrimaryNavigation = [
+  { href: '/instructor', label: 'Home', icon: LayoutDashboard },
+  { href: '/instructor/content', label: 'Courses', icon: BookOpen },
+  { href: '/instructor/quiz-authoring', label: 'Assessments', icon: ClipboardList },
+  { href: '/instructor/materials', label: 'Materials', icon: Library },
+];
+
+const moderatorPrimaryNavigation = [
+  { href: '/moderator', label: 'Review', icon: ShieldCheck },
+  { href: '/dashboard', label: 'Student', icon: GraduationCap },
+  { href: '/courses', label: 'Courses', icon: BookOpen },
+  { href: '/progress', label: 'Progress', icon: TrendingUp },
+];
+
+interface MobileNavigationTab {
+  href: string;
+  label: string;
+  icon: NavigationItem['icon'];
+}
 
 function findNavigationItem(items: NavigationItem[], href: string): NavigationItem | undefined {
   for (const item of items) {
@@ -38,18 +67,24 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
   const { logout } = useAuth();
   const { allRoles } = usePermissions();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const isAdminNavigation = navigationItems.some(item => item.href === '/admin');
-  const availableTabs = isAdminNavigation
+  const isAdminWorkspace = pathname === '/admin' || pathname.startsWith('/admin/');
+  const isInstructorWorkspace = pathname === '/instructor' || pathname.startsWith('/instructor/');
+  const isModeratorWorkspace = pathname === '/moderator' || pathname.startsWith('/moderator/');
+  const availableTabs: MobileNavigationTab[] = isAdminWorkspace
     ? adminPrimaryNavigation.flatMap(tab => {
         const item = findNavigationItem(navigationItems, tab.href);
-        return item ? [{ ...tab, item }] : [];
+        return item ? [{ ...tab, icon: item.icon }] : [];
       })
-    : mobilePrimaryNavigation
-        .filter(tab => tab.href !== '/profile')
-        .flatMap(tab => {
-          const item = navigationItems.find(candidate => candidate.href === tab.href);
-          return item ? [{ ...tab, item }] : [];
-        });
+    : isInstructorWorkspace
+      ? instructorPrimaryNavigation
+      : isModeratorWorkspace
+        ? moderatorPrimaryNavigation
+        : mobilePrimaryNavigation
+            .filter(tab => tab.href !== '/profile')
+            .flatMap(tab => {
+              const item = navigationItems.find(candidate => candidate.href === tab.href);
+              return item ? [{ ...tab, icon: item.icon }] : [];
+            });
   const roleSwitchItems = getRoleSwitchItems(allRoles, pathname);
   const showAccountTab = Boolean(user);
   const isAccountRoute = ['/profile', '/settings', '/gamification', '/rewards'].some(
@@ -69,8 +104,8 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
           gridTemplateColumns: `repeat(${availableTabs.length + Number(showAccountTab)}, minmax(0, 1fr))`,
         }}
       >
-        {availableTabs.map(({ href, label, item }) => {
-          const isPrimaryRouteActive = isAdminNavigation
+        {availableTabs.map(({ href, label, icon: Icon }) => {
+          const isWorkspaceTabActive = isAdminWorkspace
             ? pathname === href ||
               (href !== '/admin' && pathname.startsWith(`${href}/`)) ||
               (href === '/admin/content' &&
@@ -79,18 +114,21 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
                 )) ||
               (href === '/admin/analytics' && pathname === '/admin/performance')
             : pathname === href ||
-              (href !== '/dashboard' && pathname.startsWith(`${href}/`)) ||
-              (href === '/courses' && pathname.startsWith('/learning-paths')) ||
+              (href !== '/instructor' && href !== '/moderator' && pathname.startsWith(`${href}/`));
+          const isLearnerRouteActive =
+            !isAdminWorkspace &&
+            !isInstructorWorkspace &&
+            !isModeratorWorkspace &&
+            ((href === '/courses' && pathname.startsWith('/learning-paths')) ||
               (href === '/study-planner' &&
-                (pathname.startsWith('/knowledge-vault') || pathname.startsWith('/assessment')));
-          const isActive = isPrimaryRouteActive;
-          const Icon = item.icon;
+                (pathname.startsWith('/knowledge-vault') || pathname.startsWith('/assessment'))));
+          const isActive = isWorkspaceTabActive || isLearnerRouteActive;
 
           return (
             <Link
               key={href}
               href={href}
-              aria-label={item.label}
+              aria-label={label}
               aria-current={isActive ? 'page' : undefined}
               className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 text-[11px] font-medium transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transition-none ${
                 isActive

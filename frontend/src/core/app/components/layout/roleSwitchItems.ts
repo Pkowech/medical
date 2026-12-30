@@ -3,7 +3,7 @@ import { Role } from '@/shared/enums/role.enum';
 const roleWorkspaces: { href: string; label: string; roles: Role[] }[] = [
   {
     href: '/dashboard',
-    label: 'Learner workspace',
+    label: 'Student mode',
     roles: [Role.student, Role.instructor, Role.moderator, Role.admin],
   },
   { href: '/instructor', label: 'Instructor workspace', roles: [Role.instructor, Role.admin] },

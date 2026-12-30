@@ -21,7 +21,10 @@ import {
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '#modules/auth/guards/jwt-auth.guard';
+import {
+  JwtAuthGuard,
+  OptionalJwtAuthGuard,
+} from '#modules/auth/guards/jwt-auth.guard';
 import { CoursesService } from '../services/courses.service';
 import {
   CourseSearchDto,
@@ -87,6 +90,7 @@ export class CoursesController {
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get all courses with filtering and pagination' })
   @ApiQuery({
     name: 'search',
@@ -152,6 +156,7 @@ export class CoursesController {
   }
 
   @Get('featured')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get featured courses' })
   @ApiQuery({
     name: 'limit',
@@ -255,6 +260,7 @@ export class CoursesController {
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get course by ID' })
   @ApiResponse({
     status: 200,
@@ -326,6 +332,7 @@ export class CoursesController {
   }
 
   @Get(':id/prerequisites')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get course prerequisites' })
   @ApiResponse({ status: 200, description: 'Prerequisites retrieved' })
   @ApiResponse({ status: 404, description: 'Course not found' })

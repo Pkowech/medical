@@ -23,6 +23,13 @@ interface CourseFormProps {
   onCancel: () => void;
 }
 
+const COURSE_STATUS_LABELS: Record<Course['status'], string> = {
+  draft: 'Draft',
+  published: 'Published',
+  archived: 'Archived',
+  under_review: 'Under Review',
+};
+
 export const CourseForm: React.FC<CourseFormProps> = ({
   course,
   canManageCategories = false,
@@ -241,7 +248,11 @@ export const CourseForm: React.FC<CourseFormProps> = ({
               value={formData.status}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select status" />
+                <SelectValue placeholder="Select status">
+                   {formData.status
+                     ? COURSE_STATUS_LABELS[formData.status]
+                     : 'Select status'}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="draft">Draft</SelectItem>

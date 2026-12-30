@@ -1804,6 +1804,87 @@ async function main(): Promise<void> {
   if (process.argv.includes('--publish-simulation')) {
     const { pool, prisma } = createSeedPrisma();
     try {
+      const instructor = await prisma.user.findUnique({
+        where: { email: INSTRUCTOR_EMAIL },
+        select: { id: true },
+      });
+      const course = await prisma.course.findUnique({
+        where: { code: COURSE_CODE },
+        select: { id: true, createdById: true, status: true },
+      });
+      if (
+        !instructor ||
+        !course ||
+        course.id !== COURSE_ID ||
+        course.createdById !== instructor.id
+      ) {
+        throw new Error(
+          'Refusing to simulate publishing: the PPA 511 course identity or owner does not match the seeded course.',
+        );
+      }
+
+      const unit = await prisma.unit.findUnique({
+        where: { courseId_slug: { courseId: course.id, slug: UNIT_SLUG } },
+        select: { id: true, isPublished: true },
+      });
+      if (!unit) throw new Error(`Unit ${UNIT_SLUG} was not found.`);
+
+      const [topicCount, materialCount, quizCount, questionCount] =
+        await Promise.all([
+          prisma.topic.count({ where: { unitId: unit.id } }),
+          prisma.material.count({ where: { courseId: course.id } }),
+          prisma.quiz.count({ where: { unitId: unit.id } }),
+          prisma.question.count({
+            where: { unitId: unit.id, tags: { has: 'ppa511' } },
+          }),
+        ]);
+      const blockedChecks = READINESS_CHECKS.filter(
+        ({ status }) => status !== 'passed',
+      );
+
+      console.log(
+        JSON.stringify(
+          {
+            simulationOnly: true,
+            courseCode: COURSE_CODE,
+            courseStatus: course.status,
+            unitPublished: unit.isPublished,
+            topicCount,
+            materialCount,
+            quizCount,
+            questionCount,
+            launchReady: blockedChecks.length === 0,
+            wouldPublish: blockedChecks.length === 0,
+            blockedChecks,
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      await prisma.$disconnect();
+      await pool.end();
+    }
+    return;
+  }
+
+  if (process.argv.includes('--publish-confirmed')) {
+    if (process.env.PPA511_PUBLISH_CONFIRM !== COURSE_CODE) {
+      throw new Error(
+        `Refusing to publish: set PPA511_PUBLISH_CONFIRM=${COURSE_CODE} to confirm.`,
+      );
+    }
+    const blockedChecks = READINESS_CHECKS.filter(
+      ({ status }) => status !== 'passed',
+    );
+    if (blockedChecks.length > 0) {
+      throw new Error(
+        `Refusing to publish: ${blockedChecks.length} readiness checks are not passed.`,
+      );
+    }
+
+    const { pool, prisma } = createSeedPrisma();
+    try {
       const result = await prisma.$transaction(
         async (tx) => {
           const instructor = await tx.user.findUnique({
