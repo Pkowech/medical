@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   ChevronDown,
@@ -19,7 +19,9 @@ import { SidebarProps } from '@/shared/types/navigationInterface';
 import { NavigationItemComponent } from './NavigationItem';
 import { useLayoutStore } from '@/core/stores/useLayoutStore';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { usePermissions } from '@/features/auth/hooks/usePermissions';
 import { UserMenu } from './UserMenu';
+import { getRoleSwitchItems } from './roleSwitchItems';
 import { InstallAppButton } from './InstallAppButton';
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery';
 import { mobilePrimaryNavigation } from './mobileNavigationConfig';
@@ -60,10 +62,16 @@ export function Sidebar({
   const notificationsButtonRef = useRef<HTMLButtonElement>(null);
   const notificationsMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
+  const { allRoles } = usePermissions();
   const router = useRouter();
+  const pathname = usePathname();
   const [notificationActionError, setNotificationActionError] = useState<string | null>(null);
-  const { streak, longestStreak, isLoading: isStreakLoading, error: streakError } =
-    useLearningStreak();
+  const {
+    streak,
+    longestStreak,
+    isLoading: isStreakLoading,
+    error: streakError,
+  } = useLearningStreak();
   const unreadNotifications = notifications.filter(notification => !notification.read);
   const isAdminNavigation = navigationItems.some(item => item.href === '/admin');
   const userDisplayName = user
@@ -81,17 +89,15 @@ export function Sidebar({
     : user;
   const profileLabel = user ? healthcareProfileLabel(user) : '';
   const profileDetails =
-    user && (user.specialization?.trim() || user.healthcareField)
-      ? profileLabel
-      : null;
+    user && (user.specialization?.trim() || user.healthcareField) ? profileLabel : null;
   const accountRoleLabel = isAdminNavigation ? 'Administrator' : profileLabel;
+  const roleSwitchItems = getRoleSwitchItems(allRoles, pathname);
   const visibleNavigationItems = isDesktop
     ? navigationItems
     : navigationItems.flatMap(item =>
-        item.href === '/profile' ||
-        mobilePrimaryNavigation.some(tab => tab.href === item.href)
-          ? item.children ?? []
-          : [item],
+        item.href === '/profile' || mobilePrimaryNavigation.some(tab => tab.href === item.href)
+          ? (item.children ?? [])
+          : [item]
       );
 
   useEffect(() => {
@@ -108,10 +114,7 @@ export function Sidebar({
   useEffect(() => {
     if (!hasRestoredSidebarState.current) return;
     try {
-      window.localStorage.setItem(
-        SIDEBAR_COLLAPSED_STORAGE_KEY,
-        String(sidebarCollapsed),
-      );
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(sidebarCollapsed));
     } catch (error) {
       console.warn('Could not save sidebar preference:', error);
     }
@@ -139,8 +142,8 @@ export function Sidebar({
 
       const focusableElements = Array.from(
         sidebarRef.current?.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
       ).filter(element => element.getClientRects().length > 0);
       const firstElement = focusableElements[0];
       const lastElement = focusableElements[focusableElements.length - 1];
@@ -225,13 +228,15 @@ export function Sidebar({
         className={cn(
           'fixed inset-x-0 bottom-[calc(4.0625rem+env(safe-area-inset-bottom))] top-0 z-50 flex w-full max-w-none flex-col border-r border-border bg-card pt-[env(safe-area-inset-top)] shadow-2xl transition-[transform,width] duration-300 ease-out dark:border-border dark:bg-card sm:max-w-sm lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-56 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full',
-          isDesktop && sidebarCollapsed && 'lg:w-[4.5rem]',
+          isDesktop && sidebarCollapsed && 'lg:w-[4.5rem]'
         )}
       >
-        <div className={cn(
-          'flex h-14 shrink-0 items-center border-b border-border dark:border-border',
-          isDesktop && sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4',
-        )}>
+        <div
+          className={cn(
+            'flex h-14 shrink-0 items-center border-b border-border dark:border-border',
+            isDesktop && sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          )}
+        >
           <Link
             href="/"
             aria-label="MedTrack Hub home"
@@ -260,21 +265,25 @@ export function Sidebar({
             isDesktop && sidebarCollapsed
               ? 'mx-2 flex min-h-12 items-center justify-center p-2'
               : 'px-3 py-1.5 lg:py-2',
-            isAdminNavigation && 'hidden',
+            isAdminNavigation && 'hidden'
           )}
           title={
             typeof streak === 'number' && typeof longestStreak === 'number'
               ? `Current learning streak: ${streak} days. Longest: ${longestStreak} days.`
-              : streakError?.message ?? 'Learning streak unavailable'
+              : (streakError?.message ?? 'Learning streak unavailable')
           }
-          aria-label={isStreakLoading
-            ? 'Learning streak loading'
-            : `Learning streak: ${typeof streak === 'number' ? `${streak} days` : streakError ? 'unavailable' : 'not started'}`}
+          aria-label={
+            isStreakLoading
+              ? 'Learning streak loading'
+              : `Learning streak: ${typeof streak === 'number' ? `${streak} days` : streakError ? 'unavailable' : 'not started'}`
+          }
         >
-          <div className={cn(
-            'flex min-h-10 items-center gap-3',
-            isDesktop && sidebarCollapsed && 'justify-center',
-          )}>
+          <div
+            className={cn(
+              'flex min-h-10 items-center gap-3',
+              isDesktop && sidebarCollapsed && 'justify-center'
+            )}
+          >
             <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-200/80 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300">
               <Flame aria-hidden="true" className="h-5 w-5" />
               {isDesktop && sidebarCollapsed && typeof streak === 'number' && streak > 0 && (
@@ -304,10 +313,12 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className={cn(
-          'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain py-2 lg:gap-1 lg:py-4',
-          isDesktop && sidebarCollapsed ? 'px-2' : 'px-3',
-        )}>
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain py-2 lg:gap-1 lg:py-4',
+            isDesktop && sidebarCollapsed ? 'px-2' : 'px-3'
+          )}
+        >
           {!isDesktop && (
             <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-muted-foreground">
               {isAdminNavigation ? 'Admin menu' : 'More'}
@@ -326,7 +337,9 @@ export function Sidebar({
           ))}
           <Link
             href="/notes"
-            onClick={() => { if (window.innerWidth < 1024) setSidebarOpen(false); }}
+            onClick={() => {
+              if (window.innerWidth < 1024) setSidebarOpen(false);
+            }}
             className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             title={isDesktop && sidebarCollapsed ? 'My notes' : undefined}
           >
@@ -335,15 +348,19 @@ export function Sidebar({
           </Link>
         </div>
 
-        <div className={cn(
-          'shrink-0 border-t border-border py-2 dark:border-border lg:py-3',
-          isDesktop && sidebarCollapsed ? 'px-2' : 'px-3',
-        )}>
+        <div
+          className={cn(
+            'shrink-0 border-t border-border py-2 dark:border-border lg:py-3',
+            isDesktop && sidebarCollapsed ? 'px-2' : 'px-3'
+          )}
+        >
           <div className="flex items-center gap-1 lg:flex-col lg:items-stretch">
-            <div className={cn(
-            'relative min-w-0 lg:w-full lg:flex-none',
-              isDesktop && sidebarCollapsed ? 'w-full' : 'flex-1',
-            )}>
+            <div
+              className={cn(
+                'relative min-w-0 lg:w-full lg:flex-none',
+                isDesktop && sidebarCollapsed ? 'w-full' : 'flex-1'
+              )}
+            >
               <button
                 ref={notificationsButtonRef}
                 type="button"
@@ -353,7 +370,7 @@ export function Sidebar({
                 }}
                 className={cn(
                   'relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-secondary',
-                  isDesktop && sidebarCollapsed && 'justify-center px-0',
+                  isDesktop && sidebarCollapsed && 'justify-center px-0'
                 )}
                 aria-label={`Notifications${unreadNotifications.length ? ` (${unreadNotifications.length} unread)` : ''}`}
                 aria-expanded={notificationsOpen}
@@ -362,7 +379,9 @@ export function Sidebar({
                 title={isDesktop && sidebarCollapsed ? 'Notifications' : undefined}
               >
                 <Bell aria-hidden="true" className="h-5 w-5 shrink-0" />
-                {(!isDesktop || !sidebarCollapsed) && <span className="flex-1 text-left">Notifications</span>}
+                {(!isDesktop || !sidebarCollapsed) && (
+                  <span className="flex-1 text-left">Notifications</span>
+                )}
                 {unreadNotifications.length > 0 && (
                   <span
                     className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white"
@@ -381,7 +400,7 @@ export function Sidebar({
                     'absolute z-[60] overflow-hidden rounded-xl border border-border bg-card shadow-xl dark:bg-card',
                     isDesktop && sidebarCollapsed
                       ? 'left-full top-0 ml-2 w-80'
-                      : 'bottom-full left-0 mb-2 w-full',
+                      : 'bottom-full left-0 mb-2 w-full'
                   )}
                   role="dialog"
                   aria-label="Unread notifications"
@@ -449,10 +468,12 @@ export function Sidebar({
                 </div>
               )}
             </div>
-            <div className={cn(
-              'flex items-center gap-1 lg:w-full lg:justify-between',
-              isDesktop && sidebarCollapsed && 'lg:w-auto lg:flex-col lg:items-center',
-            )}>
+            <div
+              className={cn(
+                'flex items-center gap-1 lg:w-full lg:justify-between',
+                isDesktop && sidebarCollapsed && 'lg:w-auto lg:flex-col lg:items-center'
+              )}
+            >
               <InstallAppButton compact={isDesktop && sidebarCollapsed} />
               <button
                 type="button"
@@ -472,10 +493,12 @@ export function Sidebar({
         </div>
 
         {user && (
-          <div className={cn(
-            'relative shrink-0 border-t border-border dark:border-border',
-            isDesktop && sidebarCollapsed ? 'p-2' : 'p-2 lg:p-3',
-          )}>
+          <div
+            className={cn(
+              'relative shrink-0 border-t border-border dark:border-border',
+              isDesktop && sidebarCollapsed ? 'p-2' : 'p-2 lg:p-3'
+            )}
+          >
             <button
               type="button"
               onClick={() => setSidebarUserMenuOpen(!sidebarUserMenuOpen)}
@@ -486,7 +509,7 @@ export function Sidebar({
               }}
               className={cn(
                 'flex min-h-12 w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-secondary',
-                isDesktop && sidebarCollapsed && 'justify-center',
+                isDesktop && sidebarCollapsed && 'justify-center'
               )}
               aria-label="Account menu"
               aria-expanded={sidebarUserMenuOpen}
@@ -517,7 +540,10 @@ export function Sidebar({
                       </span>
                     )}
                   </span>
-                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                  />
                 </>
               )}
             </button>
@@ -527,6 +553,7 @@ export function Sidebar({
               isOpen={sidebarUserMenuOpen}
               setIsOpen={setSidebarUserMenuOpen}
               direction="up"
+              roleSwitchItems={roleSwitchItems}
               className={cn(isDesktop && sidebarCollapsed && 'left-0 right-auto')}
             />
             {isDesktop && sidebarCollapsed && (

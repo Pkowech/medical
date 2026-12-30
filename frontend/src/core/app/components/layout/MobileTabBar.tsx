@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { UserRound } from 'lucide-react';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { usePermissions } from '@/features/auth/hooks/usePermissions';
 import type { User } from '@/shared/types/authInterface';
 import type { NavigationItem } from '@/shared/types/navigationInterface';
 import { mobilePrimaryNavigation } from './mobileNavigationConfig';
 import { UserMenu } from './UserMenu';
+import { getRoleSwitchItems } from './roleSwitchItems';
 
 const adminPrimaryNavigation = [
   { href: '/admin', label: 'Home' },
@@ -31,11 +33,10 @@ interface MobileTabBarProps {
   user: User | null;
 }
 
-const roleLayoutHrefs = ['/dashboard', '/instructor', '/moderator', '/admin'];
-
 export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
   const pathname = usePathname();
   const { logout } = useAuth();
+  const { allRoles } = usePermissions();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const isAdminNavigation = navigationItems.some(item => item.href === '/admin');
   const availableTabs = isAdminNavigation
@@ -47,18 +48,8 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
         const item = navigationItems.find(candidate => candidate.href === tab.href);
         return item ? [{ ...tab, item }] : [];
       });
-  const currentLayoutHref = roleLayoutHrefs.find(
-    href => pathname === href || pathname.startsWith(`${href}/`),
-  );
-  const roleSwitchItems = isAdminNavigation
-    ? roleLayoutHrefs
-      .filter(href => href !== currentLayoutHref)
-      .flatMap(href => {
-        const item = findNavigationItem(navigationItems, href);
-        return item?.href ? [{ href: item.href, label: item.label }] : [];
-      })
-    : [];
-  const showAccountTab = isAdminNavigation && Boolean(user);
+  const roleSwitchItems = getRoleSwitchItems(allRoles, pathname);
+  const showAccountTab = Boolean(user);
 
   if (!availableTabs.length) return null;
 
@@ -69,7 +60,9 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
     >
       <div
         className="mx-auto grid h-[4.25rem] max-w-lg rounded-full border border-border/80 bg-card/90 px-2 shadow-[0_8px_28px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:bg-card/90"
-        style={{ gridTemplateColumns: `repeat(${availableTabs.length + Number(showAccountTab)}, minmax(0, 1fr))` }}
+        style={{
+          gridTemplateColumns: `repeat(${availableTabs.length + Number(showAccountTab)}, minmax(0, 1fr))`,
+        }}
       >
         {availableTabs.map(({ href, label, item }) => {
           const isPrimaryRouteActive = isAdminNavigation
@@ -77,15 +70,14 @@ export function MobileTabBar({ navigationItems, user }: MobileTabBarProps) {
               (href !== '/admin' && pathname.startsWith(`${href}/`)) ||
               (href === '/admin/content' &&
                 ['/admin/materials/', '/admin/assessment/'].some(prefix =>
-                  pathname.startsWith(prefix),
+                  pathname.startsWith(prefix)
                 )) ||
               (href === '/admin/analytics' && pathname === '/admin/performance')
             : pathname === href ||
               (href !== '/dashboard' && pathname.startsWith(`${href}/`)) ||
               (href === '/courses' && pathname.startsWith('/learning-paths')) ||
               (href === '/study-planner' &&
-                (pathname.startsWith('/knowledge-vault') ||
-                  pathname.startsWith('/assessment')));
+                (pathname.startsWith('/knowledge-vault') || pathname.startsWith('/assessment')));
           const isProfileRoute =
             href === '/profile' &&
             (pathname === '/settings' ||

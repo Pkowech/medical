@@ -87,43 +87,46 @@ class AuthService {
   }
 
   async logout(): Promise<void> {
-    try {
-      const userId = useAuthStore.getState().user?.id;
-      if (userId) {
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) {
+      try {
         lockOfflineVault(userId);
-        try {
-          await offlineService.clearUserOfflineContent(userId);
-        } catch (error) {
-          console.error('[AuthService] Failed to clear this user’s offline study cache:', error);
-          offlineService.clearActiveOfflineUserId(userId);
-        }
+      } catch (error) {
+        console.error('[AuthService] Failed to lock this user’s offline vault:', error);
+        offlineService.clearActiveOfflineUserId(userId);
       }
-
-      // Do not block local sign-out on a slow or sleeping backend.
-      void apiService.post('/auth/sessions/logout', {}).catch(error => {
-        console.warn('[AuthService] Backend logout failed:', error);
-      });
-
-      // Clear auth store state
-      useAuthStore.getState().clearUser();
 
       try {
-        await Promise.race([
-          signOut({ redirect: false }),
-          new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('SignOut timeout')), 2000)
-          )
-        ]);
-        console.warn('[AuthService] signOut completed');
-      } catch (signOutError) {
-        console.warn('[AuthService] signOut timed out or failed:', signOutError);
+        await offlineService.clearUserOfflineContent(userId);
+      } catch (error) {
+        console.error('[AuthService] Failed to clear this user’s offline study cache:', error);
+        offlineService.clearActiveOfflineUserId(userId);
       }
-      window.location.href = '/login';
-    } catch (error) {
-      console.error('Logout error:', error);
-      // Fallback: force redirect to login page
-      window.location.href = '/login';
     }
+
+    void apiService.post('/auth/sessions/logout', {}).catch(error => {
+      console.warn('[AuthService] Backend logout failed:', error);
+    });
+
+    useAuthStore.getState().clearUser();
+
+    let timeoutId: number | undefined;
+    try {
+      await Promise.race([
+        signOut({ redirect: false }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(() => reject(new Error('Sign-out timed out')), 2000);
+        }),
+      ]);
+    } catch (error) {
+      console.warn('[AuthService] Local sign-out timed out or failed:', error);
+    } finally {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+    }
+
+    window.location.replace('/login');
   }
 
   async getAccessToken(): Promise<string | null> {
@@ -136,7 +139,7 @@ class AuthService {
     // Get user directly from Zustand store (synced by AuthSynchronizer)
     const user = useAuthStore.getState().user;
     if (!user) return null;
-    
+
     return {
       id: user.id,
       email: user.email,
@@ -267,10 +270,7 @@ class AuthService {
     const response = await apiService.post<{
       valid: boolean;
       auth?: { accessToken: string; refreshToken: string; expiresAt: string };
-    }>(
-      '/auth/security/2fa/verify',
-      { token }
-    );
+    }>('/auth/security/2fa/verify', { token });
     if (!response.data.valid) {
       throw new Error('The authenticator code is incorrect.');
     }
@@ -291,9 +291,7 @@ class AuthService {
 
   // New method to get security settings
   async getSecuritySettings(): Promise<{ twoFactorEnabled: boolean }> {
-    const response = await apiService.get<{ twoFactorEnabled: boolean }>(
-      '/auth/security/settings'
-    );
+    const response = await apiService.get<{ twoFactorEnabled: boolean }>('/auth/security/settings');
     return response.data;
   }
 

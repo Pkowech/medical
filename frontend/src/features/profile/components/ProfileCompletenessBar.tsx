@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import Link from 'next/link';
 import type { LocalUserProfile } from '@/shared/types/profileInterface';
 
 interface ProfileCompletenessBarProps {
@@ -25,27 +26,37 @@ function calculateCompleteness(profile: LocalUserProfile): {
     { label: 'Bio', filled: Boolean(profile.bio?.trim()), required: false },
     { label: 'Phone Number', filled: Boolean(profile.phoneNumber?.trim()), required: false },
     { label: 'Location', filled: Boolean(profile.location?.trim()), required: false },
-    { label: 'Healthcare field', filled: Boolean(profile.healthcareField?.trim()), required: false },
+    {
+      label: 'Healthcare field',
+      filled: Boolean(profile.healthcareField?.trim()),
+      required: false,
+    },
     { label: 'Career stage', filled: Boolean(profile.careerStage), required: false },
     ...(profile.careerStage === 'student'
       ? []
-      : [{
-          label: 'Specialization',
-          filled: Boolean(profile.specialization?.trim()),
-          required: false,
-        }]),
-    ...(profile.careerStage === 'student' || profile.careerStage === 'postgraduate'
-      ? [{
-          label: profile.careerStage === 'postgraduate' ? 'Training year' : 'Year of study',
-          filled: Boolean(profile.studyYear),
-          required: false,
-        }]
-      : profile.careerStage === 'professional'
-        ? [{
-            label: 'Professional experience',
-            filled: profile.yearOfExperience !== null,
+      : [
+          {
+            label: 'Specialization',
+            filled: Boolean(profile.specialization?.trim()),
             required: false,
-          }]
+          },
+        ]),
+    ...(profile.careerStage === 'student' || profile.careerStage === 'postgraduate'
+      ? [
+          {
+            label: profile.careerStage === 'postgraduate' ? 'Training year' : 'Year of study',
+            filled: Boolean(profile.studyYear),
+            required: false,
+          },
+        ]
+      : profile.careerStage === 'professional'
+        ? [
+            {
+              label: 'Professional experience',
+              filled: profile.yearOfExperience !== null,
+              required: false,
+            },
+          ]
         : []),
     { label: 'Profile Image', filled: Boolean(profile.profileImage), required: false },
   ];
@@ -69,7 +80,10 @@ function getProgressLabel(percentage: number): string {
   return 'Needs attention';
 }
 
-export function ProfileCompletenessBar({ profile, variant = 'compact' }: ProfileCompletenessBarProps) {
+export function ProfileCompletenessBar({
+  profile,
+  variant = 'compact',
+}: ProfileCompletenessBarProps) {
   const { percentage, fields } = useMemo(() => calculateCompleteness(profile), [profile]);
   const barColor = getProgressColor(percentage);
   const label = getProgressLabel(percentage);
@@ -78,10 +92,19 @@ export function ProfileCompletenessBar({ profile, variant = 'compact' }: Profile
     return (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-muted-foreground dark:text-muted-foreground">Profile Completeness</span>
+          <span className="font-medium text-muted-foreground dark:text-muted-foreground">
+            Profile Completeness
+          </span>
           <span className="text-muted-foreground dark:text-muted-foreground">{percentage}%</span>
         </div>
-        <div className="h-2 w-full rounded-full bg-secondary dark:bg-secondary overflow-hidden">
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-secondary"
+          role="progressbar"
+          aria-label="Profile completeness"
+          aria-valuenow={percentage}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div
             className={`h-full rounded-full transition-all duration-500 ease-out ${barColor}`}
             style={{ width: `${percentage}%` }}
@@ -95,16 +118,23 @@ export function ProfileCompletenessBar({ profile, variant = 'compact' }: Profile
   const missingFields = fields.filter(f => !f.filled);
 
   return (
-    <div className="rounded-xl border border-border dark:border-border/50 bg-card/80 dark:bg-card/50 backdrop-blur-sm p-5 space-y-4">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-foreground dark:text-foreground">Profile Completeness</h3>
-          <p className="text-xs text-muted-foreground dark:text-muted-foreground mt-0.5">{label}</p>
+          <h2 className="text-sm font-semibold text-foreground">Profile completeness</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
         </div>
-        <span className="text-2xl font-bold text-foreground dark:text-foreground">{percentage}%</span>
+        <span className="text-2xl font-bold text-foreground">{percentage}%</span>
       </div>
 
-      <div className="h-3 w-full rounded-full bg-secondary dark:bg-secondary overflow-hidden">
+      <div
+        className="h-3 w-full overflow-hidden rounded-full bg-secondary"
+        role="progressbar"
+        aria-label="Profile completeness"
+        aria-valuenow={percentage}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         <div
           className={`h-full rounded-full transition-all duration-700 ease-out ${barColor}`}
           style={{ width: `${percentage}%` }}
@@ -112,22 +142,34 @@ export function ProfileCompletenessBar({ profile, variant = 'compact' }: Profile
       </div>
 
       {missingFields.length > 0 && (
-        <div className="pt-2">
-          <p className="text-xs font-medium text-muted-foreground dark:text-muted-foreground mb-2">
-            Complete these to strengthen your profile:
-          </p>
+        <div className="border-t border-border pt-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Add these details to strengthen your profile:
+            </p>
+            <Link
+              href="/profile/edit"
+              className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              Complete profile
+            </Link>
+          </div>
           <div className="flex flex-wrap gap-2">
             {missingFields.map(f => (
               <span
                 key={f.label}
                 className={`inline-flex items-center text-xs px-2.5 py-1 rounded-full ${
                   f.required
-                    ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-800/50'
-                    : 'bg-muted dark:bg-secondary text-muted-foreground dark:text-muted-foreground'
+                    ? 'border border-destructive/20 bg-destructive/5 text-destructive'
+                    : 'bg-muted text-muted-foreground'
                 }`}
               >
                 {f.label}
-                {f.required && <span className="ml-1 text-red-400">*</span>}
+                {f.required && (
+                  <span className="ml-1" aria-label="required">
+                    *
+                  </span>
+                )}
               </span>
             ))}
           </div>
