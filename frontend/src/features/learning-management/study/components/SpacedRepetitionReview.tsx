@@ -63,6 +63,7 @@ export function SpacedRepetitionReview({
   } = useSpacedRepetition(
     userId,
     { courseId, unitId, topicId },
+    { startSessionOnLoad: true },
   );
 
   const [showAnswer, setShowAnswer] = useState(false);

@@ -48,6 +48,17 @@ def test_flashcard_decks_keep_course_unit_and_topic_scope_and_unique_identity():
     assert "Average time between reviews" in decks
 
 
+def test_flashcard_deck_stats_do_not_start_review_sessions():
+    decks = read_frontend("src/app/(app)/flashcards/page.tsx")
+    hook = read_frontend("src/features/assessment/hooks/useSpacedRepetition.ts")
+    review = read_frontend(
+        "src/features/learning-management/study/components/SpacedRepetitionReview.tsx"
+    )
+    assert "startSessionOnLoad: false" in decks
+    assert "if (startSessionOnLoad) await ensureReviewSession();" in hook
+    assert "startSessionOnLoad: true" in review
+
+
 def test_flashcards_launch_from_unit_and_topic_contexts():
     decks = read_frontend("src/app/(app)/flashcards/page.tsx")
     unit = read_frontend("src/features/courses/components/units/UnitLayout.tsx")

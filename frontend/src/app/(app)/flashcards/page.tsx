@@ -58,7 +58,9 @@ export default function FlashcardsPage() {
     isLoading,
     error: statsError,
     refreshCards,
-  } = useSpacedRepetition(user?.id || '', filters);
+  } = useSpacedRepetition(user?.id || '', filters, {
+    startSessionOnLoad: false,
+  });
   const {
     data: unitDecks = [],
     isLoading: isLoadingUnitDecks,

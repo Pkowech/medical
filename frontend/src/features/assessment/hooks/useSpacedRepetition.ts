@@ -8,8 +8,10 @@ import {
 export function useSpacedRepetition(
   userId: string,
   filters: { courseId?: string; unitId?: string; topicId?: string } = {},
+  options: { startSessionOnLoad?: boolean } = {},
 ) {
   const { courseId, unitId, topicId } = filters;
+  const startSessionOnLoad = options.startSessionOnLoad ?? false;
   const [dueCards, setDueCards] = useState<UserFlashcardProgress[]>([]);
   const [currentCard, setCurrentCard] = useState<UserFlashcardProgress | null>(null);
   const [stats, setStats] = useState<CardStats | null>(null);
@@ -106,7 +108,7 @@ export function useSpacedRepetition(
     setIsLoading(true);
     setError(null);
     try {
-      await ensureReviewSession();
+      if (startSessionOnLoad) await ensureReviewSession();
       const [page, cardStats] = await Promise.all([
         flashcardApi.getDueCards({
           courseId,
@@ -124,7 +126,14 @@ export function useSpacedRepetition(
     } finally {
       setIsLoading(false);
     }
-  }, [courseId, ensureReviewSession, topicId, unitId, userId]);
+  }, [
+    courseId,
+    ensureReviewSession,
+    startSessionOnLoad,
+    topicId,
+    unitId,
+    userId,
+  ]);
 
   useEffect(() => {
     void loadDueCards();
