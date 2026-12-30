@@ -26,7 +26,7 @@ def test_assessment_history_keeps_topic_and_path_context_for_returns_and_retakes
         / "rust_analytics/src/modules/analytics/engagement/quiz_history.rs"
     ).read_text(encoding="utf-8")
     assert "Topic practice · ${item.topicTitle || item.topicId}" in dashboard
-    assert "&panel=quiz" in dashboard
+    assert "topics/${encodeURIComponent(item.topicId)}?panel=quiz" in dashboard
     assert "Learning path assessment · ${item.learningPathTitle}" in dashboard
     assert "returnTo=${encodeURIComponent('/assessment?tab=history')}" in dashboard
     assert "topicTitle: attempt.topicTitle" in backend
@@ -114,10 +114,10 @@ def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
         "src/features/assessment/components/assessment-dashboard.tsx"
     )
     assert "min-h-11 w-full items-center" in dashboard
-    assert "min-h-11 px-3 py-1.5" in dashboard
-    assert "min-h-11 min-w-11" in dashboard
+    assert "min-h-11 w-full items-center justify-center gap-2 rounded-xl" in dashboard
+    assert "px-5 py-3 text-sm font-semibold" in dashboard
     assert "min-h-11 shrink-0" in goals
-    assert assessments.count("min-h-12 min-w-0 flex-col gap-1") == 3
+    assert assessments.count("min-h-12 min-w-0 flex-col gap-1") == 2
     assert "min-h-11 text-xs sm:min-h-0 sm:h-8" in assessments
     assert "min-h-11 w-full gap-2" in assessments
     assert "size=\"sm\" className=\"min-h-11\" asChild" in assessments
@@ -131,6 +131,13 @@ def test_mobile_dashboard_and_assessment_actions_have_minimum_tap_targets():
     assert "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-full" in paths
     assert "min-h-11 w-full rounded-xl" in paths
     assert "inline-flex min-h-11 items-center px-2" in paths
+
+
+def test_assessment_cards_show_course_scope_without_unverified_accreditation():
+    dashboard = read_frontend("src/features/assessment/components/assessment-dashboard.tsx")
+    assert "<span>Accredited</span>" not in dashboard
+    assert "assessment.courseTitle ||" in dashboard
+    assert "assessment.isPastPaper ? 'Past paper' : 'Cross-course'" in dashboard
 
 
 def test_clinical_case_routes_and_search_navigation_are_disabled():

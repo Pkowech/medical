@@ -14,7 +14,6 @@ import {
   BookOpen,
   ArrowRight,
   RotateCcw,
-  GraduationCap,
   Award,
   Layers,
   BarChart3,
@@ -530,8 +529,11 @@ export function AssessmentDashboard() {
                         <span>{assessment.passingScore > 0 ? `Pass: ${assessment.passingScore}%` : 'Pass score n/a'}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span>Accredited</span>
+                        <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span>
+                          {assessment.courseTitle ||
+                            (assessment.isPastPaper ? 'Past paper' : 'Cross-course')}
+                        </span>
                       </div>
                     </div>
                   </CardContent>
